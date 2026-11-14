@@ -1,0 +1,63 @@
+https://stackoverflow.com/questions/19492419/how-to-convert-date-to-string-and-to-date-again
+
+String DATE_FORMAT_NOW = "yyyy-MM-dd";
+ Date date = new Date();
+ SimpleDateFormat sdf = new SimpleDateFormat(DATE_FORMAT_NOW);
+ String stringDate = sdf.format(date );
+    try {
+        Date date2 = sdf.parse(stringDate);
+    } catch(ParseException e){
+     //Exception handling
+    } catch(Exception e){
+     //handle exception
+    }
+	
+	tl;dr
+How to convert date to string and to date again?
+
+LocalDate.now().toString()
+2017-01-23
+
+…and…
+
+LocalDate.parse( "2017-01-23" )
+java.time
+The Question uses troublesome old date-time classes bundled with the earliest versions of Java. Those classes are now legacy, supplanted by the java.time classes built into Java 8, Java 9, and later.
+
+Determining today’s date requires a time zone. For any given moment the date varies around the globe by zone.
+
+If not supplied by you, your JVM’s current default time zone is applied. 
+That default can change at any moment during runtime, and so is unreliable. I suggest you always 
+specify your desired/expected time zone.
+
+ZoneId z = ZoneId.of( "America/Montreal" ) ;
+LocalDate ld = LocalDate.now( z ) ;
+
+--------------------------------------------------------------------
+
+ISO 8601
+Your desired format of YYYY-MM-DD happens to comply with the ISO 8601 standard.
+
+That standard happens to be used by default by the java.time classes when parsing/generating
+ strings. So you can simply call LocalDate::parse and LocalDate::toString without specifying a formatting pattern.
+
+String s = ld.toString() ;
+To parse:
+
+LocalDate ld = LocalDate.parse( s ) ;
+
+-----------------------------------------------------
+ISO 8601
+Your desired format of YYYY-MM-DD happens to comply with the ISO 8601 standard.
+
+That standard happens to be used by default by the java.time classes when parsing/generating strings. So you can simply call LocalDate::parse and LocalDate::toString without specifying a formatting pattern.
+
+String s = ld.toString() ;
+To parse:
+
+LocalDate ld = LocalDate.parse( s ) ;
+
+Teste:
+        String dataLocal = LocalDate.now().toString();
+        System.out.println("dataLocal  " + dataLocal);
+        LocalDate ld =  LocalDate.parse( dataLocal);

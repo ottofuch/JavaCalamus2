@@ -1,0 +1,9 @@
+
+E.A.S.F  SERVICOS CONTABEIS EIRELI ME                             RAZAO                 PERIODO DE 20/.2/01.0 ATE 20/.2/31.1    PAG.00001
+      (Impresso em 12/12/2020)
+ DATA             HISTORICO                               CONTRAPARTIDA CHAVE          DEBITO         CREDITO           SALDO
+
+CONTA: 4 1.01.01.001Caixa
+
+           SALDO ANTERIOR.......................................................................................              0  
+

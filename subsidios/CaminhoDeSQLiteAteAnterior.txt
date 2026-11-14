@@ -1,0 +1,193 @@
+	PlanoDeContasTableData m_dataPC  = new PlanoDeContasTableData(); 
+   //---------------------------------------------------
+   jbtnFim.addActionListener(new java.awt.event.ActionListener()
+   {
+     public void actionPerformed(ActionEvent evt)
+     {
+        fim();
+     }
+   });
+   //----------------------------
+   //  jbtnFim
+   public void fim()
+   {
+    if(intStatus > 0)
+    {
+       JOptionPane.showMessageDialog(null,"Uma operação está em curso. Termine-a antes ou cancele a operação ", "Display",JOptionPane.PLAIN_MESSAGE);
+       return;
+    }
+    //...........................................................
+    UPlanoContas planodecontas = new UPlanoContas();
+    if(planodecontas.contarLinhasTabelaPlanoDeContas(conn) < 1)
+    {
+      JOptionPane.showMessageDialog(null,"A tabela PlanoDeContas est� vazia");
+      return;
+    }
+    //...........................................................
+    int    intCodRed    =  0; 
+    String strCodRed    = "";
+    String strTipoConta = "";   
+    String strNomeConta = "";
+    //...............................................
+	//PlanoDeContasTableData m_dataPC  = new PlanoDeContasTableData(); 
+    intPosicao = m_dataPC.getRowCount() - 1; 
+    PlanContData p = (PlanContData)m_dataPC.getPosicaoAt(intPosicao); 
+    //----------------------------------------------
+    jtxfCodRed.setText(strCodRed.valueOf(p.getCodigoReduzido()));
+    jtxfTipoConta.setText(p.getTipoDeConta());                   
+    jtxfCodClassif.setText(p.getCodigoClassificacao());          
+    jtxfNomeConta.setText(p.getNomeDaConta());             
+    //...............................................
+  }
+  //==========================================================
+	public class PlanoDeContasTableData extends AbstractTableModel
+	{
+		(...)
+		public int getRowCount()
+		{
+			return m_vector == null ? 0 : m_vector.size(); 
+		}
+		public Object getPosicaoAt(int nRow)
+		{  
+			if(nRow < 0 || nRow >= getRowCount() )
+			{
+				return "";
+			}
+			PlanContData row = (PlanContData) m_vector.elementAt(nRow);
+			return row;
+		}
+		//............................................
+		public void retrieveDataPCLTD( String strConsultaSQL, Connection con) throws SQLException, ClassNotFoundException
+		{
+			conn = con; 
+			String strMensagemDeErro = "";
+			int intResultado      = 0;
+			m_vector = new Vector();
+			PreparedStatement pst = null;
+			//++++++++++++++++++ 20/07/2004 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+			try
+			{
+				if(conn == null)
+				{
+					try 
+					{
+						ConectarFirebird fireBird  = new ConectarFirebird();
+						conn = fireBird.abrirBD();
+						if(conn == null)
+						{
+							System.out.println("1. PlanoDeContasTableData retrieveDataPCLTD conec igual null");
+						}
+						else
+						{
+							System.out.println("1. PlanoDeContasTableData retrieveDataPCLTD conec NOT igual null");
+						}
+						new UPlanoContas(conn);      
+					}
+					catch(Exception ex) 
+					{
+						ex.printStackTrace();
+					}	
+				}
+				else
+				{
+					System.out.println("conn diferente de null");
+				}   
+				//++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+				pst = conn.prepareStatement(strConsultaSQL); //QUERY);
+				ResultSet results = pst.executeQuery();
+				while(results.next())
+				{
+					long   CODIGOREDUZIDO         = results.getLong( 1);
+					String TIPODECONTA            = results.getString( 2);
+					String CODIGODECLASSIFICACAO  = results.getString( 3);
+					String NOMEDACONTA            = results.getString( 4);
+					double SALDOINICIACAO         = results.getDouble( 5);
+					long   GRAU                   = results.getLong( 6);
+					Date   DATAINIC               = results.getDate( 7);
+					Date   DATAFIN                = results.getDate( 8);
+					double SALDINICDEB            = results.getDouble( 9);
+					double SALDINICCRED           = results.getDouble(10);
+					double MOVDEB                 = results.getDouble(11);
+					double MOVCRED                = results.getDouble(12);
+					double SALDFINDEB             = results.getDouble(13);
+					double SALDFINCRED            = results.getDouble(14);
+					//System.out.println("Codigo de Classificacao " + CODIGODECLASSIFICACAO);
+					//-----------------------------------------------
+					m_vector.addElement(new PlanContData(
+						CODIGOREDUZIDO       ,
+						TIPODECONTA          ,
+						CODIGODECLASSIFICACAO,
+						NOMEDACONTA          ,
+						SALDOINICIACAO       ,
+						GRAU                 ,
+						DATAINIC             ,
+						DATAFIN              ,
+						SALDINICDEB          ,
+						SALDINICCRED         ,
+						MOVDEB               ,
+						MOVCRED              ,
+						SALDFINDEB           ,
+						SALDFINCRED          
+					));
+				} //Fim while
+			}
+			finally
+			{
+				if(pst  != null) pst.close();
+			}
+
+		}
+		//............................................
+
+	
+		(...)
+	}
+	//=====================================================
+	public static void main(String args[])
+    {
+		//-----------------------------------------
+		if(args.length > 0) //== 1)
+		{
+			System.out.println("Otto Fuchshuber\nJavaCalamus\nPlanoDeContasTableData 15-01-2005");
+			return;
+		}
+		//-----------------------------------------
+		PlanoDeContasTableData frame = new PlanoDeContasTableData();
+		System.out.println("Edicao de 13-01-2005");
+		try 
+		{
+			Connection conn = null;
+			frame.retrieveDataPCLTD("select * from planodecontas", frame.conn);
+			int intPosicao                  = 4;
+			int    intCodigoReduzido        = 0;
+			String strCodigodeClassificacao = "";
+			String strDataInicial = "01.10.2000";
+			String strDataFinal   = "31.10.2000";
+			//...............................................
+			//PlanContData p = (PlanContData)frame.m_vector.get(intPosicao);
+			//----------------------------------------------
+			//strCodigodeClassificacao = p.getCodigoClassificacao();
+			//System.out.println("Codigo de Classificacao " + strCodigodeC	lassificacao); //p.getCodigoClassificacao()); 
+			//System.out.println("Maior CodRed Seguinte " + frame.apurarOMaiorCodRedLivre()); 
+			//System.out.println("contagem de Registros " + frame.contagemDeRegistros());
+			//System.out.println("Maior Codigo Reduzido " + frame.buscarMaiorCodigoReduzido());  
+			//System.out.println("Nome do Campo " +  frame.strNomeCampos[frame.intPosNOMEDACONTA]);
+			//System.out.println("getValueAt(3,frame.intPosNOMEDACONTA) " + frame.getValueAt(3,frame.intPosNOMEDACONTA ) );
+			//System.out.println("Maior Grau " + frame.apurarOMaiorGrau());
+			//System.out.println("acharCodRed " + frame.acharCodRed("5") );
+			//System.out.println("acharCodigoContabil " + frame.acharCodContabil("1.1.1.01.002"));
+			UPlanoContas planoDeContas = new UPlanoContas();
+			//planoDeContas.gerarPeriodoNovo(conn, strDataInicial, strDataFinal);
+			//frame.apurarSaldosContasSinteticas(conn);  
+			//frame.apurarSaldos(conn);
+			frame.intGerarPeriodo(conn, strDataInicial, strDataFinal);
+		}
+		catch(Exception ex) 
+		{
+			ex.printStackTrace();
+		}
+  }
+	//=====================================================================	
+	
+	
+   

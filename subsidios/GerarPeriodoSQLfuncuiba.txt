@@ -1,0 +1,57 @@
+
+
+substr( string, start, length )
+update PlanoDeContas set  vazio = substr( codigodeclassificacao, 1, 7 ) where  grau = 4
+
+select substr( codigodeclassificacao, 1, 7 ) from PlanoDeContas where grau = 4
+
+
+2.01.01.001
+2.01.01 lenght = 7
+
+select
+codigoreduzido, tipodeconta,codigodeclassificacao, nomedaconta, grau, vazio
+from planodecontas
+order by codigodeclassificacao
+	 
+FUNCIONA =======================================================================
+update PlanoDeContas set  vazio = substr( codigodeclassificacao, 1, 7 ) where  grau = 4
+
+select substr( codigodeclassificacao, 1, 7 ), sum(saldInicdeb) from PlanoDeContas where grau = 4
+
+select substr( codigodeclassificacao, 1, 7 ), sum(saldInicdeb) as saldInicdeb from PlanoDeContas where grau = 4
+group by   substr( codigodeclassificacao, 1, 7 )
+
+....................................................................................
+
+select sum(saldinicdeb) as saldinicdeb  from PlanoDeContas
+where  grau = 4
+and substr( codigodeclassificacao, 1, 7 ) = vazio
+group by vazio
+
+select substr( codigodeclassificacao, 1, 7 ), sum(saldInicdeb) as saldInicdeb, 
+sum(SALDINICCRED) as SALDINICCRED,
+sum(MOVDEB) as MOVDEB,
+sum(MOVCRED) as MOVCRED
+from PlanoDeContas where grau = 4
+group by   substr( codigodeclassificacao, 1, 7 )
+
+
+-------------------------------------------------
+CREATE TABLE [planodecontas] (
+[codigoreduzido] INTEGER  PRIMARY KEY NOT NULL,
+[TIPODECONTA] VARCHAR(2)  NOT NULL,
+[CODIGODECLASSIFICACAO] VARCHAR(20)  NULL,
+[NOMEDACONTA] VARCHAR(40)  NULL,
+[SALDOINICIACAO] INTEGER  NULL,
+[GRAU] INTEGER  NULL,
+[DATAINIC] DATE  NULL,
+[DATAFIN] DATE  NULL,
+[SALDINICDEB] NUMERIC  NULL,
+[SALDINICCRED] NUMERIC  NULL,
+[MOVDEB] NUMERIC  NULL,
+[MOVCRED] NUMERIC  NULL,
+[SALDFINDEB] NUMERIC  NULL,
+[SALDFINCRED] NUMERIC  NULL,
+[vazio] VARCHAR(10)  NULL
+)

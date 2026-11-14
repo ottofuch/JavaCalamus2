@@ -1,0 +1,6 @@
+clave;datalancam;debitoreduzido;debitolongo;creditoreduzido;creditolongo;valordebito;valorcredito;codigohistorico;complemento;naoprimeiraformula;nomecontadebito;nomecontacredito;textocodigohistorio;valorpartida;
+1;2019-12-31; 4;1.01.01.001; 0;*; 129752.8; 0; 0;Saldos de abertura; 1;Caixa ;*;.; 129752.8
+2;31/12/2019; 6;1.01.02.001; 0;*; 7188.13; 0; 0;Saldos de abertura; 1;Banco Bradesco;*;.; 7188.13
+3;31/12/2019; 8;1.01.03.001; 0;*; 43584.61; 0; 0;Saldos de abertura; 1;Aplicacoes em CDB;*;.; 43584.61
+4;31/12/2019; 0;*; 28;2.03.01.001; 0; 93700; 0;Saldos de abertura; 1;*;Capital Subscrito;.; 93700
+5;31/12/2019; 0;*; 34;2.03.03.001; 0; 86825.54; 0;Saldos de abertura; 1;*;Lucros Acumulados;.; 86825.54

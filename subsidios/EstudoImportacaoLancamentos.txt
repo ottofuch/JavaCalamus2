@@ -1,0 +1,113 @@
+//=======================================================
+        public void testarHashMap(){
+			//-------------- oficial ------------------------
+        	Connection conn = null;
+        	try
+        	{
+            		conn =  SelectApp.connect();
+        	}
+        	catch(Exception ex)
+        	{
+        	     ex.printStackTrace();
+        	}
+			//------------------------------------
+			if(conn == null)
+			{
+                    System.out.println("1.(:-( Conexao conn igual null");
+			}
+			else
+			{
+                        System.out.println("2. (:-)= Conrexao conn NOT null");
+			}
+			//----------------------------------------------------
+            PlanoContasDados planoContasDados; // = new PlanoContasDados();
+			HashMap<Long, PlanoContasDados> hashPlanoDeContas = new HashMap<>();
+			String strConsultaSQLpc = "select  codigoreduzido,  TIPODECONTA, CODIGODECLASSIFICACAO, NOMEDACONTA, SALDOINICIACAO, GRAU, DATAINIC, DATAFIN, SALDINICDEB, SALDINICCRED, MOVDEB, MOVCRED, SALDFINDEB, SALDFINCRED from planodecontas where  TIPODECONTA = 'A' order by  codigoreduzido";
+			//----------------------------------------------------
+			//import java.util.HashMap;
+			try
+            {
+                    //--------------------------------------------------
+					Statement stmtpc = conn.createStatement();
+					ResultSet rspc = stmtpc.executeQuery(strConsultaSQLpc);
+					while (rspc.next())
+					{
+                                            planoContasDados = new PlanoContasDados();
+                                            planoContasDados.setCODIGOREDUZIDO(rspc.getLong("codigoreduzido") );
+                                            planoContasDados.setTIPODECONTA(rspc.getString("TIPODECONTA"));
+                                            planoContasDados.setCODIGODECLASSIFICACAO(rspc.getString("CODIGODECLASSIFICACAO"));
+                                            planoContasDados.setNOMEDACONTA(rspc.getString("NOMEDACONTA"));
+                                            planoContasDados.setSALDOINICIACAO(rspc.getDouble("SALDOINICIACAO"));
+                                            planoContasDados.setGRAU(rspc.getLong("GRAU"));
+                                            planoContasDados.setDATAINIC(rspc.getDate("DATAINIC"));
+                                            planoContasDados.setDATAFIN(rspc.getDate("DATAFIN"));
+                                            planoContasDados.setSALDINICDEB(rspc.getDouble("SALDINICDEB"));
+                                            planoContasDados.setSALDINICCRED(rspc.getDouble("SALDINICCRED"));
+                                            planoContasDados.setMOVDEB(rspc.getDouble("MOVDEB"));
+                                            planoContasDados.setMOVCRED(rspc.getDouble("MOVCRED"));
+                                            planoContasDados.setSALDFINDEB(rspc.getDouble("SALDFINDEB"));
+                                            planoContasDados.setSALDFINCRED(rspc.getDouble("SALDFINCRED"));
+                                            
+                                            System.out.println(planoContasDados.getNOMEDACONTA());
+                                            
+                                            hashPlanoDeContas.put(planoContasDados.getCODIGOREDUZIDO(), planoContasDados );
+					}
+                                        //----------------------------------------------------------------
+					for (Long codred : hashPlanoDeContas.keySet()) {
+						System.out.println("key: " + codred + " value: " + hashPlanoDeContas.get(codred).getCODIGODECLASSIFICACAO());
+					}
+                    //------------ Batimento de lancamentos contra hash map --------------------------------
+					String strErros = "";
+					String strConsultaSQL = "select distinct debitolongo, debitoreduzido, trim(nomecontadebito)  from Lancamaux where debitolongo <> '*' order by debitolongo";
+					Statement stmt2 = conn.createStatement();
+					ResultSet rs2 = stmt1.executeQuery(strConsultaSQL); 
+					while (rs2.next())
+					{
+						long codred = rs2.getLong("debitoreduzido");
+						if(codred = hashPlanoDeContas.get(codred).getCODIGOREDUZIDO &&
+							rs2.getString("debitolongo") = hashPlanoDeContas.get(codred).getCODIGODECLASSIFICACAO &&
+							rs2.getString("nomecontadebito") = hashPlanoDeContas.get(codred).getNOMEDACONTA) 
+						{
+							strErros += "Erro: clave debito " + String.valueOf(clave) + "sem erro";
+						} else{
+							strErros += "Erro: clave debito " + String.valueOf(clave) + " nao bate com Plano de Contas\n";
+						}
+						System.out.print(strErros);
+						if(codred = hashPlanoDeContas.get(codred).getCODIGOREDUZIDO &&
+							rs2.getString("if(codred = hashPlanoDeContas.get(codred).getCODIGOREDUZIDO &&
+							rs2.getString("creditolongo") = hashPlanoDeContas.get(codred).getCODIGODECLASSIFICACAO &&
+							rs2.getString("nomecontadcredito") = hashPlanoDeContas.get(codred).getNOMEDACONTA) 
+						{
+							strErros += "Erro: clave credito " + String.valueOf(clave) + "sem erro";
+						} else{
+							strErros += "Erro: clave credito " + String.valueOf(clave) + " nao bate com Plano de Contas\n";
+						}
+						System.out.print(strErros);
+						
+					}
+					//--------------------------------------------------------------------------------------
+                                        
+
+			}
+			catch(SQLException e)
+			{
+					System.out.println("validarDadosLancamAux sem (2) SQL Exception... 9. Erro dos Bravos");
+					e.printStackTrace();
+			}
+			finally {
+					if (conn != null) 
+					{
+						try 
+						{
+							conn.close(); // <-- This is important
+						} 	catch (SQLException e) 
+						{
+							// handle exception 
+						}
+					}
+			}
+
+            
+            
+        }//Fim testarHashMap
+        //======================================================

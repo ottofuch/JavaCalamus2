@@ -1,0 +1,38 @@
+ant -f C:\\Calamus\\JavaCalamus2006\\JavaCalamusTeste -Dnb.internal.action.name=rebuild clean jar
+init:
+deps-clean:
+Updating property file: C:\Calamus\JavaCalamus2006\JavaCalamusTeste\build\built-clean.properties
+Deleting directory C:\Calamus\JavaCalamus2006\JavaCalamusTeste\build
+clean:
+init:
+deps-jar:
+Created dir: C:\Calamus\JavaCalamus2006\JavaCalamusTeste\build
+Updating property file: C:\Calamus\JavaCalamus2006\JavaCalamusTeste\build\built-jar.properties
+Created dir: C:\Calamus\JavaCalamus2006\JavaCalamusTeste\build\classes
+Created dir: C:\Calamus\JavaCalamus2006\JavaCalamusTeste\build\empty
+Created dir: C:\Calamus\JavaCalamus2006\JavaCalamusTeste\build\generated-sources\ap-source-output
+Compiling 88 source files to C:\Calamus\JavaCalamus2006\JavaCalamusTeste\build\classes
+
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+
+compile:
+Created dir: C:\Calamus\JavaCalamus2006\JavaCalamusTeste\dist
+Copying 1 file to C:\Calamus\JavaCalamus2006\JavaCalamusTeste\build
+Copy libraries to C:\Calamus\JavaCalamus2006\JavaCalamusTeste\dist\lib.
+Building jar: C:\Calamus\JavaCalamus2006\JavaCalamusTeste\dist\JavaCalamusTeste.jar
+To run this application from the command line without Ant, try:
+java -jar "C:\Calamus\JavaCalamus2006\JavaCalamusTeste\dist\JavaCalamusTeste.jar"
+jar:
+CONSTRUÍDO COM SUCESSO (tempo total: 9 segundos)
+
+
+Ver https://www.jguru.com/how-can-i-change-the-compilation-options-in-netbeans/
+
+You can change the compilation options in NetBeans for individual projects. 
+If you open the project’s properties window, you will see a “Compiling” option 
+under the “Build” option in the tree on the left-hand side of the properties window. 
+If you select it a textbox will be displayed named “Additional Compiler Options”, 
+you can enter your extra options into this textbox.

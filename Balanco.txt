@@ -1,0 +1,26 @@
+
+E.A.S.F  SERVICOS CONTABEIS EIRELI ME    BALANCO PATRIMONIAL     LEVANTADO EM 00/.2/31.1    PAG.00031
+      (Impresso em 09/12/2020)
+                                  NOME                       SALDOS:  ANALITICOS       SINTETICOS
+
+0001|1 ATIVO
+0002|1.01 CIRCULANTE
+0003|1.01.01 Caixa
+0004|1.01.01.001 Caixa *********10.209,00
+0005|1.01.02 Bancos
+0006|1.01.02.001 Banco Bradesco *********55.622,00
+0066|1.01.02.002 Invest Facil Bradesco *********33.940,00
+0007|1.01.03 Aplicacoes Financeiras
+0008|1.01.03.001 Aplicacoes em CDB ********145.716,00
+0009|1.02 CREDITOS
+0010|1.02.01 Clientes
+0011|1.02.01.001 Cliente Transportes Santo Antonio **************0,00
+0012|1.02.01.002 Cliente Viacao Vera Cruz **************0,00
+0013|1.02.02 Outros Creditos
+0014|1.02.02.001 IR Retido na Fonte **************0,00
+0015|1.02.03 CONTAS RETIFICADORAS
+0016|1.02.03.001 (-) Creditos de Liquidacao Duvidosa **************0,00
+0017|1.03 REALIZAVEL A LONGO PRAZO
+0018|1.03.01 INVESTIMENTOS
+0028|2.03.01.001 Capital Subscrito *********93.700,00
+0034|2.03.03.001 Lucros Acumulados ********151.775,00

@@ -1,0 +1,349 @@
+Microsoft Windows [versão 10.0.19042.630]
+(c) 2020 Microsoft Corporation. Todos os direitos reservados.
+
+C:\Users\Otto>cd \calamus
+
+C:\Calamus>cd calamus2006
+O sistema não pode encontrar o caminho especificado.
+
+C:\Calamus>dir
+ O volume na unidade C não tem nome.
+ O Número de Série do Volume é 6EF2-76A8
+
+ Pasta de C:\Calamus
+
+06/11/2020  20:22    <DIR>          .
+06/11/2020  20:22    <DIR>          ..
+14/12/1999  18:50         1.019.904 Calamus.exe
+27/02/2018  14:02         4.261.888 Calamus.mdb
+06/11/2020  20:22    <DIR>          CalamusInes2018
+06/11/2020  20:22    <DIR>          CalamusInes2019
+06/11/2020  20:22    <DIR>          CalamusInes2020
+10/12/1999  05:17            98.304 CalamusManut.exe
+14/12/1999  12:06            45.056 Convert.exe
+25/11/1999  13:53            16.896 IMPRCMD.EXE
+05/11/2020  16:47    <DIR>          JavaCalamus2006
+27/10/1999  12:27            24.576 SQLExecutar.exe
+08/12/2011  15:27             7.315 ST6UNST.LOG
+               7 arquivo(s)      5.473.939 bytes
+               6 pasta(s)   638.317.027.328 bytes disponíveis
+
+C:\Calamus>cd cd javacalamus2006
+O sistema não pode encontrar o caminho especificado.
+
+C:\Calamus>cd JavaCalamus2006
+
+C:\Calamus\JavaCalamus2006>dir
+ O volume na unidade C não tem nome.
+ O Número de Série do Volume é 6EF2-76A8
+
+ Pasta de C:\Calamus\JavaCalamus2006
+
+05/11/2020  16:47    <DIR>          .
+05/11/2020  16:47    <DIR>          ..
+05/11/2020  16:17    <DIR>          Calamus3
+05/12/2020  20:23    <DIR>          JavaCalamusTeste
+05/11/2020  16:16    <DIR>          TestesJavaCalamus
+               0 arquivo(s)              0 bytes
+               5 pasta(s)   638.316.859.392 bytes disponíveis
+
+C:\Calamus\JavaCalamus2006>cd javacalamusteste
+
+C:\Calamus\JavaCalamus2006\JavaCalamusTeste>dir
+ O volume na unidade C não tem nome.
+ O Número de Série do Volume é 6EF2-76A8
+
+ Pasta de C:\Calamus\JavaCalamus2006\JavaCalamusTeste
+
+05/12/2020  20:23    <DIR>          .
+05/12/2020  20:23    <DIR>          ..
+05/12/2020  18:03    <DIR>          bd
+05/12/2020  20:23    <DIR>          build
+01/11/2020  14:46             3.633 build.xml
+05/12/2020  18:22                 0 Conferencia.txt
+05/12/2020  18:03    <DIR>          JavaCalamusTeste
+05/12/2020  18:03    <DIR>          lib
+01/11/2020  14:46                85 manifest.mf
+05/11/2020  16:47    <DIR>          nbproject
+05/12/2020  18:03    <DIR>          src
+05/12/2020  18:25    <DIR>          subsidios
+01/11/2020  14:48    <DIR>          test
+               3 arquivo(s)          3.718 bytes
+              10 pasta(s)   638.316.654.592 bytes disponíveis
+
+C:\Calamus\JavaCalamus2006\JavaCalamusTeste>cd subsidios
+
+C:\Calamus\JavaCalamus2006\JavaCalamusTeste\subsidios>dir
+ O volume na unidade C não tem nome.
+ O Número de Série do Volume é 6EF2-76A8
+
+ Pasta de C:\Calamus\JavaCalamus2006\JavaCalamusTeste\subsidios
+
+05/12/2020  18:25    <DIR>          .
+05/12/2020  18:25    <DIR>          ..
+05/12/2020  16:54             2.495 ConferirChavesBG.class.php
+05/12/2020  14:38               216 executar.bat
+21/11/2020  18:42            40.897 LancamentosTableData.java
+05/12/2020  16:43             4.414 texto.txt
+               4 arquivo(s)         48.022 bytes
+               2 pasta(s)   638.316.654.592 bytes disponíveis
+
+C:\Calamus\JavaCalamus2006\JavaCalamusTeste\subsidios>type texto.txt
+
+C:\Calamus\JavaCalamus2006\JavaCalamusTeste\subsidios>rem AJUSTAR O CAMINHO DA PASTA QUE VAI SER USADA
+
+C:\Calamus\JavaCalamus2006\JavaCalamusTeste\subsidios>cd C:\php-gtk2
+
+C:\php-gtk2>php C:\Calamus\JavaCalamus2006\JavaCalamusTeste\subsidios\ConferirChavesBG.class.php
+LancamentosTableData.java lenLinhaImp = 40710
+13: public class LancamentosTableData {
+15: }
+93: {  #1
+138:   String strNomeCampos[] = { // Numero do campo
+155:   };
+161:   {
+178:   };
+185:   {
+188:   }
+191:   {
+193:   }
+197:   { #2
+201:     if(strMovimento.equals("<<") == true) {intMovimento = 1;}
+201:     if(strMovimento.equals("<<") == true) {intMovimento = 1;}
+202:     if(strMovimento.equals("<")  == true) {intMovimento = 2;}
+202:     if(strMovimento.equals("<")  == true) {intMovimento = 2;}
+203:     if(strMovimento.equals(">")  == true) {intMovimento = 3;}
+203:     if(strMovimento.equals(">")  == true) {intMovimento = 3;}
+204:     if(strMovimento.equals(">>") == true) {intMovimento = 4;}
+204:     if(strMovimento.equals(">>") == true) {intMovimento = 4;}
+207:     {
+220:     }
+223:   } # 2
+228:   {
+230:   }
+233:   {
+235:   }
+238:   {
+240:   }
+243:   {
+245:   }
+248:   {
+250:   }
+253:   {
+255:     {
+257:     }
+260:     {
+277:     }
+279:   }
+282:   {
+285:     {
+287:     }
+290:   }
+296:   {
+298:     {
+300:     }
+302:   }
+306:   {
+308:   }
+313:   { # 3
+327:     {
+329:       {
+332:         {
+336:            {
+338:            }
+340:            {
+342:            }
+344:         }
+346:         {
+348:         }
+349:      }
+352:      {
+354:      }
+363:       {
+400:       }
+401:     }
+403:     {
+406:     }
+408:   } # 4
+412:   {
+415:     {
+418:     }
+425:     {
+444:     }
+446:     {
+448:     }
+450:   }
+454:   {
+489:     {//ootoo
+600:        //{
+603:        //   {
+605:        //   }
+607:        //   {
+609:        //   }
+611:        //}
+615:     }
+620:   }
+626:   { # 5
+645:     {
+647:     }
+649:     {
+651:     }
+673:        {
+676:           {
+678:           }
+680:           {
+682:           }
+684:        }
+690:     {//ootoo
+732:        {
+735:           {
+737:           }
+739:           {
+741:           }
+743:        }
+747:     }
+749:       {
+751:       }
+753:       {
+755:       }
+760:   } # 5
+770:   {  # 6
+777:     //{
+778:     //}
+780:     //{
+783:     //}
+786:     //{
+789:     //}
+795:     {
+798:     }
+808:     {//ootoo
+812:        {
+814:        }
+816:     }
+825:   } # 6
+828:   { # 7
+835:     {
+836:     }
+838:     {
+841:     }
+844:     {
+847:     }
+857:     {
+862:        {
+864:        }
+866:     }
+874:   } # 7
+881:   {
+884:   }
+888:   { # 8
+896:     { 8-1
+898:       { #8-1-1
+901:         {
+904:            {
+906:            }
+908:            {
+910:            }
+912:         }
+914:         {
+916:         }
+917:      } #8-1-1
+920:      {
+922:      }
+931:      {
+933:      }
+935:      {
+941:      }
+945:     } 8-1
+947:     {
+949:     }
+951:     {
+953:     }
+958:   } # 8
+961:   { # 9
+969:     { #9-1
+971:       { # 9-1-1
+974:         {
+977:            {
+979:            }
+981:            {
+983:            }
+985:         }
+987:         {
+989:         }
+990:      } # 9-1-1
+993:      {
+995:      }
+1004:      {
+1006:      }
+1008:      {
+1014:      }
+1018:     } #9-1
+1020:     {
+1022:     }
+1024:     {
+1026:     }
+1031:   } # 9
+1035:   { # 10
+1043:     { #10-1
+1045:       { #10-1-1
+1048:         {
+1051:            {
+1053:            }
+1055:            {
+1057:            }
+1059:         }
+1061:         {
+1063:         }
+1064:      } #10-1-1
+1067:      {
+1069:      }
+1077:     } #10-1
+1079:     {
+1081:     }
+1083:     {
+1085:     }
+1090:   } # 10
+1095: } # 1     <======<<<
+1098: { # 11
+1132:   {
+1148:   }
+1169:   {
+1171:   }
+1173:   {
+1175:   }
+1177:   {
+1179:   }
+1181:   {
+1183:   }
+1185:   {
+1187:   }
+1189:   {
+1191:   }
+1193:   {
+1195:   }
+1197:   {
+1199:   }
+1201:   {
+1203:   }
+1205:   {
+1207:   }
+1209:   {
+1211:   }
+1213:   {
+1215:   }
+1217:   {
+1219:   }
+1221:   {
+1223:   }
+1225:   {
+1227:   }
+1230: } # 11
+1234: {
+1240:   {
+1244:   }
+1245: }
+
+
+C:\php-gtk2>cd C:\Calamus\JavaCalamus2006\JavaCalamusTeste\subsidios
+
+C:\Calamus\JavaCalamus2006\JavaCalamusTeste\subsidios>
