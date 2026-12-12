@@ -1,924 +1,441 @@
 package javacalamusteste;
 
-//UParamFix 04-02-2006
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.FileReader;
+import java.io.FileWriter;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
 
-import java.text.*;
-import java.util.*;
-import java.util.Date;
+/**
+ * Regras de negócio e persistência da tabela parametrosfixos no banco H2 (Calamus).
+ * Compativel com Java 17 LTS, usando SelectApp, PreparedStatement e try-with-resources.
+ */
+public class UParamFix {
 
-import java.io.*;
-import java.sql.*;
+    private static final Set<String> UFS_VALIDAS = Set.of(
+            "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO",
+            "MA", "MT", "MS", "MG", "PA", "PB", "PR", "PE", "PI",
+            "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO"
+    );
 
+    // CEP obrigatório: xxxxx-xxx (apenas dígitos + hífen)
+    private static final String REGEX_CEP = "\\d{5}-\\d{3}";
 
+    // CNPJ numérico tradicional ou alfanumérico vigente desde julho/2026:
+    // XX.XXX.XXX/XXXX-XX (12 primeiras posições A-Z ou 0-9, 2 últimas posições numéricas)
+    private static final String REGEX_CNPJ =
+            "[A-Z0-9]{2}\\.[A-Z0-9]{3}\\.[A-Z0-9]{3}/[A-Z0-9]{4}-\\d{2}";
 
-/*
+    // ==================== Validações de Negócio ====================
 
-    public void   ativarConexaoFirebird() //Connection con)
-    public int    exportarParametrosFixos(Connection con)
-    public long   contarLinhasTabelaParamFix(Connection conn) 
-    public int    importarParametrosFixos(Connection con)
-    public int    esvaziarTabelaParametrosFixos(Connection con)
-    public String obterConteudoCamposDaEmpresa(Connection con)
-    public String obterNomeDaEmpresa(Connection con)
-    public int  alterarRegistroEmParamFix(Connection con,
-           String strNomeEmpresa       ,
-           String strEndereco          ,
-           String strCep               ,
-           String strCidade            ,
-           String strEstado            ,
-           String strCNPJ              ,
-           String strInscricaoEstadual ,
-           String strInscricaoMunicipal,
-           String strJuntaComercial    )
+    /**
+     * Valida todos os campos de Parâmetros Fixos segundo as regras do Calamus 2.
+     *
+     * @return lista de erros encontrados (lista vazia indica dados válidos)
+     */
+    public static List<String> validarParametrosFixos(
+            String nomeEmpresa,
+            String endereco,
+            String cep,
+            String cidade,
+            String estado,
+            String cgc,
+            String inscricaoEstadual,
+            String inscricaoMunicipal,
+            String juntaComercial) {
 
-    public  int    incluirRegistroLancamentos(Connection con,
-           String strNomeEmpresa       ,
-           String strEndereco          ,
-           String strCep               ,
-           String strCidade            ,
-           String strEstado            ,
-           String strCNPJ              ,
-           String strInscricaoEstadual ,
-           String strInscricaoMunicipal,
-           String strJuntaComercial    )
+        List<String> erros = new ArrayList<>();
 
+        String emp = limpar(nomeEmpresa);
+        String end = limpar(endereco);
+        String cepLimpo = limpar(cep);
+        String cid = limpar(cidade);
+        String uf = limpar(estado);
+        String cnpj = limpar(cgc);
+        String ie = limpar(inscricaoEstadual);
+        String im = limpar(inscricaoMunicipal);
+        String jc = limpar(juntaComercial);
 
-   ExcluirRegistro
-   IncluirRegistroNovo
-   PovoarCampos
-*/
-
-public class UParamFix 
-{
-
-  static String etiqueta = "UParamFix.java 04-02-2006";
-  Connection conn = null;
-  String strConsultaSQL = "";
-
-   //.........................................
-   private String strNomeEmpresa;        //Char(40)
-   private String strEndereco;           //Char(40)
-   private String strCEP;                //Char(20)
-   private String strCidade;             //Char(20)
-   private String strEstado;             //Char(2)
-   private String strCNPJ;               //Char(20)
-   private String strInscricaoEstadual;  //Char(20)
-   private String strInscricaoMunicipal; //Char(20)
-   private String strJuntaComercial;     //Char(30)
-   //.........................................
-
-
-  public int exportarParametrosFixos(Connection con)
-  {
-
-     int    intContagemDeCampos = 0; 
-     int    intI                = 0; 
-     String ansArquivExport     = "";
-     String strLinhaExportar    = "";
-     int intCaractereExportar   = 0;
-     int intErro                = 0;
-     FileOutputStream fout;
-
-     int intExportar = 0;
-     ansArquivExport = "";
-
-     strConsultaSQL = "Select * From ParametrosFixos";
-     con = null;
-     //-------------- oficial ------------------------------
-        Connection konn = null;
-        try{konn = SelectApp.connect();}
-        catch(Exception ex){}
-		//------------------------------------
-		if(konn == null){System.out.println("1.(:-( Conexao conn igual null");}
-		else{System.out.println("2. (:-)= Conrexao conn NOT null");}
-		//----------------------------------------------------
-     
-     conn = konn; //con;
- 
-     //---------------------- Abrir arquivo de saida ---------------------     
-     try
-     {
-       fout = new FileOutputStream("ParamFix.txt");
-     }
-     catch(FileNotFoundException e)
-     {
-       //61 Erro ao abrir arquivo de saida ParamFix.txt";  
-       intErro = 61;
-       return(intErro);
-     }
-
-     //===================== Acessando o Firebird ==============================
-     try
-     {
-       //...............................................
-       if(conn == null)
-       {
-         //...............................................................
-         try 
-         {
-            //ConectarFirebird fireBird  = new ConectarFirebird();
-            //conn = fireBird.abrirBD();
-            if(conn == null)
-            {
-              System.out.println("1. retrieve*LTD.retrieveDataPCLTD conec igual null");
-            }
-            else
-            {
-              System.out.println("1. retrieve*LTD conec NOT igual null");
-            }
-            new UPlanoContas();      //conn);  20220503
-         }
-         catch(Exception ex) 
-         {
-           ex.printStackTrace();
-         }
-       } 
-       else
-       {
-         System.out.println("conn diferente de null");
-       }  //fim if..else
-       //++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-       String strDataJavaInicio = "";
-       String strDataJavaFim    = "";
-       String strDataWinInicio  = "";
-       String strDataWinFim     = "";
-       //......................................................
-       UCalamGeral calamgeral = new UCalamGeral();
-       
-       if(contarLinhasTabelaParamFix(conn) < 1)
-       {
-         //"60. A Tabela ParametrosFixos est� vazia"
-         intErro = 60;
-         return intErro;
-       }
-
-       //  strNomeEmpresa
-       //  strEndereco
-       //  strCEP
-       //  strCidade
-       //  strEstado
-       //  strCNPJ
-       //  strInscricaoEstadual
-       //  strInscricaoMunicipal
-       //  strJuntaComercial
-
-       Statement stm = conn.createStatement(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);//);
-       ResultSet rs = stm.executeQuery(strConsultaSQL); //teste);
-       while (rs.next())
-       {
-
-         strNomeEmpresa        = rs.getString("NOMEEMPRESA"); 
-         strEndereco           = rs.getString("ENDERECO");
-         strCEP                = rs.getString("CEP");
-         strCidade             = rs.getString("CIDADE");
-         strEstado             = rs.getString("ESTADO");
-         strCNPJ               = rs.getString("CGC"); //CNPJ");
-         strInscricaoEstadual  = rs.getString("INSCRICAOESTADUAL");
-         strInscricaoMunicipal = rs.getString("INSCRICAOMUNICIPAL");
-         strJuntaComercial     = rs.getString("JUNTACOMERCIAL");
-
-
-         //strMascara               = rs.getString("MASCARA"); 
-         //lngUltimaConta           = rs.getLong("ULTIMACONTA");
-         //intUltimoHistorico       = rs.getInt("ULTIMOHISTORICO");
-         //lngUltimaClave           = rs.getLong("ULTIMACLAVE");
-         //datPeriodoContabilInicio = rs.getDate("PERIODOCONTABILINICIO"); 
-         //datPeriodoContabilFim    = rs.getDate("PERIODOCONTABILFIM"); 
-         //----------- gravar os caracteres da linha  ---------------------------
-         //strDataJavaInicio += datPeriodoContabilInicio;
-         //strDataJavaFim    += datPeriodoContabilFim;
-         //strDataWinInicio = calamgeral.converterDataJavaParaDDMMAAAA(strDataJavaInicio,"/");
-         //strDataWinFim = calamgeral.converterDataJavaParaDDMMAAAA(strDataJavaFim,"/");
-
-         strLinhaExportar = "\" " 
-           + strNomeEmpresa.trim()        +  "^"
-           + strEndereco.trim()           +  "^"
-           + strCEP.trim()                +  "^"
-           + strCidade.trim()             +  "^"
-           + strEstado.trim()             +  "^"
-           + strCNPJ.trim()               +  "^"
-           + strInscricaoEstadual.trim()  +  "^"
-           + strInscricaoMunicipal.trim() +  "^"
-           + strJuntaComercial.trim()
-
-           //+ strMascara.trim()        +  "^"
-           //+ lngUltimaConta           +  "^"
-           //+ intUltimoHistorico       +  "^"
-           //+ lngUltimaClave           +  "^"
-           //+ strDataWinInicio +  "^"
-           //+ strDataWinFim //+  "^"
-
-           + "\"" + "\n";
-         try
-         {
-           for(int intK = 0; intK < strLinhaExportar.length(); intK++)
-           {
-             intCaractereExportar = strLinhaExportar.charAt(intK); 
-               fout.write(intCaractereExportar);
-           }
-         }         
-         catch(IOException e)
-         {
-            System.out.println("Erro de Arquivo de Saida");
-         }
-         //--------------------------------------
-         //System.out.println(strLinhaExportar);
-       } //Fim while
-       //System.out.println("select realizado\n");
-     }  //Fim Try
-     catch(SQLException e)
-     {
-       System.out.println("(2) SQL Exception... Erro dos Bravos");
-       e.printStackTrace();
-     }
-     //-------------------------------------------------------------------
-     try
-     {
-       fout.close();
-     }
-     catch(Exception e)
-     {
-       System.out.println("erro ao fechar arquivo ParamFix.txt");
-     }
-
-     return (intErro);
-
-  } //Fim ExportarParametrosVariaveis
-
-  //=====================================================
-   //------------------- contar linhas -------------
-   public long contarLinhasTabelaParamFix(Connection con) 
-   {
-      String strConsultaSQL = "";
-      strConsultaSQL = "Select count(*)as xontagem from parametrosfixos";
-      
-      	//-----------------------------------
-        Connection conn =null;
-        try
-        {
-            conn = SelectApp.connect();
+        if (emp.isEmpty()) {
+            erros.add("Empresa é obrigatória.");
+        } else if (emp.length() > 40) {
+            erros.add("Empresa deve ter no máximo 40 caracteres.");
         }
-        catch(Exception ex)
-        {
-             ex.printStackTrace();
+
+        if (end.isEmpty()) {
+            erros.add("Endereço é obrigatório.");
+        } else if (end.length() > 40) {
+            erros.add("Endereço deve ter no máximo 40 caracteres.");
         }
-		//------------------------------------
-		if(conn == null)
-		{
-			System.out.println("1.(:-( Conexao conn igual null");
-		}
-		else
-		{
-			System.out.println("2. (:-)= Conrexao conn NOT null");
-		}
-      long lngContagem = 0;
 
-      try  //Connection conn = con;
-      {
-        Statement stm = conn.createStatement();
-        ResultSet rs = stm.executeQuery(strConsultaSQL); 
-      //  )
-      //{
-        rs.next(); 
-        lngContagem = rs.getLong(1);
-        System.out.println("lngContagem = " + lngContagem); //  .println("lngContagem = " + lngContagem);
-        return lngContagem;
-
-      }
-
-      catch(SQLException e)
-      {
-        System.out.println("SQL Exception... Erro dos Bravos no PlanoDeContas contarLinhasTabelaPlanoDeContas");
-        e.printStackTrace();
-      }
-      finally {
-		if (conn != null) {
-			try {
-				conn.close(); // <-- This is important
-			} catch (SQLException e) {
-				/* handle exception */
-			}
-		}
-	}
-      return lngContagem;
-
-   } //Fim contarLinhasTabelaParamFix
-
-
-  //====================================================
-  //================== importarParametrosFixos =================
-
-  public int importarParametrosFixos(Connection con)
-  {
-    int intErro     = 0; 
-    String strLinha = "";
-    //String strLinhaTokens = ""; 
-    String strToken = "";
-    int intI        = 0;
-    StringTokenizer stTokenizer;
-
-    int intContaTokens = 0;
-    //------------------------------
-    con = null;
-    
-        //-------------- oficial ------------------------------
-        Connection konn = null;
-        try{konn = SelectApp.connect();}
-        catch(Exception ex){}
-		//------------------------------------
-		if(konn == null){System.out.println("1.(:-( Conexao conn igual null");}
-		else{System.out.println("2. (:-)= Conrexao conn NOT null");}
-		//----------------------------------------------------
-    
-    Connection conn = konn; //con;
-            
-    //.........................................
-    String strNomeEmpresa        = "";
-    String strEndereco           = "";
-    String strCEP                = "";
-    String strCidade             = "";
-    String strEstado             = "";
-    String strCNPJ               = "";
-    String strInscricaoEstadual  = "";
-    String strInscricaoMunicipal = "";
-    String strJuntaComercial     = "";
-    //.........................................
-
-    UCalamGeral  calamgeral  = new UCalamGeral();
-
-     //===================== Acessando o Firebird ==============================
-     try
-     {
-
-       //...............................................
-       if(conn == null)
-       {
-         //...............................................................
-         try 
-         {
-            //ConectarFirebird fireBird  = new ConectarFirebird();
-            // conn = fireBird.abrirBD();
-            if(conn == null)
-            {
-              System.out.println("1. UParamFix importarParametrosFixos conn igual null");
-            }
-            else
-            {
-              System.out.println("2. UParamFix importarParametrosFixos conn NOT igual null");
-            }
-            //new UPlanoContas(conn);      
-         }
-         catch(Exception ex) 
-         {
-           ex.printStackTrace();
-         }
-         //.............................................
-       } 
-       else
-       {
-         System.out.println("3. UParamFix importarParamFix conn diferente de null");
-       }  //fim if..else
-       //......................................................
-     }  //Fim Try
-
-     catch(Exception ex)  //SQLException ex) //
-     {
-       System.out.println("(4) SQL Exception... 6. Erro dos Bravos -- UParamFix importarParametrosFixos");
-       ex.printStackTrace();
-     }
-     //--------------------------------------------------------
-
-    //------------------------------
-    byte buff[] = new byte[1];
-    try 
-    {
-      InputStream fileIn = new FileInputStream("ParamFix.txt");
-      while(( intI =  fileIn.read(buff)) != -1)
-      {
-        String strCaractere = new String(buff);
-        if(strCaractere.equals("\n") == true)
-        {
-        //System.out.println(strLinha);
-
-          intContaTokens = 0;
-          //strLinhaTokens = "";
-          stTokenizer = new StringTokenizer(strLinha,"^");
-          //----------------------------------------------
-          while(stTokenizer.hasMoreElements())
-          {
-            strToken = "";
-            strToken += stTokenizer.nextElement();
-            //System.out.println(strToken);
-            intContaTokens += 1;
-            //------------------------------
-    //.........................................
-    // 1 String strNomeEmpresa        = "";
-    // 2 String strEndereco           = "";
-    // 3 String strCEP                = "";
-    // 4 String strCidade             = "";
-    // 5 String strEstado             = "";
-    // 6 String strCNPJ               = "";
-    // 7 String strInscricaoEstadual  = "";
-    // 8 String strInscricaoMunicipal = "";
-    // 9 String strJuntaComercial     = "";
-   //.........................................
-
-            switch(intContaTokens)
-            {
-              case  1:
-               strNomeEmpresa        = strToken;
-               break;
-              case  2:
-               strEndereco           = strToken;
-               break;
-              case  3:
-               strCEP                = strToken;
-               break;
-              case  4:
-               strCidade             = strToken;
-               break;
-              case  5:
-               strEstado             = strToken;
-               break;
-              case  6:
-               strCNPJ               = strToken;
-               break;
-              case  7:
-               strInscricaoEstadual  = strToken;
-               break;
-              case  8:
-               strInscricaoMunicipal = strToken;
-               break;
-              case  9:
-               strJuntaComercial     = strToken;
-               break;
-          } //Fim switch
-          //------------------------------
-
-         } //Fim while
-
-         //.............................................
-
-         strConsultaSQL = "INSERT INTO PARAMETROSFIXOS VALUES ("
-           + "'"  + strNomeEmpresa        + "',"
-           + "'"  + strEndereco           + "',"
-           + "'"  + strCEP                + "',"
-           + "'"  + strCidade             + "',"
-           + "'"  + strEstado             + "',"
-           + "'"  + strCNPJ               + "',"
-           + "'"  + strInscricaoEstadual  + "',"
-           + "'"  + strInscricaoMunicipal + "',"
-           + "'"  + strJuntaComercial     + "')";
-
-         try 
-         {
-           Statement stm = conn.createStatement(); 
-           int intUpdateCount = stm.executeUpdate(strConsultaSQL);
-         }
-         catch(SQLException ex) //Exception ex)  //
-         {
-           System.out.println("(2) SQL Exception... 7. Erro dos Bravos");
-           ex.printStackTrace();
-         }
-          //..........................................
-          strLinha = "";
+        if (cepLimpo.isEmpty()) {
+            erros.add("CEP é obrigatório.");
+        } else if (!cepLimpo.matches(REGEX_CEP)) {
+            erros.add("CEP inválido. Utilize o formato xxxxx-xxx (apenas dígitos e hífen).");
         }
-        else
-        {
-          if(strCaractere.equals("\"") == true)
-          {
-          }
-          else
-          { 
-             strLinha += strCaractere;
-          }
+
+        if (cid.isEmpty()) {
+            erros.add("Cidade é obrigatória.");
+        } else if (cid.length() > 30) {
+            erros.add("Cidade deve ter no máximo 30 caracteres.");
         }
-      }
+
+        if (uf.isEmpty()) {
+            erros.add("Estado (UF) é obrigatório.");
+        } else if (!uf.matches("[A-Z]{2}") || !UFS_VALIDAS.contains(uf)) {
+            erros.add("Estado inválido. Informe uma UF brasileira válida com 2 letras maiúsculas (ex.: RJ, SP).");
+        }
+
+        if (cnpj.isEmpty()) {
+            erros.add("CNPJ (CGC) é obrigatório.");
+        } else if (!cnpj.matches(REGEX_CNPJ)) {
+            erros.add("CNPJ inválido. Utilize o formato XX.XXX.XXX/XXXX-XX "
+                    + "(12 posições alfanuméricas A-Z/0-9 e 2 dígitos verificadores numéricos).");
+        }
+
+        // Campos opcionais e de preenchimento livre (respeitando limites do banco H2)
+        if (ie.length() > 20) {
+            erros.add("Inscrição Estadual deve ter no máximo 20 caracteres.");
+        }
+        if (im.length() > 20) {
+            erros.add("Inscrição Municipal deve ter no máximo 20 caracteres.");
+        }
+        if (jc.length() > 30) {
+            erros.add("Junta Comercial deve ter no máximo 30 caracteres.");
+        }
+
+        return erros;
     }
-    catch(FileNotFoundException e) 
-    {
+
+    // ==================== Consultas e Persistência no H2 ====================
+
+    public long contarLinhasTabelaParamFix() {
+        return contarLinhasTabelaParamFix(null);
     }
-    catch(IOException e) 
-    {
+
+    public long contarLinhasTabelaParamFix(Connection con) {
+        String sql = "SELECT COUNT(*) FROM parametrosfixos";
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return 0;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql);
+                 ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getLong(1) : 0;
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao contar registros em parametrosfixos: " + e.getMessage());
+            return 0;
+        }
     }
-    //------------------------------
-    return intErro;
-  } //Fim importarLancamAux
 
-  //====================================================
-
-  public int  esvaziarTabelaParametrosFixos(Connection con)
-  {
-     int intErro = 0;
-     Connection conn = con;
-     //---------------------- Acessando o Firebird ----------------------------
-     try
-     {
-       //...............................................
-       if(conn == null)
-       {
-         //...............................................................
-         try 
-         {
-            //ConectarFirebird fireBird  = new ConectarFirebird();
-            //conn = fireBird.abrirBD();
-            if(conn == null)
-            {
-              System.out.println("1. UParamFix esvaziarTabelaParametrosFixos conn igual null");
+    /**
+     * Busca o registro único de parametrosfixos no banco H2.
+     *
+     * @return {@link ParamFixosData} encontrado ou null se a tabela estiver vazia
+     */
+    public ParamFixosData buscarParametrosFixos() {
+        String sql = """
+                SELECT nomeempresa, endereco, cep, cidade, Estado, CGC,
+                       inscricaoestadual, inscricaomunicipal, juntacomercial
+                FROM parametrosfixos
+                FETCH FIRST 1 ROW ONLY
+                """;
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return null;
             }
-            else
-            {
-              System.out.println("2. UParamFix esvaziarTabelaParametrosFixos conn NOT igual null");
+            try (PreparedStatement ps = conn.prepareStatement(sql);
+                 ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return new ParamFixosData(
+                            limpar(rs.getString("nomeempresa")),
+                            limpar(rs.getString("endereco")),
+                            limpar(rs.getString("cep")),
+                            limpar(rs.getString("cidade")),
+                            limpar(rs.getString("Estado")),
+                            limpar(rs.getString("CGC")),
+                            limpar(rs.getString("inscricaoestadual")),
+                            limpar(rs.getString("inscricaomunicipal")),
+                            limpar(rs.getString("juntacomercial"))
+                    );
+                }
             }
-            new UPlanoContas();       //conn); 20220503
-         }
-         catch(Exception ex) 
-         {
-           ex.printStackTrace();
-         }
-         //.............................................
-         strConsultaSQL = "DELETE FROM ParametrosFixos";
-         Statement stm = conn.createStatement();
+        } catch (SQLException e) {
+            System.err.println("Erro ao buscar parametrosfixos: " + e.getMessage());
+        }
+        return null;
+    }
 
-         int intUpdateCount = stm.executeUpdate(strConsultaSQL);
-         //.............................................
-   
-       } 
-       else
-       {
-         System.out.println("conn diferente de null");
-       }  //fim if..else
-       //......................................................
+    /**
+     * Inclui o registro inicial na tabela parametrosfixos (somente quando a tabela estiver vazia).
+     *
+     * @return 0 se gravado com sucesso, ou código de erro > 0 em caso de falha
+     */
+    public int incluirParametrosFixos(
+            String nomeEmpresa,
+            String endereco,
+            String cep,
+            String cidade,
+            String estado,
+            String cgc,
+            String inscricaoEstadual,
+            String inscricaoMunicipal,
+            String juntaComercial) {
 
-     }  //Fim Try
+        if (contarLinhasTabelaParamFix() >= 1) {
+            return 62;
+        }
 
-     catch(SQLException ex) //Exception ex)  //
-     {
-       System.out.println("(3) SQL Exception... 5. Erro dos Bravos UParamFixs esvaziarTabelaParametrosFixos");
-       ex.printStackTrace();
-     }
-     //--------------------------------------------------------
+        String sql = """
+                INSERT INTO parametrosfixos (
+                    nomeempresa, endereco, cep, cidade, Estado, CGC,
+                    inscricaoestadual, inscricaomunicipal, juntacomercial
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """;
 
-     return (intErro);
-
-  } //Fim esvaziarTabelaPlanoContas
-  //=====================================================
-  public void ativarConexaoFirebird(Connection con)
-  {
-     //int intErro = 0;
-      Connection conn = con;
-     try
-     {
-       //...............................................
-       if(conn == null)
-       {
-         //...............................................................
-         try 
-         {
-            //ConectarFirebird fireBird  = new ConectarFirebird();
-            //conn = fireBird.abrirBD();
-            if(conn == null)
-            {
-              System.out.println("1. UParamVar conn igual null");
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return 61;
             }
-            else
-            {
-              System.out.println("2. UParamVar conn NOT igual null");
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, limpar(nomeEmpresa));
+                ps.setString(2, limpar(endereco));
+                ps.setString(3, limpar(cep));
+                ps.setString(4, limpar(cidade));
+                ps.setString(5, limpar(estado).toUpperCase());
+                ps.setString(6, limpar(cgc).toUpperCase());
+                ps.setString(7, limpar(inscricaoEstadual));
+                ps.setString(8, limpar(inscricaoMunicipal));
+                ps.setString(9, limpar(juntaComercial));
+                ps.executeUpdate();
+                return 0;
             }
-         }
-         catch(Exception ex) 
-         {
-           ex.printStackTrace();
-         }
-         //.............................................
-       } 
-       else
-       {
-         //System.out.println("3. UParamVar conn diferente de null");
-       }  //fim if..else
-       //......................................................
-     }  //Fim Try
-     catch(Exception ex)  //SQLException ex) //
-     {
-       System.out.println("(4) SQL Exception... 6. Erro dos Bravos -- UParamVar");
-       ex.printStackTrace();
-     }
-     //--------------------------------------------------------
+        } catch (SQLException e) {
+            System.err.println("Erro ao incluir parametrosfixos: " + e.getMessage());
+            return 61;
+        }
+    }
 
-  } //Fim ativarConexaoFirebird
+    /**
+     * Mantém assinatura legada utilizada por outros módulos, delegando para o INSERT seguro no H2.
+     */
+    public int incluirRegistroLancamentos(
+            Connection con,
+            String strNomeEmpresa,
+            String strEndereco,
+            String strCep,
+            String strCidade,
+            String strEstado,
+            String strCNPJ,
+            String strInscricaoEstadual,
+            String strInscricaoMunicipal,
+            String strJuntaComercial) {
+        return incluirParametrosFixos(
+                strNomeEmpresa,
+                strEndereco,
+                strCep,
+                strCidade,
+                strEstado,
+                strCNPJ,
+                strInscricaoEstadual,
+                strInscricaoMunicipal,
+                strJuntaComercial
+        );
+    }
 
-  //===================================================================
-  //=======***================================================================
-  public int  alterarRegistroEmParamFix(Connection con,
-           String strNomeEmpresa       ,
-           String strEndereco          ,
-           String strCep               ,
-           String strCidade            ,
-           String strEstado            ,
-           String strCNPJ              ,
-           String strInscricaoEstadual ,
-           String strInscricaoMunicipal,
-           String strJuntaComercial    )
-  {
-     int intErro = 0;
-     int intI        = 0;
-     //------------------------------
-     //------------------------------
-     UCalamGeral  calamgeral    = new UCalamGeral();
-     //---------------------- Acessando o Firebird -----------------------
-     Connection conn = con;
-     if(conn == null)
-     {
-       //ativarConexaoFirebird();
-         System.out.println("conn igual a null <<<<<<<<<<");
-     }
-     //--------------------------------------------------------
-     //System.out.println("  >>>> Iniciando paramfix.alterarRegistroEmParamFix <<<<");
+    /**
+     * Atualiza o registro de parametrosfixos preservando o CGC imutável após a primeira gravação.
+     *
+     * @return 0 se atualizado com sucesso, ou código de erro > 0 em caso de falha
+     */
+    public int alterarRegistroEmParamFix(
+            Connection con,
+            String strNomeEmpresa,
+            String strEndereco,
+            String strCep,
+            String strCidade,
+            String strEstado,
+            String strCNPJ,
+            String strInscricaoEstadual,
+            String strInscricaoMunicipal,
+            String strJuntaComercial) {
 
-     //--------------------------------------------------------  
-     strConsultaSQL = "UPDATE PARAMETROSFIXOS SET "              
-          + " NomeEmpresa        = '" + strNomeEmpresa.trim()        + "',"
-          + " Endereco           = '" + strEndereco.trim()           + "',"
-          + " Cep                = '" + strCep.trim()                + "',"
-          + " Cidade             = '" + strCidade.trim()             + "',"
-          + " Estado             = '" + strEstado.trim()             + "',"
-          + " CGC                = '" + strCNPJ.trim()               + "'," //CNPJ
-          + " InscricaoEstadual  = '" + strInscricaoEstadual.trim()  + "',"
-          + " InscricaoMunicipal = '" + strInscricaoMunicipal.trim() + "',"
-          + " JuntaComercial     = '" + strJuntaComercial.trim()     + "'"   ;
+        if (contarLinhasTabelaParamFix() < 1) {
+            return 60;
+        }
 
-  System.out.println(strConsultaSQL);
-         try 
-         {
-           Statement stm = conn.createStatement(); 
-           int intUpdateCount = stm.executeUpdate(strConsultaSQL);
-         }
-         catch(SQLException ex) //Exception ex)  //
-         {
-           System.out.println("(2) SQL Exception... 7. Erro dos Bravos");
-           System.out.println(strConsultaSQL);
-           ex.printStackTrace();
-         }
-         //.............................................
-     return intErro;
-  } //Fim alterarRegistroEmParamFix
+        // CGC é imutável após a primeira gravação — intencionalmente fora do UPDATE
+        String sql = """
+                UPDATE parametrosfixos SET
+                    nomeempresa = ?,
+                    endereco = ?,
+                    cep = ?,
+                    cidade = ?,
+                    Estado = ?,
+                    inscricaoestadual = ?,
+                    inscricaomunicipal = ?,
+                    juntacomercial = ?
+                """;
 
-  //=========================================================
-  public  int    incluirRegistroLancamentos(Connection con,
-           String strNomeEmpresa       ,
-           String strEndereco          ,
-           String strCep               ,
-           String strCidade            ,
-           String strEstado            ,
-           String strCNPJ              ,
-           String strInscricaoEstadual ,
-           String strInscricaoMunicipal,
-           String strJuntaComercial    )
-  {
-     int intErro = 0;
-     int intI        = 0;
-     //------------------------------
-     //------------------------------
-     UCalamGeral  calamgeral    = new UCalamGeral();
-     //---------------------- Acessando o Firebird -----------------------
-     //conn = con;
-     if(conn == null)
-     {
-//      ativarConexaoFirebird();
-     }
-     //--------------------------------------------------------
-     //System.out.println("  >>>> Iniciando <<<<");
-   
-   long lngQuantLinhas = contarLinhasTabelaParamFix(conn);
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return 61;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, limpar(strNomeEmpresa));
+                ps.setString(2, limpar(strEndereco));
+                ps.setString(3, limpar(strCep));
+                ps.setString(4, limpar(strCidade));
+                ps.setString(5, limpar(strEstado).toUpperCase());
+                ps.setString(6, limpar(strInscricaoEstadual));
+                ps.setString(7, limpar(strInscricaoMunicipal));
+                ps.setString(8, limpar(strJuntaComercial));
+                ps.executeUpdate();
+                return 0;
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao alterar parametrosfixos: " + e.getMessage());
+            return 61;
+        }
+    }
 
-System.out.println("lngQuantLinhas = " + lngQuantLinhas);
+    public int esvaziarTabelaParametrosFixos(Connection con) {
+        String sql = "DELETE FROM parametrosfixos";
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return 61;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.executeUpdate();
+                return 0;
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao esvaziar parametrosfixos: " + e.getMessage());
+            return 61;
+        }
+    }
 
-   if(lngQuantLinhas < 1)
-   {
-     strConsultaSQL = "INSERT INTO PARAMETROSFIXOS VALUES  " //UPDATE PARAMETROSFIXOS SET              
-          + " ('" + strNomeEmpresa.trim()        + "',"
-          + "  '" + strEndereco.trim()           + "',"
-          + "  '" + strCep.trim()                + "',"
-          + "  '" + strCidade.trim()             + "',"
-          + "  '" + strEstado.trim()             + "',"
-          + "  '" + strCNPJ.trim()               + "',"
-          + "  '" + strInscricaoEstadual.trim()  + "',"
-          + "  '" + strInscricaoMunicipal.trim() + "',"
-          + "  '" + strJuntaComercial.trim()     + "')" ;
-   }
-   else
-   {
-     // SE VAZIO, INSERT, SE CONTIVER UM REGISTRO, UPDATE
-     //--------------------------------------------------------  
-     // ISTO � PARA INSERT
-     strConsultaSQL = "UPDATE PARAMETROSFIXOS SET "              
-          + " NomeEmpresa        = '" + strNomeEmpresa.trim()        + "',"
-          + " Endereco           = '" + strEndereco.trim()           + "',"
-          + " Cep                = '" + strCep.trim()                + "',"
-          + " Cidade             = '" + strCidade.trim()             + "',"
-          + " Estado             = '" + strEstado.trim()             + "',"
-          + " CNPJ               = '" + strCNPJ.trim()               + "',"
-          + " InscricaoEstadual  = '" + strInscricaoEstadual.trim()  + "',"
-          + " InscricaoMunicipal = '" + strInscricaoMunicipal.trim() + "',"
-          + " JuntaComercial     = '" + strJuntaComercial.trim()     + "'"   ;
-   }
+    public String obterNomeDaEmpresa() {
+        return obterNomeDaEmpresa(null);
+    }
 
+    public String obterNomeDaEmpresa(Connection con) {
+        ParamFixosData dados = buscarParametrosFixos();
+        if (dados == null) {
+            return "-60";
+        }
+        return dados.getNOMEEMPRESA();
+    }
 
+    /**
+     * Retorna os 9 campos da empresa separados por '|' (usado em Termos de Abertura e Encerramento).
+     */
+    public String obterConteudoCamposDaEmpresa(Connection con) {
+        ParamFixosData d = buscarParametrosFixos();
+        if (d == null) {
+            return "";
+        }
+        return String.join("|",
+                d.getNOMEEMPRESA(),
+                d.getENDERECO(),
+                d.getCEP(),
+                d.getCIDADE(),
+                d.getESTADO(),
+                d.getCGC(),
+                d.getINSCRICAOESTADUAL(),
+                d.getINSCRICAOMUNICIPAL(),
+                d.getJUNTACOMERCIAL()
+        );
+    }
 
-if(lngQuantLinhas < 1)
-{
-  System.out.println("Zero: lngQuantLinhas: " + lngQuantLinhas);
-  return intErro;
+    /**
+     * Exporta parametrosfixos para o arquivo ParamFix.txt no formato legado delimitado por '^'.
+     */
+    public int exportarParametrosFixos(Connection con) {
+        ParamFixosData d = buscarParametrosFixos();
+        if (d == null) {
+            return 60;
+        }
+        String linha = "\" "
+                + d.getNOMEEMPRESA()        + "^"
+                + d.getENDERECO()           + "^"
+                + d.getCEP()                + "^"
+                + d.getCIDADE()             + "^"
+                + d.getESTADO()             + "^"
+                + d.getCGC()                + "^"
+                + d.getINSCRICAOESTADUAL()  + "^"
+                + d.getINSCRICAOMUNICIPAL() + "^"
+                + d.getJUNTACOMERCIAL()
+                + "\"\n";
+
+        try (BufferedWriter writer = new BufferedWriter(
+                new FileWriter("ParamFix.txt", StandardCharsets.UTF_8))) {
+            writer.write(linha);
+            return 0;
+        } catch (IOException e) {
+            System.err.println("Erro ao gravar arquivo ParamFix.txt: " + e.getMessage());
+            return 61;
+        }
+    }
+
+    /**
+     * Importa parametrosfixos a partir do arquivo ParamFix.txt delimitado por '^' para o H2.
+     */
+    public int importarParametrosFixos(Connection con) {
+        String sql = """
+                INSERT INTO parametrosfixos (
+                    nomeempresa, endereco, cep, cidade, Estado, CGC,
+                    inscricaoestadual, inscricaomunicipal, juntacomercial
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """;
+
+        try (BufferedReader reader = new BufferedReader(
+                     new FileReader("ParamFix.txt", StandardCharsets.UTF_8));
+             Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return 61;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                String linha;
+                while ((linha = reader.readLine()) != null) {
+                    String limpa = linha.replace("\"", "").trim();
+                    if (limpa.isEmpty()) {
+                        continue;
+                    }
+                    String[] partes = limpa.split("\\^", -1);
+                    ps.setString(1, obterParte(partes, 0));
+                    ps.setString(2, obterParte(partes, 1));
+                    ps.setString(3, obterParte(partes, 2));
+                    ps.setString(4, obterParte(partes, 3));
+                    ps.setString(5, obterParte(partes, 4).toUpperCase());
+                    ps.setString(6, obterParte(partes, 5).toUpperCase());
+                    ps.setString(7, obterParte(partes, 6));
+                    ps.setString(8, obterParte(partes, 7));
+                    ps.setString(9, obterParte(partes, 8));
+                    ps.executeUpdate();
+                }
+            }
+            return 0;
+        } catch (IOException | SQLException e) {
+            System.err.println("Erro ao importar ParamFix.txt: " + e.getMessage());
+            return 61;
+        }
+    }
+
+    private static String obterParte(String[] partes, int indice) {
+        return indice < partes.length ? limpar(partes[indice]) : "";
+    }
+
+    private static String limpar(String valor) {
+        return valor == null ? "" : valor.trim();
+    }
 }
-if(lngQuantLinhas >= 1)
-{
-  System.out.println("Maior que Zero: lngQuantLinhas: " + lngQuantLinhas);
-  return intErro;
-}
-
-
-
-         try 
-         {
-           Statement stm = conn.createStatement(); 
-           int intUpdateCount = stm.executeUpdate(strConsultaSQL);
-         }
-         catch(SQLException ex) //Exception ex)  //
-         {
-           System.out.println("(2) SQL Exception... 7. Erro dos Bravos");
-           System.out.println(strConsultaSQL);
-           ex.printStackTrace();
-         }
-         //.............................................
-     return intErro;
-  } //Fim alterarRegistroEmParamFix
-
-
-//     strConsultaSQL = "INSERT INTO LANCAMENTOS VALUES ("
-
-  //=====================  obterNomeDaEmpresa =========================
-  public String obterNomeDaEmpresa(Connection con)
-  {
-     String strNomeDaEmpresa = "";  
-     //---------------------- Acessando o Firebird -----------------------
-     Connection conn = con;
-     if(conn == null)
-     {
-//       ativarConexaoFirebird();
-     }
-     //--------------------------------------------------------
-     UCalamGeral calamgeral = new UCalamGeral();
-
-   
-     if(contarLinhasTabelaParamFix(conn) < 1)
-     {
-       System.out.println("UParamFix obterNome: A tabela ParametrosFixos est� vazia");
-       //"60. A Tabela ParametrosFixos est� vazia"
-       return "-60";
-     }
-
-     strConsultaSQL = "select * from parametrosfixos";  //.TYPE_SCROLL_INSENSITIVE
-     try
-     {
-       Statement stm = conn.createStatement(ResultSet.TYPE_FORWARD_ONLY , ResultSet.CONCUR_READ_ONLY);//);
-       ResultSet rs = stm.executeQuery(strConsultaSQL); 
-       rs.next();
-       strNomeDaEmpresa = rs.getString("NOMEEMPRESA"); 
-     }  
-     catch(SQLException e)
-     {
-       System.out.println("(2) SQL Exception... Erro dos Bravos");
-       e.printStackTrace();
-     }
-     //-------------------------------------------------------------------
-     return strNomeDaEmpresa;
-  } //Fim obterNomeDaEmpresa
-
-  //===================================================================
-  public String obterConteudoCamposDaEmpresa(Connection con)
-  { 
-     String strConteudoCampos = "";
-
-     String strNOMEEMPRESA        = ""; //	"D_CHAR40",
-     String strENDERECO           = ""; //	"D_CHAR40",
-     String strCEP                = ""; //	"D_CHAR20",
-     String strCIDADE             = ""; //	"D_CHAR20",
-     String strESTADO             = ""; //	"D_CHAR2",
-     String strCNPJ               = ""; //	"D_CHAR20",
-     String strINSCRICAOESTADUAL  = ""; //	"D_CHAR20",
-     String strINSCRICAOMUNICIPAL = ""; //	"D_CHAR20",
-     String strJUNTACOMERCIAL     = ""; //	"D_CHAR30"
-
-     //---------------------- Acessando o Firebird -----------------------
-     Connection conn = con;
-     if(conn == null)
-     {
-//       ativarConexaoFirebird();
-     }
-     //--------------------------------------------------------
-     UCalamGeral calamgeral = new UCalamGeral();
-
-     long lngContagemDeLinhas = contarLinhasTabelaParamFix(conn);
-
-     if(lngContagemDeLinhas < 1)
-     {
-        return("");
-     }
-
-     strConsultaSQL = "select * from parametrosfixos";
-     try
-     {
-       Statement stm = conn.createStatement(ResultSet.TYPE_SCROLL_INSENSITIVE, ResultSet.CONCUR_READ_ONLY);//);
-       ResultSet rs = stm.executeQuery(strConsultaSQL); 
-       rs.next();
-
-       //strNomeDaEmpresa = rs.getString("NOMEEMPRESA"); 
-
-       strNOMEEMPRESA        = rs.getString("NOMEEMPRESA").trim();
-       strENDERECO           = rs.getString("ENDERECO").trim();
-       strCEP                = rs.getString("CEP").trim();
-       strCIDADE             = rs.getString("CIDADE").trim();
-       strESTADO             = rs.getString("ESTADO").trim();
-       strCNPJ               = rs.getString("CNPJ").trim();
-       strINSCRICAOESTADUAL  = rs.getString("INSCRICAOESTADUAL").trim();
-       strINSCRICAOMUNICIPAL = rs.getString("INSCRICAOMUNICIPAL").trim();
-       strJUNTACOMERCIAL     = rs.getString("JUNTACOMERCIAL").trim();
-     }  
-     catch(SQLException e)
-     {
-       System.out.println("(2) SQL Exception... Erro dos Bravos");
-       e.printStackTrace();
-     }
-     //-------------------------------------------------------------------
-     strConteudoCampos = 
-       strNOMEEMPRESA        + "|" + //	"D_CHAR40",
-       strENDERECO           + "|" + //	"D_CHAR40",
-       strCEP                + "|" + //	"D_CHAR20",
-       strCIDADE             + "|" + //	"D_CHAR20",
-       strESTADO             + "|" + //	"D_CHAR2",
-       strCNPJ               + "|" + //	"D_CHAR20",
-       strINSCRICAOESTADUAL  + "|" + //	"D_CHAR20",
-       strINSCRICAOMUNICIPAL + "|" + //	"D_CHAR20",
-       strJUNTACOMERCIAL     ;       //	"D_CHAR30"
-
-
-     return strConteudoCampos;
-  }
-  //===================================================================
-  //Main method ---------------------------------------------
-  public static void main(String[] args) 
-  {
-    //-----------------------------------------
-    if(args.length > 0) //== 1)
-    {
-      System.out.println("\nOtto Fuchshuber\nJavaCalamus\n" + etiqueta);
-      return;
-    }
-
-    //-----------------------------------------
-    Connection conn =null;
-    try
-    {
-        conn = SelectApp.connect();
-    }
-    catch(Exception ex)
-    {
-      ex.printStackTrace();
-    }    
-    //-----------------------------------------
-
-    String strEntrada    = "";
-    String strDataSaida      = "";
-    String strMensagemDeErro = "";
-    int intResultado      = 0;
-    String strCentralizar = "";
-    String strInteiro     = "";
-    boolean bolaVerdadeiroFalso = false;
-    int intCodigoDeErro = 0;
-
-
-    //Connection con = null;
-
-      UCalamGeral calamgeral = new UCalamGeral();
-      UParamFix paramfix = new UParamFix();
-
-
-      long lngContagem = 0;
-      lngContagem = paramfix.contarLinhasTabelaParamFix(conn);
-      System.out.println("Contagem: " + lngContagem);
-//      paramfix.alterarRegistroEmParamFix(conn, 
-//           "E.A.S.F  SERVICOS CONTABEIS EIRELI ME",
-//           "RUA TOMAS COELHO 80 APT 102"          ,
-//           "20540-110"                            ,
-//           "RIO DE JANEIRO"                       ,
-//           "RJ"                                   ,
-//           "29.233.569/0001-89"                   ,
-//           "ISENTO"                               ,
-//           "ISENTO"                               ,
-//           "RCPJ  274276 07/12/2017");
-        //System.out.println("con tar linhas " + paramfix.contarLinhasTabelaParamFix(conn));
-  }
-
-
-
-} //Fim class 

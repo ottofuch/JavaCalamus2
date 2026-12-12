@@ -1,183 +1,273 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package javacalamusteste;
 
-/**
- *
- * @author Otto
- */
-
+import java.awt.Component;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
-import java.util.Arrays;
-import java.util.List;
+import javax.swing.JOptionPane;
 
+/**
+ * Classe utilitária centralizada para validação, conversão e formatação de datas
+ * no padrão do Calamus 2 (Java 17 LTS + Banco H2).
+ *
+ * Padrão interno e de armazenamento no H2: String VARCHAR(8) no formato AAAAMMDD.
+ * Formatos aceitos na digitação do usuário:
+ *  - ddmmaa   (6 dígitos -> 20aaMMdd, ex.: 121226 -> 20261212)
+ *  - ddmmaaaa (8 dígitos -> aaaammdd, ex.: 12122026 -> 20261212)
+ *  - aaaammdd (8 dígitos -> validado diretamente, ex.: 20261212)
+ *  - dd/MM/aaaa, dd-MM-aaaa e aaaa-MM-dd (para compatibilidade com exibição/edição)
+ */
+public final class ValidadorData {
 
-public class ValidadorData {
+    public static final String FORMATO_INVALIDO = "Formato inválido";
+
+    private static final int ANO_MINIMO = 1900;
+    private static final int ANO_MAXIMO = 2099;
+
+    public static final DateTimeFormatter FORMATO_BANCO =
+            DateTimeFormatter.ofPattern("uuuuMMdd").withResolverStyle(ResolverStyle.STRICT);
+
+    public static final DateTimeFormatter FORMATO_EXIBICAO =
+            DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT);
+
+    private static final DateTimeFormatter FORMATO_DDMMAAAA =
+            DateTimeFormatter.ofPattern("ddMMuuuu").withResolverStyle(ResolverStyle.STRICT);
+
+    private static final DateTimeFormatter FORMATO_DD_HIFEN_MM_AAAA =
+            DateTimeFormatter.ofPattern("dd-MM-uuuu").withResolverStyle(ResolverStyle.STRICT);
+
+    private static final DateTimeFormatter FORMATO_ISO =
+            DateTimeFormatter.ofPattern("uuuu-MM-dd").withResolverStyle(ResolverStyle.STRICT);
+
+    private ValidadorData() {
+    }
+
     /**
-     * Valida se uma string está no formato dd-mm-aaaa e se é uma data real.
-     * @param data A string a ser validada.
-     * @return true se for válida, false caso contrário.
+     * Converte uma entrada de data do usuário ou do banco para {@link LocalDate}
+     * usando validação estrita de calendário ({@link ResolverStyle#STRICT}).
+     *
+     * @param dataInput texto digitado ou lido do banco
+     * @return {@link LocalDate} correspondente
+     * @throws DateTimeParseException se o formato for desconhecido ou a data não existir (ex.: 30/02)
+     */
+    public static LocalDate parseParaLocalDate(String dataInput) {
+        if (dataInput == null || dataInput.isBlank()) {
+            throw new DateTimeParseException("Data em branco.", "", 0);
+        }
+
+        String texto = dataInput.trim();
+
+        // 1. 6 dígitos: ddmmaa -> converter aa para 20aa (ex.: 121226 -> 20261212)
+        if (texto.matches("\\d{6}")) {
+            String expandida = texto.substring(0, 4) + "20" + texto.substring(4, 6);
+            LocalDate data = LocalDate.parse(expandida, FORMATO_DDMMAAAA);
+            validarIntervaloAno(data, texto);
+            return data;
+        }
+
+        // 2. 8 dígitos: aceita ddmmaaaa ou aaaammdd (resolvendo pelo ano 1900..2099 + STRICT)
+        if (texto.matches("\\d{8}")) {
+            LocalDate comoDdMmAaaa = tentarParseEstrito(texto, FORMATO_DDMMAAAA);
+            if (comoDdMmAaaa != null) {
+                return comoDdMmAaaa;
+            }
+            LocalDate comoAaaaMmDd = tentarParseEstrito(texto, FORMATO_BANCO);
+            if (comoAaaaMmDd != null) {
+                return comoAaaaMmDd;
+            }
+            throw new DateTimeParseException(
+                    "Data inexistente ou formato inválido: '" + texto + "'.", texto, 0);
+        }
+
+        // 3. Formatos com separadores (dd/MM/aaaa, dd-MM-aaaa, aaaa-MM-dd)
+        if (texto.matches("\\d{2}/\\d{2}/\\d{4}")) {
+            LocalDate data = LocalDate.parse(texto, FORMATO_EXIBICAO);
+            validarIntervaloAno(data, texto);
+            return data;
+        }
+        if (texto.matches("\\d{2}-\\d{2}-\\d{4}")) {
+            LocalDate data = LocalDate.parse(texto, FORMATO_DD_HIFEN_MM_AAAA);
+            validarIntervaloAno(data, texto);
+            return data;
+        }
+        if (texto.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            LocalDate data = LocalDate.parse(texto, FORMATO_ISO);
+            validarIntervaloAno(data, texto);
+            return data;
+        }
+
+        throw new DateTimeParseException(
+                "Formato de data não reconhecido: '" + texto + "'. Use ddmmaa, ddmmaaaa, aaaammdd ou dd/mm/aaaa.",
+                texto, 0);
+    }
+
+    private static LocalDate tentarParseEstrito(String texto, DateTimeFormatter formatter) {
+        try {
+            LocalDate data = LocalDate.parse(texto, formatter);
+            if (data.getYear() >= ANO_MINIMO && data.getYear() <= ANO_MAXIMO) {
+                return data;
+            }
+        } catch (DateTimeParseException ignored) {
+            // tenta outro padrão
+        }
+        return null;
+    }
+
+    private static void validarIntervaloAno(LocalDate data, String original) {
+        if (data.getYear() < ANO_MINIMO || data.getYear() > ANO_MAXIMO) {
+            throw new DateTimeParseException(
+                    "Ano fora do intervalo permitido (" + ANO_MINIMO + " a " + ANO_MAXIMO + "): " + original,
+                    original, 0);
+        }
+    }
+
+    /**
+     * Valida e converte uma data digitada para o padrão interno/H2 AAAAMMDD (8 dígitos).
+     *
+     * @param dataInput data em ddmmaa, ddmmaaaa, aaaammdd, dd/mm/aaaa, dd-mm-aaaa ou aaaa-mm-dd
+     * @return String no formato AAAAMMDD, ou null se inválida
+     */
+    public static String paraAAAAMMDD(String dataInput) {
+        try {
+            return parseParaLocalDate(dataInput).format(FORMATO_BANCO);
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Converte uma data armazenada no padrão AAAAMMDD (ou qualquer formato aceito)
+     * para exibição clara ao usuário no formato dd/MM/aaaa.
+     *
+     * @param dataInput data no padrão AAAAMMDD
+     * @return data formatada em dd/MM/aaaa, ou string vazia se nula/em branco
+     */
+    public static String formatarParaExibicao(String dataInput) {
+        if (dataInput == null || dataInput.isBlank()) {
+            return "";
+        }
+        try {
+            return parseParaLocalDate(dataInput).format(FORMATO_EXIBICAO);
+        } catch (DateTimeParseException e) {
+            return dataInput.trim();
+        }
+    }
+
+    /**
+     * Retorna mensagem clara pronta para exibição em JOptionPane descrevendo o erro de data,
+     * ou null caso a data seja válida.
+     */
+    public static String obterMensagemErroData(String dataInput, String nomeCampo) {
+        String campo = (nomeCampo == null || nomeCampo.isBlank()) ? "Data" : nomeCampo.trim();
+        if (dataInput == null || dataInput.isBlank()) {
+            return campo + " é obrigatório(a). Informe uma data válida (ddmmaa, ddmmaaaa, aaaammdd ou dd/mm/aaaa).";
+        }
+        try {
+            parseParaLocalDate(dataInput);
+            return null;
+        } catch (DateTimeParseException e) {
+            return campo + " inválida ('" + dataInput.trim() + "').\n"
+                    + "Verifique se a data existe no calendário (ex.: 30/02 não é permitida)\n"
+                    + "e utilize um dos formatos: ddmmaa, ddmmaaaa, aaaammdd ou dd/mm/aaaa.";
+        }
+    }
+
+    /**
+     * Valida uma data, exibe JOptionPane em caso de erro e retorna a string AAAAMMDD
+     * quando válida (ou null se inválida).
+     */
+    public static String validarEConverterComPopup(Component parent, String dataInput, String nomeCampo) {
+        String erro = obterMensagemErroData(dataInput, nomeCampo);
+        if (erro != null) {
+            JOptionPane.showMessageDialog(parent, erro, "Data Inválida", JOptionPane.ERROR_MESSAGE);
+            return null;
+        }
+        return paraAAAAMMDD(dataInput);
+    }
+
+    /**
+     * Verifica se uma string representa uma data válida em qualquer formato aceito.
+     */
+    public static boolean isDataValida(String dataInput) {
+        return paraAAAAMMDD(dataInput) != null;
+    }
+
+    /**
+     * Valida se ambas as datas existem no calendário e se dataInicio <= dataFim.
+     */
+    public static boolean isPeriodoValido(String dataInicio, String dataFim) {
+        try {
+            LocalDate inicio = parseParaLocalDate(dataInicio);
+            LocalDate fim = parseParaLocalDate(dataFim);
+            return !inicio.isAfter(fim);
+        } catch (DateTimeParseException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Verifica se uma data está dentro do intervalo fechado [dataInicio, dataFim].
+     */
+    public static boolean isDataDentroDoPeriodo(String dataVerificar, String dataInicio, String dataFim) {
+        try {
+            LocalDate data = parseParaLocalDate(dataVerificar);
+            LocalDate inicio = parseParaLocalDate(dataInicio);
+            LocalDate fim = parseParaLocalDate(dataFim);
+            return !data.isBefore(inicio) && !data.isAfter(fim);
+        } catch (DateTimeParseException e) {
+            return false;
+        }
+    }
+
+    // ==================== Métodos de Compatibilidade com Módulos Legados ====================
+
+    /**
+     * Mantém compatibilidade com módulos existentes (ex.: LancamentosGui).
+     * Retorna a data convertida para AAAAMMDD (padrão H2) ou "Formato inválido".
+     */
+    public static String formatarData(String dataInput) {
+        String convertida = paraAAAAMMDD(dataInput);
+        return convertida != null ? convertida : FORMATO_INVALIDO;
+    }
+
+    /**
+     * Valida se uma string está no formato dd-mm-aaaa ou dd/mm/aaaa e é uma data real.
      */
     public static boolean validarData(String data) {
-        // 1. Primeiro verificamos o formato básico via Regex (dd-mm-aaaa)
-        String regex = "\\d{2}-\\d{2}-\\d{4}";
-        
-        if (data == null || !data.matches(regex)) {
+        if (data == null) {
             return false;
         }
-
-        // 2. Agora verificamos se a data é logicamente possível (ex: evita 31-02)
-        // Usamos uuuu em vez de yyyy para maior precisão no modo STRICT
-        DateTimeFormatter dtf = DateTimeFormatter.ofPattern("dd-MM-uuuu")
-                                                 .withResolverStyle(ResolverStyle.STRICT);
-        
-        try {
-            LocalDate.parse(data, dtf);
-            return true; // Se passar pelo parse, a data é válida
-        } catch (DateTimeParseException e) {
-            return false; // Se der erro, a data é impossível (ex: 30 de fevereiro)
+        String limpa = data.trim();
+        if (!limpa.matches("\\d{2}[-/]\\d{2}[-/]\\d{4}")) {
+            return false;
         }
+        return isDataValida(limpa);
     }
-    //================================================================
+
     /**
-     * Valida se a string está no formato aaaa-mm-dd (Padrão SQLite/ISO).
+     * Valida se a string está no formato oficial AAAAMMDD (8 dígitos) e é uma data real.
      */
-    public static boolean validarDataSQLite(String data) {
-        // 1. Regex para o formato: 4 dígitos - 2 dígitos - 2 dígitos
-        String regex = "\\d{4}-\\d{2}-\\d{2}";
-        
-        if (data == null || !data.matches(regex)) {
+    public static boolean validarDataAAAAMMDD(String data) {
+        if (data == null || !data.trim().matches("\\d{8}")) {
             return false;
         }
-
-        // 2. Validação lógica (calendário)
-        // O padrão "uuuu-MM-dd" é o padrão ISO-8601 nativo do Java
-        DateTimeFormatter dtf = DateTimeFormatter.ofPattern("uuuu-MM-dd")
-                                                 .withResolverStyle(ResolverStyle.STRICT);
-        
-        try {
-            LocalDate.parse(data, dtf);
-            return true;
-        } catch (DateTimeParseException e) {
-            return false;
-        }
+        return tentarParseEstrito(data.trim(), FORMATO_BANCO) != null;
     }
-    //=================================================
-    public static String converterSqlParaBrasil(String dataSql) {
-        if (dataSql == null || dataSql.isEmpty()) {
-            return "Data inválida";
-        }
 
-        try {
-            // 1. O formato que vem do SQLite (Entrada)
-            DateTimeFormatter formatoEntrada = DateTimeFormatter.ofPattern("yyyy-MM-dd");
-            
-            // 2. O formato que você deseja (Saída)
-            DateTimeFormatter formatoSaida = DateTimeFormatter.ofPattern("dd-MM-yyyy");
-
-            // 3. Converte a String para objeto e depois para a nova String
-            LocalDate data = LocalDate.parse(dataSql, formatoEntrada);
-            return data.format(formatoSaida);
-            
-        } catch (DateTimeParseException e) {
-            // Caso a string não seja uma data válida, você pode retornar 
-            // a própria string ou uma mensagem de erro.
-            return "Data inválida";
-        }
+    /**
+     * Converte data do banco (AAAAMMDD ou aaaa-mm-dd) para exibição brasileira (dd/MM/aaaa).
+     */
+    public static String converterSqlParaBrasil(String dataBanco) {
+        String formatada = formatarParaExibicao(dataBanco);
+        return formatada.isEmpty() || !isDataValida(dataBanco) ? "Data inválida" : formatada;
     }
-    //=================================================
+
+    /**
+     * Converte data digitada em padrão brasileiro (dd/MM/aaaa, dd-MM-aaaa ou ddmmaa) para AAAAMMDD.
+     */
     public static String converterBrasilParaSql(String dataBr) {
-        if (dataBr == null || dataBr.isEmpty()) {
-            return "Data inválida";
-        }
-
-        try {
-            // 1. O formato que o usuário digitou (Entrada)
-            DateTimeFormatter formatoEntrada = DateTimeFormatter.ofPattern("dd-MM-yyyy");
-            
-            // 2. O formato que o SQLite espera (Saída)
-            DateTimeFormatter formatoSaida = DateTimeFormatter.ofPattern("yyyy-MM-dd");
-
-            // 3. Transforma a String em objeto e gera a saída para o Banco
-            LocalDate data = LocalDate.parse(dataBr, formatoEntrada);
-            return data.format(formatoSaida);
-            
-        } catch (DateTimeParseException e) {
-            return "Data inválida";
-        }
+        String convertida = paraAAAAMMDD(dataBr);
+        return convertida != null ? convertida : "Data inválida";
     }
-    //=================================================
-public static String formatarData(String dataInput) {
-    // Lista de formatos aceitos (Adicionado dd/MM/yyyy)
-    List<String> formatos = Arrays.asList(
-        "dd/MM/yyyy",
-        "ddMMyy",
-        "ddMMyyyy",
-        "yyyyMMdd",
-        "dd-MM-yyyy",
-        "yyyy-MM-dd"
-    );
-
-    for (String formato : formatos) {
-        try {
-            // ResolverStyle.STRICT garante que 31/02/2024 seja erro
-            DateTimeFormatter parser = DateTimeFormatter.ofPattern(formato)
-                                        .withResolverStyle(java.time.format.ResolverStyle.SMART);
-            
-            LocalDate data = LocalDate.parse(dataInput, parser);
-
-            // Ajuste para o formato de 2 dígitos (ex: ddmmaa)
-            if (formato.equals("ddMMyy") && data.getYear() < 2000) {
-                data = data.plusYears(100);
-            }
-
-            // Validação do intervalo de anos (2000 a 2099)
-            if (data.getYear() >= 2000 && data.getYear() <= 2099) {
-                return data.toString(); // Retorna no formato ISO (yyyy-MM-dd) para o SQLite
-            }
-
-        } catch (Exception e) {
-            // Falhou neste formato, tenta o próximo
-        }
-    }
-
-    return "Formato inválido";
-}   
-    //=================================================
-
-    public static void main(String[] args) {
-       
-        //System.out.println(validarDataSQLite("2024-12-31")); // true
-        //System.out.println(validarDataSQLite("2024-02-30")); // false (Fevereiro não tem 30)
-        //System.out.println(validarDataSQLite("24-12-31"));   // false (Ano precisa de 4 dígitos)
-        
-        //String resultado = converterSqlParaBrasil("2026-01-09");
-        //System.out.println(resultado); // Saída: 09-01-2026
-        
-        System.out.println(formatarData("100125"));     // 2025-01-10
-        System.out.println(formatarData("10012025"));   // 2025-01-10
-        System.out.println(formatarData("20250110"));   // 2025-01-10
-        System.out.println(formatarData("10-01-2025")); // 2025-01-10
-        System.out.println(formatarData("0012-06-2")); // 2025-01-10
-        
-String Errado = "0012-06-2";
-        String Result = formatarData(Errado);
-        System.out.println(formatarData(Result) + " " + Result);
-        
-        if(Result.equals("Formato inválido")){
-            System.out.println("Errado");
-        }
-
-
-        
-     
-        
-    }
-
-    
 }

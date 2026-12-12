@@ -1,0 +1,4 @@
+2026-12-11 21:09:02.453942-03:00 jdbc[11]: exception
+org.h2.jdbc.JdbcSQLNonTransientException: No data is available [2000-232]
+2026-12-11 21:09:03.878250-03:00 jdbc[15]: exception
+org.h2.jdbc.JdbcSQLNonTransientException: No data is available [2000-232]

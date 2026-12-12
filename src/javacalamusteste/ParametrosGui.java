@@ -1,1147 +1,981 @@
 package javacalamusteste;
 
-// ParametrosGui  04-02-2006 Dialog
-
-import java.awt.*;
-import java.awt.event.*;
-import javax.swing.*;
-import javax.swing.border.*;
-
-//..............................
-import java.util.*;
-import java.io.*;
-import java.text.*;
-import java.util.Date;
-import java.sql.*;
-import javax.swing.event.*;
-//import javax.swing.table.*;
-//..............................
-
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.Frame;
+import java.awt.Rectangle;
+import java.awt.Toolkit;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.sql.Connection;
+import java.util.List;
+import javax.swing.AbstractAction;
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JTabbedPane;
+import javax.swing.JTextField;
+import javax.swing.KeyStroke;
+import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
+import javax.swing.border.Border;
 
 /**
- * <p>Title: </p>
- * <p>Description: </p>
- * <p>Copyright: Copyright (c) 2004</p>
- * <p>Company: </p>
- * @author not attributable
- * @version 1.0
-
-
-  jtxfEmpresa
-  jtxfEndereco
-  jtxfCEP
-  jtxfCidade
-  jtxfEstado
-  jtxfCNPJ
-  jtxfInscricaoEstadual
-  jtxfInscricaoMunicipal
-  jtxfJuntaComercial
-
+ * Módulo de Parâmetros (Parâmetros Fixos e Parâmetros Variáveis) do Calamus 2.
+ * Implementado 100% em Java Swing puro (sem .form), Java 17 LTS e banco H2 via SelectApp.
+ *
+ * Máquina de Estados padrão em cada aba:
+ *   0 = INATIVO   (navegação/consulta - fundo ciano)
+ *   1 = INCLUINDO (novo registro      - fundo verde)
+ *   2 = ALTERANDO (edição existente   - fundo amarelo)
  */
+public class ParametrosGui extends JDialog {
 
-public class ParametrosGui extends JDialog //JFrame 
-{
-  JPanel contentPane;
-  JLabel jlblEmpresa = new JLabel();
-  JLabel jlblEndereco = new JLabel();
-  JLabel jlblCEP = new JLabel();
-  JLabel jlblCidade = new JLabel();
-  JLabel jlblEstado = new JLabel();
-  JLabel jlblCNPJ = new JLabel();
-  JLabel jlblInscricaoEstadual = new JLabel();
-  JLabel jlblInscricaoMunicipal = new JLabel();
-  JLabel jlblJuntaComercial = new JLabel();
-  JTextField jtxfEmpresa = new JTextField();
-  JTextField jtxfEndereco = new JTextField();
-  JTextField jtxfCEP = new JTextField();
-  JTextField jtxfCidade = new JTextField();
-  JTextField jtxfEstado = new JTextField();
-  JTextField jtxfCNPJ = new JTextField();
-  JTextField jtxfInscricaoEstadual = new JTextField();
-  JTextField jtxfInscricaoMunicipal = new JTextField();
-  JTextField jtxfJuntaComercial = new JTextField();
-  JPanel jPanel1 = new JPanel();
-  Border border1;
-  JButton jbtnVoltar = new JButton();
-  JButton jbtnCancelar = new JButton();
-  JButton jbtnGravar = new JButton();
-  JButton jbtnIncluirOuAlterar = new JButton();
-  JPanel jpnlStatus = new JPanel();
-  Border border2;
-  JLabel jlblStatus = new JLabel();
+    public static final int STATUS_INATIVO   = 0;
+    public static final int STATUS_INCLUINDO = 1;
+    public static final int STATUS_ALTERANDO = 2;
 
-  int intStatus          = 0; //0 = Inativo | 1 = Incluindo ou  Alterando
+    private static final Color COR_INATIVO   = Color.CYAN;
+    private static final Color COR_INCLUINDO = Color.GREEN;
+    private static final Color COR_ALTERANDO = Color.YELLOW;
+    private static final Color COR_EDITAVEL  = Color.WHITE;
+    private static final Color COR_IMUTAVEL  = new Color(224, 224, 224);
 
-  private Action IncluirOuAlterar = new IncluirOuAlterar();
-  private Action Gravar           = new Gravar();
-  private Action Cancelar         = new Cancelar();
-  private Action Voltar           = new Voltar();
+    private static final int ABA_FIXOS     = 0;
+    private static final int ABA_VARIAVEIS = 1;
 
-  String strConsultaSQL = "";
-  int intPosicao = 0;
+    private final UParamFix uParamFix = new UParamFix();
+    private final UParamVar uParamVar = new UParamVar();
+    final ParamFixosTableData m_ParamFixData = new ParamFixosTableData();
+    final ParamVariaveisTableData m_ParamVarData = new ParamVariaveisTableData();
 
-  //ParamFixosTableData frame = new ParamFixosTableData();
-  ParamFixosTableData m_ParamFixData = new ParamFixosTableData();
+    // Controle de abas
+    final JTabbedPane tabbedPane = new JTabbedPane();
+    private int abaAtual = ABA_FIXOS;
+    private boolean ignorarEventoAba = false;
 
-  Connection conn = null;
-  String strMensagem = "";
+    // ==================== Componentes: Aba Parâmetros Fixos ====================
+    int statusOperacaoFixos = STATUS_INATIVO;
+    private boolean existeRegistroFixos = false;
+    private String[] snapshotFixos = new String[9];
 
-  static MyOwnFocusTraversalPolicy newPolicy; 
+    final JTextField jtxfEmpresa            = new JTextField();
+    final JTextField jtxfEndereco           = new JTextField();
+    final JTextField jtxfCEP                = new JTextField();
+    final JTextField jtxfCidade             = new JTextField();
+    final JTextField jtxfEstado             = new JTextField();
+    final JTextField jtxfCNPJ               = new JTextField();
+    final JTextField jtxfInscricaoEstadual  = new JTextField();
+    final JTextField jtxfInscricaoMunicipal = new JTextField();
+    final JTextField jtxfJuntaComercial     = new JTextField();
 
-  //===================================================
-  public ParametrosGui(Frame f, String title, String message) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     executarParametrosGui(conn); 
-  }
-  //------------------------------------------------------
-  public ParametrosGui(Frame f, String title, String message, Connection con) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     conn = con;
-     executarParametrosGui(conn); 
-  }
-  //------------------------------------------------------
-  //ParametrosGui(JavaCalamusTeste.this, "Parametros", "Versao JDialog", conn);
-  //-------------------------------------------------------
-  public ParametrosGui(JDialog f, String title, String message, Connection con) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     conn = con;
-     executarParametrosGui(conn); 
-  }
-  //--------------------------------------------------------
-  public ParametrosGui(JDialog f, String title, String message) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     executarParametrosGui(); 
-  }
-  //=================== executarParametrosGui com con ==================-
-  public void executarParametrosGui(Connection con) 
-  {
-    enableEvents(AWTEvent.WINDOW_EVENT_MASK);
-    newPolicy = new MyOwnFocusTraversalPolicy();
+    final JPanel jpnlStatusFixos = new JPanel();
+    final JLabel jlblStatusFixos = new JLabel();
 
-    KeyHandler listener = new KeyHandler();
-    this.addKeyListener(listener);
-    this.setFocusable(true);
+    final JButton jbtnIncluirFixos  = new JButton("Incluir");
+    final JButton jbtnAlterarFixos  = new JButton("Alterar");
+    final JButton jbtnGravarFixos   = new JButton("Gravar (F8)");
+    final JButton jbtnCancelarFixos = new JButton("Cancelar (F7)");
+    final JButton jbtnVoltarFixos   = new JButton("Voltar (F4)");
 
-    try 
-    {
-      //JOptionPane.showMessageDialog(null, strMensagem);
-      //---------------------- Acessando o Firebird -----------------------
-      if(conn == null)
-      try 
-      {
-        ativarConexaoFirebirdLancamentos();
-      }  //Fim Try
-      catch(Exception ex)  //SQLException ex) //
-      {
-        System.out.println("(2) SQL Exception... 6. Erro dos Bravos");
-        ex.printStackTrace();
-      }
-      //--------------------------------------------------------
-      Set forwardKeys = getFocusTraversalKeys( KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
-      Set newForwardKeys = new HashSet(forwardKeys);
-      newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
-      setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
-      this.setFocusTraversalPolicy(newPolicy);
-      //-------------------------------------------------
+    // ==================== Componentes: Aba Parâmetros Variáveis ====================
+    int statusOperacaoVar = STATUS_INATIVO;
+    private boolean existeRegistroVar = false;
+    private boolean mascaraDesbloqueadaParaEdicao = false;
+    private String mascaraOriginalBanco = "";
+    private String[] snapshotVar = new String[3];
 
-      jbInit();
-       
-    }
-    catch(Exception e) 
-    {
-      e.printStackTrace();
-    }
-  } //Fim executarParametrosGui com con
-  //=====================================================
-  //=============== executarParametrosGui sem con =====================
-  public void executarParametrosGui() 
-  {
-    enableEvents(AWTEvent.WINDOW_EVENT_MASK);
-    newPolicy = new MyOwnFocusTraversalPolicy();
+    final JTextField jtxfMascara       = new JTextField();
+    final JTextField jtxfPeriodoInicio = new JTextField();
+    final JTextField jtxfPeriodoFim    = new JTextField();
+    final JButton jbtnDesbloquearMascara = new JButton("Desbloquear Máscara (Início de Exercício)");
 
-    KeyHandler listener = new KeyHandler();
-    this.addKeyListener(listener);
-    this.setFocusable(true);
+    final JPanel jpnlStatusVar = new JPanel();
+    final JLabel jlblStatusVar = new JLabel();
 
-    try 
-    {
-      //---------------------- Acessando o Firebird -----------------------
-      //--------------------------------------------------------
-      Set forwardKeys = getFocusTraversalKeys( KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
-      Set newForwardKeys = new HashSet(forwardKeys);
-      newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
-      setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
-      this.setFocusTraversalPolicy(newPolicy);
-      //-------------------------------------------------
+    final JButton jbtnIncluirVar  = new JButton("Incluir");
+    final JButton jbtnAlterarVar  = new JButton("Alterar");
+    final JButton jbtnGravarVar   = new JButton("Gravar (F8)");
+    final JButton jbtnCancelarVar = new JButton("Cancelar (F7)");
+    final JButton jbtnVoltarVar   = new JButton("Voltar (F4)");
 
-      jbInit();
-       
-    }
-    catch(Exception e) 
-    {
-      e.printStackTrace();
-    }
-  } //Fim executarParametrosGui sem con 
-  //=====================================================
+    // ==================== Construtores ====================
 
-  //---------------------------------------------------
-  private void jbInit() throws Exception  
-  {
-    int intErro = 0;
-
-    contentPane = (JPanel) this.getContentPane();
-    border1 = BorderFactory.createLineBorder(SystemColor.controlText,1);
-    border2 = BorderFactory.createLineBorder(SystemColor.controlText,1);
-
-    jlblEmpresa.setText("Empresa   F12");
-    jlblEmpresa.setBounds(new Rectangle(42, 36, 107, 15));
-    jlblEmpresa.setFont(new java.awt.Font("Dialog", 0, 11));
-
-    contentPane.setLayout(null);
-
-    this.setSize(new Dimension(648, 442));
-    this.setTitle("Parametros 04-02-2006 Dialog");
-
-   //.......................................
-    Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
-    Dimension frameSize = this.getSize();
-    if (frameSize.height > screenSize.height) 
-    {
-      frameSize.height = screenSize.height;
-    }
-    if (frameSize.width > screenSize.width) 
-    {
-      frameSize.width = screenSize.width;
+    public ParametrosGui(Frame f, String title, String message) {
+        this(f, title, true);
     }
 
-    this.setLocation((screenSize.width - frameSize.width) / 2, (screenSize.height - frameSize.height) / 2);
-    //..........................................................
-
-
-    jlblEndereco.setText("Endere�o");
-    jlblEndereco.setBounds(new Rectangle(42, 66, 87, 15));
-    jlblEndereco.setFont(new java.awt.Font("Dialog", 0, 11));
-
-    jlblCEP.setText("CEP");
-    jlblCEP.setBounds(new Rectangle(41, 96, 115, 15));
-    jlblCEP.setFont(new java.awt.Font("Dialog", 0, 11));
-
-    jlblCidade.setText("Cidade");
-    jlblCidade.setBounds(new Rectangle(42, 124, 126, 15));
-    jlblCidade.setFont(new java.awt.Font("Dialog", 0, 11));
-
-    jlblEstado.setText("Estado");
-    jlblEstado.setBounds(new Rectangle(44, 149, 34, 15));
-    jlblEstado.setFont(new java.awt.Font("Dialog", 0, 11));
-
-    jlblCNPJ.setText("CNPJ");
-    jlblCNPJ.setBounds(new Rectangle(44, 181, 125, 15));
-    jlblCNPJ.setFont(new java.awt.Font("Dialog", 0, 11));
-
-    jlblInscricaoEstadual.setText("Inscri��o Estadual");
-    jlblInscricaoEstadual.setBounds(new Rectangle(44, 207, 130, 15));
-    jlblInscricaoEstadual.setFont(new java.awt.Font("Dialog", 0, 11));
-
-    jlblInscricaoMunicipal.setText("Inscri��o Municipal");
-    jlblInscricaoMunicipal.setBounds(new Rectangle(45, 232, 132, 15));
-    jlblInscricaoMunicipal.setFont(new java.awt.Font("Dialog", 0, 11));
-
-    jlblJuntaComercial.setText("Junta Comercial");
-    jlblJuntaComercial.setBounds(new Rectangle(42, 261, 127, 15));
-    jlblJuntaComercial.setFont(new java.awt.Font("Dialog", 0, 11));
-
-    jtxfEmpresa.setText("Empresa");
-    jtxfEmpresa.setBounds(new Rectangle(180, 39, 387, 21));
-    jtxfEmpresa.setMaximumSize(new Dimension(40, 21));
-    jtxfEmpresa.setPreferredSize(new Dimension(40, 21));
-
-
-    jtxfEndereco.setText("Endere�o");
-    jtxfEndereco.setBounds(new Rectangle(180, 68, 388, 21));
-    jtxfEndereco.setMaximumSize(new Dimension(40, 21));
-    jtxfEndereco.setPreferredSize(new Dimension(40, 21));
-
-
-    jtxfCEP.setText("0000-00");
-    jtxfCEP.setBounds(new Rectangle(179, 95, 89, 21));
-    jtxfCEP.setMaximumSize(new Dimension(20, 21));
-    jtxfCEP.setPreferredSize(new Dimension(20, 21));
-
-
-    jtxfCidade.setText("Cidade");
-    jtxfCidade.setBounds(new Rectangle(180, 122, 289, 21));
-    jtxfCidade.setMaximumSize(new Dimension(20, 21));
-    jtxfCidade.setPreferredSize(new Dimension(20, 21));
-
-
-    jtxfEstado.setText("Estado");
-    jtxfEstado.setBounds(new Rectangle(181, 150, 36, 21));
-    jtxfEstado.setMaximumSize(new Dimension(2, 21));
-    jtxfEstado.setPreferredSize(new Dimension(2, 21));
-
-
-    jtxfCNPJ.setText("CNPJ");
-    jtxfCNPJ.setBounds(new Rectangle(182, 177, 175, 21));
-    jtxfCNPJ.setMaximumSize(new Dimension(20, 21));
-    jtxfCNPJ.setPreferredSize(new Dimension(20, 21));
-
-
-    jtxfInscricaoEstadual.setText("Inscri��o Estadual");
-    jtxfInscricaoEstadual.setBounds(new Rectangle(182, 203, 175, 21));
-    jtxfInscricaoEstadual.setMaximumSize(new Dimension(20, 21));
-    jtxfInscricaoEstadual.setPreferredSize(new Dimension(20, 21));
-
-    jtxfInscricaoMunicipal.setText("Inscri��o Municipal");
-    jtxfInscricaoMunicipal.setBounds(new Rectangle(183, 231, 173, 21));
-    jtxfInscricaoMunicipal.setMaximumSize(new Dimension(20, 21));
-    jtxfInscricaoMunicipal.setPreferredSize(new Dimension(20, 21));
-
-    jtxfJuntaComercial.setText("Junta Comercial");
-    jtxfJuntaComercial.setBounds(new Rectangle(184, 259, 282, 21));
-    jtxfJuntaComercial.setMaximumSize(new Dimension(30, 21));
-    jtxfJuntaComercial.setPreferredSize(new Dimension(30, 21));
-
-    jPanel1.setBorder(border1);
-    jPanel1.setBounds(new Rectangle(44, 327, 546, 42));
- 
-    jbtnIncluirOuAlterar = new JButton(IncluirOuAlterar);
-    jbtnIncluirOuAlterar.setText("Incluir ou Alterar F3");
-    jbtnIncluirOuAlterar.setFocusable(false);
-    jbtnIncluirOuAlterar.setFont(new java.awt.Font("Dialog", 0, 11));
-
-    jbtnVoltar = new JButton(Voltar);
-    jbtnVoltar.setText("Voltar F4");
-    jbtnVoltar.setFocusable(false);
-    jbtnVoltar.setFont(new java.awt.Font("Dialog", 0, 11));
-
-    jbtnCancelar = new JButton(Cancelar);
-    jbtnCancelar.setText("Cancelar F7");
-    jbtnCancelar.setFocusable(false);
-    jbtnCancelar.setFont(new java.awt.Font("Dialog", 0, 11));
-
-    jbtnGravar = new JButton(Gravar);
-    jbtnGravar.setText("Gravar F8");
-    jbtnGravar.setFocusable(false);
-    jbtnGravar.setFont(new java.awt.Font("Dialog", 0, 11));
-
-    jpnlStatus.setBackground(Color.cyan);
-    jpnlStatus.setBorder(border2);
-    jpnlStatus.setBounds(new Rectangle(388, 173, 213, 50));
-    jpnlStatus.setLayout(null);
-
-    jlblStatus.setFont(new java.awt.Font("Dialog", 1, 18));
-    jlblStatus.setHorizontalAlignment(SwingConstants.CENTER);
-    jlblStatus.setText("Inativo");
-    jlblStatus.setBounds(new Rectangle(19, 17, 174, 17));
-
-    contentPane.add(jlblEmpresa, null);
-    contentPane.add(jlblEndereco, null);
-    contentPane.add(jlblEstado, null);
-    contentPane.add(jlblCNPJ, null);
-    contentPane.add(jlblInscricaoEstadual, null);
-    contentPane.add(jtxfEmpresa, null);
-    contentPane.add(jtxfEndereco, null);
-    contentPane.add(jtxfCEP, null);
-    contentPane.add(jlblCEP, null);
-    contentPane.add(jtxfCidade, null);
-    contentPane.add(jlblCidade, null);
-    contentPane.add(jtxfEstado, null);
-    contentPane.add(jtxfCNPJ, null);
-    contentPane.add(jtxfInscricaoEstadual, null);
-    contentPane.add(jtxfInscricaoMunicipal, null);
-    contentPane.add(jlblInscricaoMunicipal, null);
-    contentPane.add(jtxfJuntaComercial, null);
-    contentPane.add(jlblJuntaComercial, null);
-    contentPane.add(jPanel1, null);
-    jPanel1.add(jbtnIncluirOuAlterar, null);
-    jPanel1.add(jbtnGravar, null);
-    jPanel1.add(jbtnCancelar, null);
-    jPanel1.add(jbtnVoltar, null);
-    contentPane.add(jpnlStatus, null);
-    jpnlStatus.add(jlblStatus, null);
-
-    bloquearCampos();
-
-    //this.setVisible(true);
-
-    //-----------------------------------------------------------
-    jbtnVoltar.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-        voltar();
-        //dispose(); //System.exit(0); 
-      } 
-    });
-    //--------------------------------------
-    jbtnCancelar.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-         cancelar();
-      } 
-    });
-    //--------------------------------------
-    jbtnGravar.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-         gravar();
-      } 
-    });
-    //--------------------------------------
-    jbtnIncluirOuAlterar.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-         incluirOuAlterar();
-      } 
-    });
-    //--------------------------------------
-
-    UCalamGeral calamgeral = new UCalamGeral();
-    //..........................................
-    intErro = retrieveDataParametrosFixos();
-    if(intErro > 0)
-    {
-      JOptionPane.showMessageDialog(null,calamgeral.textoDeErro(intErro));
-    }
-    else
-    {
-       //...........................................
-       intPosicao = 0;
-       //...............................................
-       ParamFixosData h = (ParamFixosData)m_ParamFixData.getPosicaoAt(intPosicao); 
-       //----------------------------------------------
-       jtxfEmpresa.setText(h.getNOMEEMPRESA());
-       jtxfEndereco.setText(h.getENDERECO());
-       jtxfCEP.setText(h.getCEP());
-       jtxfCidade.setText(h.getCIDADE());
-       jtxfEstado.setText(h.getESTADO());
-       jtxfCNPJ.setText(h.getCNPJ());
-       jtxfInscricaoEstadual.setText(h.getINSCRICAOESTADUAL());
-       jtxfInscricaoMunicipal.setText(h.getINSCRICAOMUNICIPAL());
-       jtxfJuntaComercial.setText(h.getJUNTACOMERCIAL());
-       //...............................................
-    } //Fim intErro == 0
-    String strPosicao = "";
-    //.................................................
-
-    this.setVisible(true);
-
-  } //Fim jbInit
-
-
-  //--------------------------------------------------------
-  public static void main(String[] args) 
-  {
-    try 
-    {
-      //UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
-      UIManager.setLookAndFeel("javax.swing.plaf.metal.MetalLookAndFeel");
-    }
-    catch(Exception e) 
-    {
-      e.printStackTrace();
-    }
-    //........................................
-    final JFrame f = new JFrame("Test SimpleConfirmDialog");
-    f.addWindowListener(new WindowAdapter() 
-    {
-      public void windowClosing(WindowEvent evt) 
-      {
-        System.exit(0);
-      }
-    });
-    JButton button = new JButton("Press for dialog");
-    f.getContentPane().add(button, BorderLayout.CENTER);
-    final Connection con = null;
-
-    button.addActionListener(new java.awt.event.ActionListener() 
-    {
-       public void actionPerformed(ActionEvent evt) 
-       {
-          ParametrosGui d = new ParametrosGui(f, "Parametros",
-                                  "Versao JDialog", con); //"Teste");  
-       }
-    });
-     f.pack();
-     f.setVisible(true);
-    //.........................................
-
-    //new ParametrosGui();
-  }
-  //---------------------------------------------------
-  //public void retrieveDataParametrosFixos()
-  public int retrieveDataParametrosFixos()
-  {
-    int intErro = 0;  
-
-      //---------------------- Acessando o Firebird -----------------------
-      if(conn == null)
-      try 
-      {
-        ativarConexaoFirebirdLancamentos();
-      }  //Fim Try
-      catch(Exception ex)  //SQLException ex) //
-      {
-        System.out.println("(2) SQL Exception... 6. Erro dos Bravos");
-        ex.printStackTrace();
-      }
-      //--------------------------------------------------------
-
-
-   //----------------------------------------------------
-   UParamFix paramfix = new UParamFix();
-   if(paramfix.contarLinhasTabelaParamFix(conn) < 1)
-   {
-     //"60. A Tabela ParametrosFixos est� vazia"
-     //JOptionPane.showMessageDialog(null,"A tabela ParametrosFixos est� vazia");
-     intErro = 60;
-     return intErro;
-   }
-   //----------------------------------------------------
-
-         strConsultaSQL = "SELECT * from ParametrosFixos";
-         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-         try
-         {
-           m_ParamFixData.retrieveDataParamFixosLTD(strConsultaSQL, conn);
-         }
-         catch(Exception ex)
-         {
-           JOptionPane.showMessageDialog(null, " ** Erro recuperando dados: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-         }
-         setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-         //JOptionPane.showMessageDialog(MostrarPlanoDeContasGui.this, "Ponto 3" , "Error", JOptionPane.ERROR_MESSAGE);
-
-     return intErro;
-
-  }
-  //---------------------------------------------------
-  //Overridden so we can exit when window is closed
-  protected void processWindowEvent(WindowEvent e) 
-  {
-    super.processWindowEvent(e);
-    if (e.getID() == WindowEvent.WINDOW_CLOSING) 
-    {
-      System.exit(0);
-    }
-  }
-
-  //==================================================================================
-  class MyOwnFocusTraversalPolicy extends FocusTraversalPolicy 
-  { 
-       public Component getComponentAfter(Container focusCycleRoot, Component aComponent) 
-       {
-         if(aComponent.equals(jtxfEmpresa))
-         {
-            return jtxfEndereco;
-         } 
-         if(aComponent.equals(jtxfEndereco))
-         {
-            return jtxfCEP;
-         } 
-         if(aComponent.equals(jtxfCEP))
-         {
-            return jtxfCidade;
-         } 
-         if(aComponent.equals(jtxfCidade))
-         {
-            return jtxfEstado;
-         } 
-         if(aComponent.equals(jtxfEstado))
-         {
-            return jtxfCNPJ;
-         } 
-         if(aComponent.equals(jtxfCNPJ))
-         {
-            return jtxfInscricaoEstadual;
-         } 
-         if(aComponent.equals(jtxfInscricaoEstadual))
-         {
-            return jtxfInscricaoMunicipal;
-         } 
-         if(aComponent.equals(jtxfInscricaoMunicipal))
-         {
-            return jtxfJuntaComercial;
-         } 
-         if(aComponent.equals(jtxfJuntaComercial))
-         {
-            return ParametrosGui.this;
-         } 
-         if(
-             aComponent.equals(jbtnIncluirOuAlterar) || // F3
-             aComponent.equals(jbtnVoltar)           || // F4
-             aComponent.equals(jbtnCancelar)         || // F7
-             aComponent.equals(jbtnGravar)              // F8
-          )
-        {
-           return ParametrosGui.this;
-        } 
-        return ParametrosGui.this;
-     } 
-
-/*
-  jtxfEmpresa
-  jtxfEndereco
-  jtxfCEP
-  jtxfCidade
-  jtxfEstado
-  jtxfCNPJ
-  jtxfInscricaoEstadual
-  jtxfInscricaoMunicipal
-  jtxfJuntaComercial
-
-  jbtnIncluirOuAlterar F3
-  jbtnVoltar           F4
-  jbtnCancelar         F7
-  jbtnGravar           F8
-*/
-
-     public Component getComponentBefore(Container focusCycleRoot, Component aComponent) 
-     {
-         if(aComponent.equals(jtxfEmpresa))
-         {
-            return ParametrosGui.this;
-         } 
-         if(aComponent.equals(jtxfEndereco))
-         {
-            return jtxfEmpresa;
-         } 
-         if(aComponent.equals(jtxfCEP))
-         {
-            return jtxfEndereco;
-         } 
-         if(aComponent.equals(jtxfCidade))
-         {
-            return jtxfCEP;
-         } 
-         if(aComponent.equals(jtxfEstado))
-         {
-            return jtxfCidade;
-         } 
-         if(aComponent.equals(jtxfCNPJ))
-         {
-            return jtxfEstado;
-         } 
-         if(aComponent.equals(jtxfInscricaoEstadual))
-         {
-            return jtxfCNPJ;
-         } 
-         if(aComponent.equals(jtxfInscricaoMunicipal))
-         {
-            return jtxfInscricaoEstadual;
-         } 
-         if(aComponent.equals(jtxfJuntaComercial))
-         {
-            return jtxfInscricaoMunicipal;
-         } 
-         if(
-             aComponent.equals(jbtnIncluirOuAlterar) || // F3
-             aComponent.equals(jbtnVoltar)           || // F4
-             aComponent.equals(jbtnCancelar)         || // F7
-             aComponent.equals(jbtnGravar)              // F8
-          )
-        {
-           return ParametrosGui.this;
-        } 
-        return ParametrosGui.this;
-     }
-
-     public Component getDefaultComponent(Container focusCycleRoot) 
-     {
-       return ParametrosGui.this;
-     } 
-     
-     public Component getLastComponent(Container focusCycleRoot) 
-     {
-       return jtxfJuntaComercial; 
-     }
-
-     public Component getFirstComponent(Container focusCycleRoot) 
-     { 
-         return jtxfEmpresa;
-     }
-
-   }
-
-  //=================================================
-  //=================================================
-
-
-  private class KeyHandler implements KeyListener
-  {
-    public void keyPressed(KeyEvent event)
-    {
-      int keyCode = event.getKeyCode();
-      if(    
-              keyCode == KeyEvent.VK_F3)   {incluirOuAlterar(); } 
-      else if(keyCode == KeyEvent.VK_F4)   {voltar()              ; }
-      else if(keyCode == KeyEvent.VK_F7)   {cancelar()        ; }
-      else if(keyCode == KeyEvent.VK_F8)   {gravar()          ; }
-      else if(keyCode == KeyEvent.VK_F12)  {focalizarEmpresa()    ; }
-    }
-    public void keyReleased(KeyEvent event)
-    {
-    }
-    public void keyTyped(KeyEvent event)
-    {
-    }
-  } //Fim class KeyHandler
-
-//  jbtnIncluirOuAlterar F3
-//  jbtnVoltar           F4
-//  jbtnCancelar         F7
-//  jbtnGravar           F8
-//                       F12   focalizarEmpresa()
-
-  //-------------------------------------------------------------------
-  //                  F3
-  public void incluirOuAlterar()
-  {
-    //JOptionPane.showMessageDialog(null,"Apertou F3" );
-    // ------------ ver se h� opera��o em curso ----------------
-    if(intStatus > 0)
-    {
-      JOptionPane.showMessageDialog(null,"Uma opera��o est� em curso. Termine-a antes ou cancele a opera��o ", "Display",JOptionPane.PLAIN_MESSAGE);
-      return;
-    }
-    //------------- 
-    intStatus = 1; //0 = Inativo | 1 = Incluindo ou  Alterando
-    jtxfEmpresa.requestFocus();
-    jpnlStatus.setBackground(Color.green); //cyan); //.setOpaque(true); 
-    jlblStatus.setText("Incluindo/Alterando");
-    jlblStatus.setFont(new java.awt.Font("Dialog", 1, 18));
-    jlblStatus.setHorizontalAlignment(SwingConstants.CENTER);
-    desBloquearCampos();
-  }
-  //-------------------------------------------------------------------
-  //  jbtnVoltar               F4
-  public void voltar()
-  {
-    if(intStatus > 0)
-    {
-      JOptionPane.showMessageDialog(null,"Uma opera��o est� em curso. Termine-a antes ou cancele a opera��o ", "Display",JOptionPane.PLAIN_MESSAGE);
-      return;
-    }
-    //------------- 
-    intStatus = 0; //0 = Inativo | 1 = Incluindo ou  Alterando
-
-    dispose();  //System.exit(0);
-  }
-  //----------------------------------------------------------
-  //                      F7
-  public void cancelar()
-  {
-    //JOptionPane.showMessageDialog(null,"Apertou F7" );
-    intStatus = 0; //0 = Inativo | 1 = Incluindo ou  Alterando
-    jlblStatus.setFont(new java.awt.Font("Dialog", 1, 18));
-    jlblStatus.setHorizontalAlignment(SwingConstants.CENTER);
-    jlblStatus.setText("Inativo");
-    jpnlStatus.setBackground(Color.cyan); //.setOpaque(true); 
-    bloquearCampos();
-  }
-  //-------------------------------------------------------------------  
-  //                     F8
-  public void gravar()
-  {
-    //JOptionPane.showMessageDialog(null,"Apertou F8" );
-    if(intStatus < 1)
-    {
-      JOptionPane.showMessageDialog(null,"Nenhuma opera��o est� em curso", "Display",JOptionPane.PLAIN_MESSAGE);
-      return;
-    }
-    //------------- conferir tamanho dos campos da tela --------
-    String strErroNoComprimento = "";
-
-    if(jtxfEmpresa.getText().trim().length() > 40)
-    {
-       strErroNoComprimento = strErroNoComprimento + "Empresa (40)\n";
-    }
-    if(jtxfEndereco.getText().trim().length() > 40)
-    {
-       strErroNoComprimento = strErroNoComprimento + "Endereco (40)\n";
-    }
-    if(jtxfCEP.getText().trim().length() > 20)
-    {
-       strErroNoComprimento = strErroNoComprimento + "CEP (20)\n";
-    }
-    if(jtxfCidade.getText().trim().length() > 20)
-    {
-       strErroNoComprimento = strErroNoComprimento + "Cidade (20)\n";
-    }
-    if(jtxfEstado.getText().trim().length() > 2)
-    {
-       strErroNoComprimento = strErroNoComprimento + "Estado (2)\n";
-    }
-    if(jtxfCNPJ.getText().trim().length() > 20)
-    {
-       strErroNoComprimento = strErroNoComprimento + "CNPJ (20)\n";
-    }
-    if(jtxfInscricaoEstadual.getText().trim().length() > 20)
-    {
-       strErroNoComprimento = strErroNoComprimento + "Inscricao Estadual (20)\n";
-    }
-    if(jtxfInscricaoMunicipal.getText().trim().length() > 20)
-    {
-       strErroNoComprimento = strErroNoComprimento + "Inscricao Municipal (20)\n";
-    }
-    if(jtxfJuntaComercial.getText().trim().length() > 30)
-    {
-       strErroNoComprimento = strErroNoComprimento + "JuntaComercial (30)\n ";
-    }
-    if(strErroNoComprimento.trim().length() > 0)
-    {
-       JOptionPane.showMessageDialog(ParametrosGui.this, "Erro no comprimento de texto\n(valores m�ximos entre par�nteses):\n" + strErroNoComprimento, "Error", JOptionPane.ERROR_MESSAGE);         
-       return;
-    }
-    //------------- contar Linhas na tabela ParametrosFixos ---- 
-    try
-    {
-        conn = SelectApp.connect();
-    }
-    catch(Exception ex)
-    {
-      ex.printStackTrace();
-    }
-    //----------------------------------------------------------
-    UCalamGeral calamgeral = new UCalamGeral();
-    UParamFix   paramfix   = new UParamFix();
-    long lngContagemDeRegistros = 0;
-    lngContagemDeRegistros = paramfix.contarLinhasTabelaParamFix(conn);
-    int intI    = 0;
-    int intErro = 0;
-
-    if(lngContagemDeRegistros ==  0)
-    {
-      intI = 0;
-    }
-    else
-    {
-      if(lngContagemDeRegistros ==  1)
-      { 
-        intI = 1; 
-      }
-      else
-      {
-        intI = 2;
-      }
+    public ParametrosGui(Frame f, String title, String message, Connection con) {
+        this(f, title, true);
     }
 
-    JOptionPane.showMessageDialog(ParametrosGui.this,"intI: " + intI);
-
-    switch(intI)
-    {
-      case 0: //A tabela ParametrosFixos est� vazia. Incluir Um Registro
-        //-----------------------------------------
-
-        intErro = paramfix.incluirRegistroLancamentos(conn,
-             jtxfEmpresa.getText().trim()           ,
-             jtxfEndereco.getText().trim()          ,
-             jtxfCEP.getText().trim()               ,
-             jtxfCidade.getText().trim()            ,
-             jtxfEstado.getText().trim()            ,
-             jtxfCNPJ.getText().trim()              ,
-             jtxfInscricaoEstadual.getText().trim() ,
-             jtxfInscricaoMunicipal.getText().trim(),
-             jtxfJuntaComercial.getText().trim()    );
-        if(intErro > 0)
-        {
-          JOptionPane.showMessageDialog(ParametrosGui.this, calamgeral.textoDeErro(intErro), "Error", JOptionPane.ERROR_MESSAGE);     
-          return;
-        } 
-
-        //-----------------------------------------
-        break;
-      case 1: //A tabela ParametrosFixos tem um registro. Alterar o Registro
-        //-----------------------------------------
-
-        intErro =  paramfix.alterarRegistroEmParamFix(conn,
-             jtxfEmpresa.getText().trim()           ,
-             jtxfEndereco.getText().trim()          ,
-             jtxfCEP.getText().trim()               ,
-             jtxfCidade.getText().trim()            ,
-             jtxfEstado.getText().trim()            ,
-             jtxfCNPJ.getText().trim()              ,
-             jtxfInscricaoEstadual.getText().trim() ,
-             jtxfInscricaoMunicipal.getText().trim(),
-             jtxfJuntaComercial.getText().trim()    );
-        if(intErro > 0)
-        {
-          JOptionPane.showMessageDialog(ParametrosGui.this, calamgeral.textoDeErro(intErro), "Error", JOptionPane.ERROR_MESSAGE);     
-          return;
-        } 
-
-        //-----------------------------------------
-        break;
-      case 2: //A tabela ParametrosFixos tem mais do que Um registro, o que n�o � permitido.
-        JOptionPane.showMessageDialog(ParametrosGui.this, "A tabela ParametrosFixos s� pode ter um registro\nmas est� com " + lngContagemDeRegistros + " registros", "Error", JOptionPane.ERROR_MESSAGE);     
-        return;
+    public ParametrosGui(JDialog f, String title, String message, Connection con) {
+        super(f, title, true);
+        inicializarDialogo(true);
     }
 
-    // refrescar tela
-
-    intStatus = 0; //0 = Inativo | 1 = Incluindo ou  Alterando
-    jlblStatus.setFont(new java.awt.Font("Dialog", 1, 18));
-    jlblStatus.setHorizontalAlignment(SwingConstants.CENTER);
-    jlblStatus.setText("Inativo");
-    jpnlStatus.setBackground(Color.cyan); //.setOpaque(true); 
-    bloquearCampos();
-  }
-  //-------------------------------------------------------------------
-  //                     F12
-  public void focalizarEmpresa()
-  {
-    //JOptionPane.showMessageDialog(null,"Apertou F12" );
-    jtxfEmpresa.requestFocus();
-  }
-  //-------------------------------------------------------------------
-
-  //.IncluirOuAlterar
-  //.Gravar
-  //.Cancelar
-  //.Voltar
-
-  //=================================================
-  //              A
-  public class IncluirOuAlterar extends AbstractAction 
-  {
-    public IncluirOuAlterar() 
-    {
-      putValue(NAME, "Incluir ou Alterar");
-      putValue(MNEMONIC_KEY, new Integer(KeyEvent.VK_A));
+    public ParametrosGui(JDialog f, String title, String message) {
+        super(f, title, true);
+        inicializarDialogo(true);
     }
-    public void actionPerformed(ActionEvent ae) 
-    {
-//       incluirOuAlterar();  
+
+    /**
+     * Construtor interno que permite instanciar a tela sem exibir modalmente (útil para testes).
+     */
+    ParametrosGui(Frame f, String title, boolean exibirAutomaticamente) {
+        super(f, title, true);
+        inicializarDialogo(exibirAutomaticamente);
     }
-  }
-  //.......................................................
-  //             G
-  public class Gravar extends AbstractAction 
-  {
-    public Gravar() 
-    {
-      putValue(NAME, "Gravar");
-      putValue(MNEMONIC_KEY, new Integer(KeyEvent.VK_G));
-    }
-    public void actionPerformed(ActionEvent ae) 
-    {
-//      gravar();
-    }
-  }
-  //------------------------------------------------------
-  //              C
-  public class Cancelar extends AbstractAction 
-  {
-    public Cancelar() 
-    {
-      putValue(NAME, "Cancelar");
-      putValue(MNEMONIC_KEY, new Integer(KeyEvent.VK_C));
-    }
-    public void actionPerformed(ActionEvent ae) 
-    {
-//      cancelar();
-    }
-  }
-  //.......................................................
-  //             Voltar
-  public class Voltar extends AbstractAction 
-  {
-    public Voltar() 
-    {
-      putValue(NAME, "Voltar");
-      putValue(MNEMONIC_KEY, new Integer(KeyEvent.VK_V));
-    }
-    public void actionPerformed(ActionEvent ae) 
-    {
-//      voltar();
-    }
-  }
-  //------------------------------------------------------
-  public void bloquearCampos()
-  {
-    jtxfEmpresa.setEditable(false);
-    jtxfEmpresa.setBackground(Color.cyan);
 
-    jtxfEndereco.setEditable(false);
-    jtxfEndereco.setBackground(Color.cyan);
+    private void inicializarDialogo(boolean exibirAutomaticamente) {
+        montarInterface();
+        carregarParametrosFixos();
+        carregarParametrosVariaveis();
+        configurarAtalhosTeclado();
 
-    jtxfCEP.setEditable(false);
-    jtxfCEP.setBackground(Color.cyan);
-
-    jtxfCidade.setEditable(false);
-    jtxfCidade.setBackground(Color.cyan);
-
-    jtxfEstado.setEditable(false);
-    jtxfEstado.setBackground(Color.cyan);
-
-    jtxfCNPJ.setEditable(false);
-    jtxfCNPJ.setBackground(Color.cyan);
-
-    jtxfInscricaoEstadual.setEditable(false);
-    jtxfInscricaoEstadual.setBackground(Color.cyan);
-
-    jtxfInscricaoMunicipal.setEditable(false);
-    jtxfInscricaoMunicipal.setBackground(Color.cyan);
-
-    jtxfJuntaComercial.setEditable(false);
-    jtxfJuntaComercial.setBackground(Color.cyan);
-  }
-  //-----------------------------------------------  
-  public void desBloquearCampos()
-  {
-
-    jtxfEmpresa.setEditable(true);
-    jtxfEmpresa.setBackground(Color.white);
-    jtxfEmpresa.requestFocus();
-
-    jtxfEndereco.setEditable(true);
-    jtxfEndereco.setBackground(Color.white);
-
-    jtxfCEP.setEditable(true);
-    jtxfCEP.setBackground(Color.white);
-
-    jtxfCidade.setEditable(true);
-    jtxfCidade.setBackground(Color.white);
-
-    jtxfEstado.setEditable(true);
-    jtxfEstado.setBackground(Color.white);
-
-    jtxfCNPJ.setEditable(true);
-    jtxfCNPJ.setBackground(Color.white);
-
-    jtxfInscricaoEstadual.setEditable(true);
-    jtxfInscricaoEstadual.setBackground(Color.white);
-
-    jtxfInscricaoMunicipal.setEditable(true);
-    jtxfInscricaoMunicipal.setBackground(Color.white);
-
-    jtxfJuntaComercial.setEditable(true);
-    jtxfJuntaComercial.setBackground(Color.white);
-  }
-  //-----------------------------------------------------
-  //===================================================
-  public void refrescarTela()
-  {
-
-         strConsultaSQL = "SELECT * from ParametrosFixos";
-         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-         try
-         {
-           m_ParamFixData.retrieveDataParamFixosLTD(strConsultaSQL, conn);
-         }
-         catch(Exception ex)
-         {
-           JOptionPane.showMessageDialog(ParametrosGui.this, "Erro recuperando dados: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-         }
-         //-----------------------------------------------
-         //-----------------------------------------------
-         //setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-         //===============================================
-         //...............................................
-
-         intPosicao = 0;
-         ParamFixosData ln = (ParamFixosData)m_ParamFixData.getPosicaoAt(intPosicao); 
-
-         //----------------------------------------------
-         UCalamGeral calamgeral = new UCalamGeral();
-
-         jtxfEmpresa.setText(ln.getNOMEEMPRESA().toString());   
-         jtxfEndereco.setText(ln.getENDERECO().toString());
-         jtxfCEP.setText(ln.getCEP().toString());
-         jtxfCidade.setText(ln.getCIDADE().toString());
-         jtxfEstado.setText(ln.getESTADO().toString());
-         jtxfCNPJ.setText(ln.getCNPJ().toString());
-         jtxfInscricaoEstadual.setText(ln.getINSCRICAOESTADUAL().toString());
-         jtxfInscricaoMunicipal.setText(ln.getINSCRICAOMUNICIPAL().toString());
-         jtxfJuntaComercial.setText(ln.getJUNTACOMERCIAL().toString());
-
-         //strDataJava = ln.getDATALANCAM().toString();
-         //jtxfDataDoLancamento.setText(calamgeral.converterDataJavaParaDDMMAAAA(strDataJava.trim(), "."));
-
-         //jtxfClave.setText(ln.getCLAVE().toString());   
-         //jtxfCodRedDebito.setText(ln.getDEBITOREDUZIDO().toString());
-         //jtxfCodRedCredito.setText(ln.getCREDITOREDUZIDO().toString() );
-         //jtxfPlanConDebito.setText(ln.getDEBITOLONGO());
-         //jtxfPlanConCredito.setText(ln.getCREDITOLONGO());
-         //jtxfNomeContaDebito.setText(ln.getNOMECONTADEBITO());
-         //jtxfNomeContaCredito.setText(ln.getNOMECONTACREDITO());
-         //jtxfValor.setText(ln.getVALORPARTIDA().trim());
-         //jtxfCodigoDoHistorico.setText(ln.getCODIGOHISTORICO().toString() );
-         //jtxfTextoDoComplemento.setText(ln.getCOMPLEMENTO().toString() );
-         //jtxfTextoDoHistorico.setText(ln.getTEXTOCODIGOHISTORIO() );
-         //jtxfNaoPrimeiraFormula.setText(ln.getNAOPRIMEIRAFORMULA().toString() );
-
-         //jtxfProcurar.setText("");
-         //...............................................
-         setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-         //===============================================
-         //===============================================
-         //preencherCamposDaTabela(intPosicao);
-         //===============================================
-
-
-  } //Fim refrescarTela
-
-  //-----------------------------------------------------
-
-
-  //=========================================================
-  public void ativarConexaoFirebirdLancamentos() //Connection con)
-  {
-     //int intErro = 0;
-     try
-     {
-       //...............................................
-       if(conn == null)
-       {
-         //...............................................................
-         try 
-         {
-            ConectarFirebird fireBird  = new ConectarFirebird();
-            conn = fireBird.abrirBD();
-            if(conn == null)
-            {
-              System.out.println("1. UParamVar conn igual null");
+        setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent e) {
+                voltar();
             }
-            else
-            {
-              System.out.println("2. UParamVar conn NOT igual null");
+        });
+
+        if (exibirAutomaticamente) {
+            setVisible(true);
+        }
+    }
+
+    // ==================== Montagem da Interface Swing Pura ====================
+
+    private void montarInterface() {
+        setTitle("Calamus 2 - Parâmetros Fixos e Variáveis");
+        setSize(new Dimension(690, 470));
+        setResizable(false);
+
+        Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
+        setLocation((screenSize.width - getWidth()) / 2, (screenSize.height - getHeight()) / 2);
+
+        tabbedPane.addTab("Parâmetros Fixos", criarPainelParametrosFixos());
+        tabbedPane.addTab("Parâmetros Variáveis", criarPainelParametrosVariaveis());
+
+        tabbedPane.addChangeListener(e -> {
+            if (ignorarEventoAba) {
+                return;
             }
-         }
-         catch(Exception ex) 
-         {
-           ex.printStackTrace();
-         }
-         //.............................................
-       } 
-       else
-       {
-         //System.out.println("3. UParamVar conn diferente de null");
-       }  //fim if..else
-       //......................................................
-     }  //Fim Try
-     catch(Exception ex)  //SQLException ex) //
-     {
-       System.out.println("(4) SQL Exception... 6. Erro dos Bravos -- UParamVar");
-       ex.printStackTrace();
-     }
-     //--------------------------------------------------------
+            int novaAba = tabbedPane.getSelectedIndex();
+            if (novaAba != abaAtual && haOperacaoEmCurso()) {
+                ignorarEventoAba = true;
+                tabbedPane.setSelectedIndex(abaAtual);
+                ignorarEventoAba = false;
+                exibirPopupOperacaoEmCurso();
+                return;
+            }
+            abaAtual = novaAba;
+        });
 
-  } //Fim ativarConexaoFirebird
-  //==================================================================
+        getContentPane().setLayout(new BorderLayout());
+        getContentPane().add(tabbedPane, BorderLayout.CENTER);
+    }
 
+    private JPanel criarPainelParametrosFixos() {
+        JPanel painel = new JPanel(null);
+        Font fonteLabel = new Font("Dialog", Font.PLAIN, 12);
+        Font fonteDica = new Font("Dialog", Font.ITALIC, 11);
+        Border bordaLinha = BorderFactory.createLineBorder(Color.DARK_GRAY, 1);
 
+        adicionarCampo(painel, "Empresa *:", jtxfEmpresa, fonteLabel, 24, 20, 145, 480);
+        jtxfEmpresa.setToolTipText("Obrigatório — razão social da empresa (até 40 caracteres)");
 
+        adicionarCampo(painel, "Endereço *:", jtxfEndereco, fonteLabel, 24, 50, 145, 480);
+        jtxfEndereco.setToolTipText("Obrigatório — logradouro e número (até 40 caracteres)");
+
+        adicionarCampo(painel, "CEP *:", jtxfCEP, fonteLabel, 24, 80, 145, 110);
+        jtxfCEP.setToolTipText("Obrigatório — formato xxxxx-xxx");
+        JLabel lblDicaCep = new JLabel("Formato: xxxxx-xxx");
+        lblDicaCep.setFont(fonteDica);
+        lblDicaCep.setForeground(Color.DARK_GRAY);
+        lblDicaCep.setBounds(290, 80, 180, 22);
+        painel.add(lblDicaCep);
+
+        adicionarCampo(painel, "Cidade *:", jtxfCidade, fonteLabel, 24, 110, 145, 290);
+        jtxfCidade.setToolTipText("Obrigatório — até 30 caracteres");
+
+        adicionarCampo(painel, "Estado (UF) *:", jtxfEstado, fonteLabel, 24, 140, 145, 50);
+        jtxfEstado.setToolTipText("Obrigatório — 2 letras maiúsculas (UF brasileira válida)");
+        JLabel lblDicaUf = new JLabel("2 letras maiúsculas (ex.: RJ, SP)");
+        lblDicaUf.setFont(fonteDica);
+        lblDicaUf.setForeground(Color.DARK_GRAY);
+        lblDicaUf.setBounds(230, 140, 220, 22);
+        painel.add(lblDicaUf);
+
+        adicionarCampo(painel, "CNPJ (CGC) *:", jtxfCNPJ, fonteLabel, 24, 170, 145, 190);
+        jtxfCNPJ.setToolTipText("Obrigatório — XX.XXX.XXX/XXXX-XX (numérico ou alfanumérico). Imutável após gravado.");
+
+        adicionarCampo(painel, "Inscrição Estadual:", jtxfInscricaoEstadual, fonteLabel, 24, 200, 145, 190);
+        jtxfInscricaoEstadual.setToolTipText("Opcional — preenchimento livre (até 20 caracteres)");
+
+        adicionarCampo(painel, "Inscrição Municipal:", jtxfInscricaoMunicipal, fonteLabel, 24, 230, 145, 190);
+        jtxfInscricaoMunicipal.setToolTipText("Opcional — preenchimento livre (até 20 caracteres)");
+
+        adicionarCampo(painel, "Junta Comercial:", jtxfJuntaComercial, fonteLabel, 24, 260, 145, 290);
+        jtxfJuntaComercial.setToolTipText("Opcional — Junta Comercial, RCPJ, Cartório ou OAB (até 30 caracteres)");
+
+        JLabel lblLegenda = new JLabel("* Campos obrigatórios. O CNPJ (CGC) torna-se imutável após a primeira gravação.");
+        lblLegenda.setFont(fonteDica);
+        lblLegenda.setForeground(Color.DARK_GRAY);
+        lblLegenda.setBounds(24, 294, 580, 20);
+        painel.add(lblLegenda);
+
+        // Painel de Status colorido (preservando padrão legado)
+        jpnlStatusFixos.setLayout(new BorderLayout());
+        jpnlStatusFixos.setBorder(bordaLinha);
+        jpnlStatusFixos.setBounds(new Rectangle(410, 168, 235, 56));
+        jlblStatusFixos.setFont(new Font("Dialog", Font.BOLD, 18));
+        jlblStatusFixos.setHorizontalAlignment(SwingConstants.CENTER);
+        jpnlStatusFixos.add(jlblStatusFixos, BorderLayout.CENTER);
+        painel.add(jpnlStatusFixos);
+
+        // Barra de botões
+        JPanel barraBotoes = criarBarraBotoes(
+                bordaLinha,
+                jbtnIncluirFixos, jbtnAlterarFixos, jbtnGravarFixos, jbtnCancelarFixos, jbtnVoltarFixos);
+        barraBotoes.setBounds(24, 330, 621, 46);
+        painel.add(barraBotoes);
+
+        // Listeners
+        jbtnIncluirFixos.addActionListener(e -> iniciarInclusaoFixos());
+        jbtnAlterarFixos.addActionListener(e -> iniciarAlteracaoFixos());
+        jbtnGravarFixos.addActionListener(e -> gravarFixos());
+        jbtnCancelarFixos.addActionListener(e -> cancelarFixos());
+        jbtnVoltarFixos.addActionListener(e -> voltar());
+
+        registrarAlertaCliqueBloqueado(jbtnIncluirFixos, () -> statusOperacaoFixos, true);
+        registrarAlertaCliqueBloqueado(jbtnAlterarFixos, () -> statusOperacaoFixos, true);
+        registrarAlertaCliqueBloqueado(jbtnVoltarFixos,  () -> statusOperacaoFixos, true);
+        registrarAlertaCliqueBloqueado(jbtnGravarFixos,  () -> statusOperacaoFixos, false);
+
+        return painel;
+    }
+
+    private JPanel criarPainelParametrosVariaveis() {
+        JPanel painel = new JPanel(null);
+        Font fonteLabel = new Font("Dialog", Font.PLAIN, 12);
+        Font fonteDica = new Font("Dialog", Font.ITALIC, 11);
+        Border bordaLinha = BorderFactory.createLineBorder(Color.DARK_GRAY, 1);
+
+        adicionarCampo(painel, "Máscara *:", jtxfMascara, fonteLabel, 24, 30, 165, 200);
+        jtxfMascara.setToolTipText("Obrigatória — dígitos e pontos (ex.: 9.99.99.999), até 20 caracteres");
+
+        JLabel lblDicaMascara = new JLabel(
+                "Apenas dígitos e '.' (ex.: 9.99.99.999). Imutável durante o exercício ativo.");
+        lblDicaMascara.setFont(fonteDica);
+        lblDicaMascara.setForeground(Color.DARK_GRAY);
+        lblDicaMascara.setBounds(194, 56, 450, 20);
+        painel.add(lblDicaMascara);
+
+        jbtnDesbloquearMascara.setFont(new Font("Dialog", Font.PLAIN, 11));
+        jbtnDesbloquearMascara.setBounds(194, 82, 275, 26);
+        jbtnDesbloquearMascara.setFocusable(false);
+        jbtnDesbloquearMascara.setVisible(false);
+        jbtnDesbloquearMascara.addActionListener(e -> solicitarDesbloqueioMascara());
+        painel.add(jbtnDesbloquearMascara);
+
+        adicionarCampo(painel, "Início do Período *:", jtxfPeriodoInicio, fonteLabel, 24, 130, 165, 140);
+        jtxfPeriodoInicio.setToolTipText("Aceita ddmmaa, ddmmaaaa, aaaammdd ou dd/mm/aaaa");
+
+        JLabel lblDicaInicio = new JLabel("Formatos aceitos: ddmmaa, ddmmaaaa, aaaammdd ou dd/mm/aaaa");
+        lblDicaInicio.setFont(fonteDica);
+        lblDicaInicio.setForeground(Color.DARK_GRAY);
+        lblDicaInicio.setBounds(340, 130, 320, 22);
+        painel.add(lblDicaInicio);
+
+        adicionarCampo(painel, "Fim do Período *:", jtxfPeriodoFim, fonteLabel, 24, 170, 165, 140);
+        jtxfPeriodoFim.setToolTipText("Deve ser maior ou igual ao Início do Período");
+
+        JLabel lblDicaFim = new JLabel("Armazenado no H2 em VARCHAR(8) no formato AAAAMMDD");
+        lblDicaFim.setFont(fonteDica);
+        lblDicaFim.setForeground(Color.DARK_GRAY);
+        lblDicaFim.setBounds(340, 170, 320, 22);
+        painel.add(lblDicaFim);
+
+        JLabel lblInfoLegado = new JLabel(
+                "<html><i>Nota: os campos legados de controle interno (ultimaconta, ultimohistorico e ultimaclave)<br>"
+                + "são mantidos automaticamente pelo banco H2 sem necessidade de digitação.</i></html>");
+        lblInfoLegado.setFont(fonteDica);
+        lblInfoLegado.setForeground(Color.DARK_GRAY);
+        lblInfoLegado.setBounds(24, 230, 440, 45);
+        painel.add(lblInfoLegado);
+
+        // Painel de Status colorido
+        jpnlStatusVar.setLayout(new BorderLayout());
+        jpnlStatusVar.setBorder(bordaLinha);
+        jpnlStatusVar.setBounds(new Rectangle(410, 20, 235, 56));
+        jlblStatusVar.setFont(new Font("Dialog", Font.BOLD, 18));
+        jlblStatusVar.setHorizontalAlignment(SwingConstants.CENTER);
+        jpnlStatusVar.add(jlblStatusVar, BorderLayout.CENTER);
+        painel.add(jpnlStatusVar);
+
+        // Barra de botões
+        JPanel barraBotoes = criarBarraBotoes(
+                bordaLinha,
+                jbtnIncluirVar, jbtnAlterarVar, jbtnGravarVar, jbtnCancelarVar, jbtnVoltarVar);
+        barraBotoes.setBounds(24, 330, 621, 46);
+        painel.add(barraBotoes);
+
+        // Listeners
+        jbtnIncluirVar.addActionListener(e -> iniciarInclusaoVariaveis());
+        jbtnAlterarVar.addActionListener(e -> iniciarAlteracaoVariaveis());
+        jbtnGravarVar.addActionListener(e -> gravarVariaveis());
+        jbtnCancelarVar.addActionListener(e -> cancelarVariaveis());
+        jbtnVoltarVar.addActionListener(e -> voltar());
+
+        registrarAlertaCliqueBloqueado(jbtnIncluirVar, () -> statusOperacaoVar, true);
+        registrarAlertaCliqueBloqueado(jbtnAlterarVar, () -> statusOperacaoVar, true);
+        registrarAlertaCliqueBloqueado(jbtnVoltarVar,  () -> statusOperacaoVar, true);
+        registrarAlertaCliqueBloqueado(jbtnGravarVar,  () -> statusOperacaoVar, false);
+
+        return painel;
+    }
+
+    private void adicionarCampo(
+            JPanel painel,
+            String rotulo,
+            JTextField campo,
+            Font fonteLabel,
+            int x,
+            int y,
+            int larguraLabel,
+            int larguraCampo) {
+        JLabel label = new JLabel(rotulo);
+        label.setFont(fonteLabel);
+        label.setBounds(x, y, larguraLabel, 22);
+        painel.add(label);
+
+        campo.setBounds(x + larguraLabel + 5, y, larguraCampo, 22);
+        painel.add(campo);
+    }
+
+    private JPanel criarBarraBotoes(
+            Border borda,
+            JButton btnIncluir,
+            JButton btnAlterar,
+            JButton btnGravar,
+            JButton btnCancelar,
+            JButton btnVoltar) {
+        JPanel barra = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 8));
+        barra.setBorder(borda);
+
+        Font fonteBtn = new Font("Dialog", Font.PLAIN, 12);
+        for (JButton b : List.of(btnIncluir, btnAlterar, btnGravar, btnCancelar, btnVoltar)) {
+            b.setFont(fonteBtn);
+            b.setFocusable(false);
+            barra.add(b);
+        }
+        return barra;
+    }
+
+    /**
+     * Garante que o clique em botão desabilitado durante inclusão/alteração (ou clique em Gravar
+     * com status INATIVO) exiba popup informativo claro ao usuário, conforme a SKILL.md.
+     */
+    private void registrarAlertaCliqueBloqueado(
+            JButton botao,
+            java.util.function.IntSupplier fornecedorStatus,
+            boolean bloquearQuandoEmOperacao) {
+        botao.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                if (botao.isEnabled()) {
+                    return;
+                }
+                int st = fornecedorStatus.getAsInt();
+                if (bloquearQuandoEmOperacao && st != STATUS_INATIVO) {
+                    exibirPopupOperacaoEmCurso();
+                } else if (!bloquearQuandoEmOperacao && st == STATUS_INATIVO) {
+                    exibirPopupNenhumaOperacao();
+                }
+            }
+        });
+    }
+
+    private void configurarAtalhosTeclado() {
+        JComponent root = getRootPane();
+
+        registrarAtalho(root, KeyEvent.VK_F3, "acaoIncluirOuAlterar", () -> {
+            if (abaAtual == ABA_FIXOS) {
+                if (existeRegistroFixos) {
+                    iniciarAlteracaoFixos();
+                } else {
+                    iniciarInclusaoFixos();
+                }
+            } else {
+                if (existeRegistroVar) {
+                    iniciarAlteracaoVariaveis();
+                } else {
+                    iniciarInclusaoVariaveis();
+                }
+            }
+        });
+
+        registrarAtalho(root, KeyEvent.VK_F4, "acaoVoltar", this::voltar);
+
+        registrarAtalho(root, KeyEvent.VK_F7, "acaoCancelar", () -> {
+            if (abaAtual == ABA_FIXOS) {
+                cancelarFixos();
+            } else {
+                cancelarVariaveis();
+            }
+        });
+
+        registrarAtalho(root, KeyEvent.VK_F8, "acaoGravar", () -> {
+            if (abaAtual == ABA_FIXOS) {
+                gravarFixos();
+            } else {
+                gravarVariaveis();
+            }
+        });
+
+        registrarAtalho(root, KeyEvent.VK_F12, "acaoFocalizar", () -> {
+            if (abaAtual == ABA_FIXOS) {
+                jtxfEmpresa.requestFocusInWindow();
+            } else {
+                jtxfPeriodoInicio.requestFocusInWindow();
+            }
+        });
+    }
+
+    private void registrarAtalho(JComponent root, int keyCode, String nome, Runnable acao) {
+        root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(KeyStroke.getKeyStroke(keyCode, 0), nome);
+        root.getActionMap().put(nome, new AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                acao.run();
+            }
+        });
+    }
+
+    // ==================== Máquina de Estados: Parâmetros Fixos ====================
+
+    public void carregarParametrosFixos() {
+        ParamFixosData dados = uParamFix.buscarParametrosFixos();
+        existeRegistroFixos = (dados != null);
+
+        if (dados != null) {
+            jtxfEmpresa.setText(dados.getNOMEEMPRESA());
+            jtxfEndereco.setText(dados.getENDERECO());
+            jtxfCEP.setText(dados.getCEP());
+            jtxfCidade.setText(dados.getCIDADE());
+            jtxfEstado.setText(dados.getESTADO());
+            jtxfCNPJ.setText(dados.getCGC());
+            jtxfInscricaoEstadual.setText(dados.getINSCRICAOESTADUAL());
+            jtxfInscricaoMunicipal.setText(dados.getINSCRICAOMUNICIPAL());
+            jtxfJuntaComercial.setText(dados.getJUNTACOMERCIAL());
+        } else {
+            limparCamposFixos();
+        }
+
+        try {
+            m_ParamFixData.carregarDados();
+        } catch (Exception ignored) {
+            // mantém carga primária já concluída
+        }
+
+        aplicarEstadoFixos(STATUS_INATIVO);
+    }
+
+    public void iniciarInclusaoFixos() {
+        if (statusOperacaoFixos != STATUS_INATIVO) {
+            exibirPopupOperacaoEmCurso();
+            return;
+        }
+        if (existeRegistroFixos) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Já existe um registro de Parâmetros Fixos cadastrado.\n"
+                            + "Utilize o botão Alterar para modificar os dados da empresa.",
+                    "Parâmetros Fixos",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+            return;
+        }
+        snapshotFixos = capturarCamposFixos();
+        limparCamposFixos();
+        aplicarEstadoFixos(STATUS_INCLUINDO);
+        jtxfEmpresa.requestFocusInWindow();
+    }
+
+    public void iniciarAlteracaoFixos() {
+        if (statusOperacaoFixos != STATUS_INATIVO) {
+            exibirPopupOperacaoEmCurso();
+            return;
+        }
+        if (!existeRegistroFixos) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "A tabela Parâmetros Fixos está vazia.\n"
+                            + "Utilize o botão Incluir para cadastrar os dados iniciais da empresa.",
+                    "Parâmetros Fixos",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+            return;
+        }
+        snapshotFixos = capturarCamposFixos();
+        aplicarEstadoFixos(STATUS_ALTERANDO);
+        jtxfEmpresa.requestFocusInWindow();
+    }
+
+    public void cancelarFixos() {
+        if (statusOperacaoFixos == STATUS_INATIVO) {
+            exibirPopupNenhumaOperacao();
+            return;
+        }
+        restaurarCamposFixos(snapshotFixos);
+        aplicarEstadoFixos(STATUS_INATIVO);
+    }
+
+    public void gravarFixos() {
+        if (statusOperacaoFixos == STATUS_INATIVO) {
+            exibirPopupNenhumaOperacao();
+            return;
+        }
+
+        String empresa = jtxfEmpresa.getText().trim();
+        String endereco = jtxfEndereco.getText().trim();
+        String cep = jtxfCEP.getText().trim();
+        String cidade = jtxfCidade.getText().trim();
+        String estado = jtxfEstado.getText().trim().toUpperCase();
+        String cgc = jtxfCNPJ.getText().trim().toUpperCase();
+        String ie = jtxfInscricaoEstadual.getText().trim();
+        String im = jtxfInscricaoMunicipal.getText().trim();
+        String junta = jtxfJuntaComercial.getText().trim();
+
+        // Normaliza UF e CNPJ em caixa alta nos campos da tela
+        jtxfEstado.setText(estado);
+        jtxfCNPJ.setText(cgc);
+
+        List<String> erros = UParamFix.validarParametrosFixos(
+                empresa, endereco, cep, cidade, estado, cgc, ie, im, junta);
+        if (!erros.isEmpty()) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Corrija os seguintes erros antes de gravar:\n\n• " + String.join("\n• ", erros),
+                    "Validação - Parâmetros Fixos",
+                    JOptionPane.ERROR_MESSAGE
+            );
+            return;
+        }
+
+        int resultado;
+        if (statusOperacaoFixos == STATUS_INCLUINDO) {
+            resultado = uParamFix.incluirParametrosFixos(
+                    empresa, endereco, cep, cidade, estado, cgc, ie, im, junta);
+        } else {
+            resultado = uParamFix.alterarRegistroEmParamFix(
+                    null, empresa, endereco, cep, cidade, estado, cgc, ie, im, junta);
+        }
+
+        if (resultado != 0) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Não foi possível gravar os Parâmetros Fixos no banco H2 (código " + resultado + ").",
+                    "Erro ao Gravar",
+                    JOptionPane.ERROR_MESSAGE
+            );
+            return;
+        }
+
+        carregarParametrosFixos();
+        notificarTelaPrincipal();
+        JOptionPane.showMessageDialog(
+                this,
+                "Parâmetros Fixos gravados com sucesso no banco H2!",
+                "Parâmetros Fixos",
+                JOptionPane.INFORMATION_MESSAGE
+        );
+    }
+
+    private void aplicarEstadoFixos(int novoStatus) {
+        this.statusOperacaoFixos = novoStatus;
+        boolean emOperacao = (novoStatus != STATUS_INATIVO);
+
+        switch (novoStatus) {
+            case STATUS_INCLUINDO -> {
+                jpnlStatusFixos.setBackground(COR_INCLUINDO);
+                jlblStatusFixos.setText("INCLUINDO");
+            }
+            case STATUS_ALTERANDO -> {
+                jpnlStatusFixos.setBackground(COR_ALTERANDO);
+                jlblStatusFixos.setText("ALTERANDO");
+            }
+            default -> {
+                jpnlStatusFixos.setBackground(COR_INATIVO);
+                jlblStatusFixos.setText("INATIVO");
+            }
+        }
+
+        boolean editavel = emOperacao;
+        configurarEditabilidadeCampo(jtxfEmpresa, editavel, false);
+        configurarEditabilidadeCampo(jtxfEndereco, editavel, false);
+        configurarEditabilidadeCampo(jtxfCEP, editavel, false);
+        configurarEditabilidadeCampo(jtxfCidade, editavel, false);
+        configurarEditabilidadeCampo(jtxfEstado, editavel, false);
+
+        // Regra crítica: CGC é editável apenas na inclusão inicial (status == 1), imutável em status == 2
+        boolean cnpjEditavel = (novoStatus == STATUS_INCLUINDO);
+        boolean cnpjImutavel = (novoStatus == STATUS_ALTERANDO);
+        configurarEditabilidadeCampo(jtxfCNPJ, cnpjEditavel, cnpjImutavel);
+
+        configurarEditabilidadeCampo(jtxfInscricaoEstadual, editavel, false);
+        configurarEditabilidadeCampo(jtxfInscricaoMunicipal, editavel, false);
+        configurarEditabilidadeCampo(jtxfJuntaComercial, editavel, false);
+
+        jbtnIncluirFixos.setEnabled(!emOperacao && !existeRegistroFixos);
+        jbtnAlterarFixos.setEnabled(!emOperacao && existeRegistroFixos);
+        jbtnGravarFixos.setEnabled(emOperacao);
+        jbtnCancelarFixos.setEnabled(emOperacao);
+        jbtnVoltarFixos.setEnabled(!emOperacao);
+    }
+
+    private String[] capturarCamposFixos() {
+        return new String[] {
+            jtxfEmpresa.getText(),
+            jtxfEndereco.getText(),
+            jtxfCEP.getText(),
+            jtxfCidade.getText(),
+            jtxfEstado.getText(),
+            jtxfCNPJ.getText(),
+            jtxfInscricaoEstadual.getText(),
+            jtxfInscricaoMunicipal.getText(),
+            jtxfJuntaComercial.getText()
+        };
+    }
+
+    private void restaurarCamposFixos(String[] valores) {
+        if (valores == null || valores.length < 9) {
+            return;
+        }
+        jtxfEmpresa.setText(valores[0]);
+        jtxfEndereco.setText(valores[1]);
+        jtxfCEP.setText(valores[2]);
+        jtxfCidade.setText(valores[3]);
+        jtxfEstado.setText(valores[4]);
+        jtxfCNPJ.setText(valores[5]);
+        jtxfInscricaoEstadual.setText(valores[6]);
+        jtxfInscricaoMunicipal.setText(valores[7]);
+        jtxfJuntaComercial.setText(valores[8]);
+    }
+
+    private void limparCamposFixos() {
+        jtxfEmpresa.setText("");
+        jtxfEndereco.setText("");
+        jtxfCEP.setText("");
+        jtxfCidade.setText("");
+        jtxfEstado.setText("");
+        jtxfCNPJ.setText("");
+        jtxfInscricaoEstadual.setText("");
+        jtxfInscricaoMunicipal.setText("");
+        jtxfJuntaComercial.setText("");
+    }
+
+    // ==================== Máquina de Estados: Parâmetros Variáveis ====================
+
+    public void carregarParametrosVariaveis() {
+        ParamVarData dados = uParamVar.buscarParametrosVariaveis();
+        existeRegistroVar = (dados != null);
+        mascaraDesbloqueadaParaEdicao = false;
+
+        if (dados != null) {
+            mascaraOriginalBanco = dados.getMascara();
+            jtxfMascara.setText(dados.getMascara());
+            jtxfPeriodoInicio.setText(ValidadorData.formatarParaExibicao(dados.getPERIODOCONTABILINICIO()));
+            jtxfPeriodoFim.setText(ValidadorData.formatarParaExibicao(dados.getPERIODOCONTABILFIM()));
+        } else {
+            mascaraOriginalBanco = "";
+            limparCamposVariaveis();
+        }
+
+        try {
+            m_ParamVarData.carregarDados();
+        } catch (Exception ignored) {
+            // mantém carga primária já concluída
+        }
+
+        aplicarEstadoVariaveis(STATUS_INATIVO);
+    }
+
+    public void iniciarInclusaoVariaveis() {
+        if (statusOperacaoVar != STATUS_INATIVO) {
+            exibirPopupOperacaoEmCurso();
+            return;
+        }
+        if (existeRegistroVar) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Já existe um registro de Parâmetros Variáveis cadastrado.\n"
+                            + "Utilize o botão Alterar para editar o período contábil.",
+                    "Parâmetros Variáveis",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+            return;
+        }
+        snapshotVar = capturarCamposVariaveis();
+        limparCamposVariaveis();
+        mascaraDesbloqueadaParaEdicao = true;
+        aplicarEstadoVariaveis(STATUS_INCLUINDO);
+        jtxfMascara.requestFocusInWindow();
+    }
+
+    public void iniciarAlteracaoVariaveis() {
+        if (statusOperacaoVar != STATUS_INATIVO) {
+            exibirPopupOperacaoEmCurso();
+            return;
+        }
+        if (!existeRegistroVar) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "A tabela Parâmetros Variáveis está vazia.\n"
+                            + "Utilize o botão Incluir para cadastrar a máscara e o período contábil.",
+                    "Parâmetros Variáveis",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+            return;
+        }
+        snapshotVar = capturarCamposVariaveis();
+        mascaraDesbloqueadaParaEdicao = !uParamVar.existemMovimentosOuContasAtivas();
+        aplicarEstadoVariaveis(STATUS_ALTERANDO);
+        if (mascaraDesbloqueadaParaEdicao) {
+            jtxfMascara.requestFocusInWindow();
+        } else {
+            jtxfPeriodoInicio.requestFocusInWindow();
+        }
+    }
+
+    private void solicitarDesbloqueioMascara() {
+        if (statusOperacaoVar != STATUS_ALTERANDO || mascaraDesbloqueadaParaEdicao) {
+            return;
+        }
+        int opcao = JOptionPane.showConfirmDialog(
+                this,
+                """
+                ATENÇÃO: Existem contas no Plano de Contas ou lançamentos cadastrados neste banco.
+
+                Pela regra contábil do Calamus 2, a máscara é imutável durante o exercício
+                e só deve ser alterada no início de um novo exercício com reformulação global
+                do Plano de Contas.
+
+                Confirma que se trata de início de exercício e deseja desbloquear a edição da máscara?
+                """,
+                "Confirmação - Alteração de Máscara",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.WARNING_MESSAGE
+        );
+        if (opcao == JOptionPane.YES_OPTION) {
+            mascaraDesbloqueadaParaEdicao = true;
+            aplicarEstadoVariaveis(STATUS_ALTERANDO);
+            jtxfMascara.requestFocusInWindow();
+        }
+    }
+
+    public void cancelarVariaveis() {
+        if (statusOperacaoVar == STATUS_INATIVO) {
+            exibirPopupNenhumaOperacao();
+            return;
+        }
+        restaurarCamposVariaveis(snapshotVar);
+        mascaraDesbloqueadaParaEdicao = false;
+        aplicarEstadoVariaveis(STATUS_INATIVO);
+    }
+
+    public void gravarVariaveis() {
+        if (statusOperacaoVar == STATUS_INATIVO) {
+            exibirPopupNenhumaOperacao();
+            return;
+        }
+
+        String mascara = jtxfMascara.getText().trim();
+        String inicioInput = jtxfPeriodoInicio.getText().trim();
+        String fimInput = jtxfPeriodoFim.getText().trim();
+
+        boolean alterarMascaraNoBanco = (statusOperacaoVar == STATUS_INCLUINDO)
+                || (mascaraDesbloqueadaParaEdicao && !mascara.equals(mascaraOriginalBanco));
+
+        List<String> erros = UParamVar.validarParametrosVariaveis(
+                mascara, alterarMascaraNoBanco, inicioInput, fimInput);
+        if (!erros.isEmpty()) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Corrija os seguintes erros antes de gravar:\n\n• " + String.join("\n• ", erros),
+                    "Validação - Parâmetros Variáveis",
+                    JOptionPane.ERROR_MESSAGE
+            );
+            return;
+        }
+
+        String inicioAAAAMMDD = ValidadorData.paraAAAAMMDD(inicioInput);
+        String fimAAAAMMDD = ValidadorData.paraAAAAMMDD(fimInput);
+
+        int resultado;
+        if (statusOperacaoVar == STATUS_INCLUINDO) {
+            resultado = uParamVar.incluirParametrosVariaveis(mascara, inicioAAAAMMDD, fimAAAAMMDD);
+        } else {
+            resultado = uParamVar.alterarParametrosVariaveis(
+                    mascara, alterarMascaraNoBanco, inicioAAAAMMDD, fimAAAAMMDD);
+        }
+
+        if (resultado != 0) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Não foi possível gravar os Parâmetros Variáveis:\n" + uParamVar.textoDeErro(resultado),
+                    "Erro ao Gravar",
+                    JOptionPane.ERROR_MESSAGE
+            );
+            return;
+        }
+
+        carregarParametrosVariaveis();
+        notificarTelaPrincipal();
+        JOptionPane.showMessageDialog(
+                this,
+                "Parâmetros Variáveis gravados com sucesso no banco H2!",
+                "Parâmetros Variáveis",
+                JOptionPane.INFORMATION_MESSAGE
+        );
+    }
+
+    private void aplicarEstadoVariaveis(int novoStatus) {
+        this.statusOperacaoVar = novoStatus;
+        boolean emOperacao = (novoStatus != STATUS_INATIVO);
+
+        switch (novoStatus) {
+            case STATUS_INCLUINDO -> {
+                jpnlStatusVar.setBackground(COR_INCLUINDO);
+                jlblStatusVar.setText("INCLUINDO");
+            }
+            case STATUS_ALTERANDO -> {
+                jpnlStatusVar.setBackground(COR_ALTERANDO);
+                jlblStatusVar.setText("ALTERANDO");
+            }
+            default -> {
+                jpnlStatusVar.setBackground(COR_INATIVO);
+                jlblStatusVar.setText("INATIVO");
+            }
+        }
+
+        boolean mascaraEditavel = (novoStatus == STATUS_INCLUINDO)
+                || (novoStatus == STATUS_ALTERANDO && mascaraDesbloqueadaParaEdicao);
+        boolean mascaraBloqueadaNoExercicio = (novoStatus == STATUS_ALTERANDO && !mascaraDesbloqueadaParaEdicao);
+
+        configurarEditabilidadeCampo(jtxfMascara, mascaraEditavel, mascaraBloqueadaNoExercicio);
+        jbtnDesbloquearMascara.setVisible(mascaraBloqueadaNoExercicio);
+
+        configurarEditabilidadeCampo(jtxfPeriodoInicio, emOperacao, false);
+        configurarEditabilidadeCampo(jtxfPeriodoFim, emOperacao, false);
+
+        jbtnIncluirVar.setEnabled(!emOperacao && !existeRegistroVar);
+        jbtnAlterarVar.setEnabled(!emOperacao && existeRegistroVar);
+        jbtnGravarVar.setEnabled(emOperacao);
+        jbtnCancelarVar.setEnabled(emOperacao);
+        jbtnVoltarVar.setEnabled(!emOperacao);
+    }
+
+    private String[] capturarCamposVariaveis() {
+        return new String[] {
+            jtxfMascara.getText(),
+            jtxfPeriodoInicio.getText(),
+            jtxfPeriodoFim.getText()
+        };
+    }
+
+    private void restaurarCamposVariaveis(String[] valores) {
+        if (valores == null || valores.length < 3) {
+            return;
+        }
+        jtxfMascara.setText(valores[0]);
+        jtxfPeriodoInicio.setText(valores[1]);
+        jtxfPeriodoFim.setText(valores[2]);
+    }
+
+    private void limparCamposVariaveis() {
+        jtxfMascara.setText("");
+        jtxfPeriodoInicio.setText("");
+        jtxfPeriodoFim.setText("");
+    }
+
+    // ==================== Ações Compartilhadas e Auxiliares ====================
+
+    public void voltar() {
+        if (haOperacaoEmCurso()) {
+            exibirPopupOperacaoEmCurso();
+            return;
+        }
+        notificarTelaPrincipal();
+        dispose();
+    }
+
+    private boolean haOperacaoEmCurso() {
+        return statusOperacaoFixos != STATUS_INATIVO || statusOperacaoVar != STATUS_INATIVO;
+    }
+
+    private void notificarTelaPrincipal() {
+        if (getOwner() instanceof JavaCalamusTeste principal) {
+            principal.atualizarDadosPainelPrincipal();
+        }
+    }
+
+    private void configurarEditabilidadeCampo(JTextField campo, boolean editavel, boolean bloqueioImutavel) {
+        campo.setEditable(editavel);
+        if (editavel) {
+            campo.setBackground(COR_EDITAVEL);
+        } else if (bloqueioImutavel) {
+            campo.setBackground(COR_IMUTAVEL);
+        } else {
+            campo.setBackground(COR_INATIVO);
+        }
+    }
+
+    private void exibirPopupOperacaoEmCurso() {
+        JOptionPane.showMessageDialog(
+                this,
+                "Há uma operação em curso.\nÉ necessário Gravar ou Cancelar antes de continuar ou sair.",
+                "Operação em Curso",
+                JOptionPane.WARNING_MESSAGE
+        );
+    }
+
+    private void exibirPopupNenhumaOperacao() {
+        JOptionPane.showMessageDialog(
+                this,
+                "Nenhuma operação está em curso.\nClique em Incluir ou Alterar antes de gravar.",
+                "Aviso",
+                JOptionPane.INFORMATION_MESSAGE
+        );
+    }
+
+    public static void main(String[] args) {
+        try {
+            UIManager.setLookAndFeel("javax.swing.plaf.metal.MetalLookAndFeel");
+        } catch (Exception ignored) {
+        }
+        SwingUtilities.invokeLater(() -> {
+            JFrame owner = new JFrame("Teste Parâmetros");
+            owner.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+            new ParametrosGui(owner, "Parâmetros", "Java 17 + H2");
+            owner.dispose();
+            System.exit(0);
+        });
+    }
 }
-//

@@ -1,7 +1,7 @@
 Markdown
 ---
 name: migrar-java17
-description: Regras de migracao do Calamus 2 para Java 17, banco H2 e validacao de datas.
+description: Regras de migracao do Calamus 2 para Java 17, banco H2, validacoes contabeis e padrao de telas Swing.
 ---
 
 # Diretrizes de Migração — Projeto Calamus 2 (Java 17 + H2)
@@ -9,7 +9,7 @@ description: Regras de migracao do Calamus 2 para Java 17, banco H2 e validacao 
 ## 1. Contexto e Stack Tecnológica
 - **Sistema:** Calamus 2 (sistema contábil originalmente migrado de VB6 para Java 2 em 2005/2006).
 - **Target:** Java 17 LTS, projeto Apache Ant compatível com NetBeans 17 (`build.xml` e `nbproject/`).
-- **Interface Gráfica (Swing):** Escrever e manter componentes Java Swing 100% em código Java puro. Não depender nem gerar metadados `.form` do GUI Builder (Matisse), garantindo total legibilidade e manutenção via código.
+- **Interface Gráfica (Swing):** Escrever e manter componentes Java Swing 100% em código Java puro. Não depender nem gerar metadados `.form` do GUI Builder (Matisse).
 - **Limpeza de Legado (Proibições):**
   - Remover ou ignorar completamente qualquer referência a **Firebird** (ex.: `ConectarFirebird.java`).
   - Remover completamente qualquer referência ou classe de **Impressora Matricial** (ex.: `PrinterMatrixDiario.java`, `PrinterMatrixImpressora.java`, `PrinterMatrixPlanoDeContas.java`).
@@ -17,108 +17,51 @@ description: Regras de migracao do Calamus 2 para Java 17, banco H2 e validacao 
   - Substituir toda conexão **SQLite** pelo banco **H2**.
 
 ## 2. Banco de Dados H2 (`Calamus`)
-- **Motor:** H2 Database Engine (modo embutido local, arquivo de banco chamado `Calamus` dentro da pasta `bd/`, ex.: `jdbc:h2:./bd/Calamus`).
-- **Acesso Centralizado:** Toda consulta e persistência deve passar pelas classes de acesso a dados (`SelectApp.java` / `InsertApp.java`), usando `PreparedStatement` e `try-with-resources`.
-- **Regra Crítica de Datas no Banco:** Todas as colunas originalmente definidas como `DATE` no SQLite devem ser criadas no H2 como **`VARCHAR(8)`** armazenando strings no formato **`AAAAMMDD`**. Nunca usar `java.sql.Date` ou tipos `DATE`/`TIMESTAMP` do SQL.
-- **Esquema Oficial das 6 Tabelas (H2):**
-
-sql
-CREATE TABLE IF NOT EXISTS Lancamaux (
-clave INTEGER PRIMARY KEY NOT NULL,
-datalancam VARCHAR(8) NOT NULL,
-debitoreduzido INTEGER NOT NULL,
-debitolongo VARCHAR(20) NOT NULL,
-creditoreduzido INTEGER NOT NULL,
-creditolongo VARCHAR(20) NOT NULL,
-valordebito DECIMAL(15,2) NOT NULL,
-valorcredito DECIMAL(15,2) NOT NULL,
-codigohistorico INTEGER NOT NULL,
-complemento VARCHAR(60),
-naoprimeiraformula INTEGER NOT NULL,
-nomecontadebito VARCHAR(40) NOT NULL,
-nomecontacredito VARCHAR(40) NOT NULL,
-textocodigohistorio VARCHAR(60),
-valorpartida VARCHAR(20)
-);
-
-CREATE TABLE IF NOT EXISTS historicos (
-    codigohistorico INTEGER PRIMARY KEY NOT NULL,
-    textohistorico VARCHAR(40)
-);
-
-CREATE TABLE IF NOT EXISTS lancamentos (
-    clave INTEGER PRIMARY KEY NOT NULL,
-    datalancam VARCHAR(8) NOT NULL,
-    debitoreduzido INTEGER NOT NULL,
-    debitolongo VARCHAR(20) NOT NULL,
-    creditoreduzido INTEGER NOT NULL,
-    creditolongo VARCHAR(20) NOT NULL,
-    valordebito DECIMAL(15,2) NOT NULL,
-    valorcredito DECIMAL(15,2) NOT NULL,
-    codigohistorico INTEGER NOT NULL,
-    complemento VARCHAR(60),
-    naoprimeiraformula INTEGER NOT NULL,
-    nomecontadebito VARCHAR(40) NOT NULL,
-    nomecontacredito VARCHAR(40) NOT NULL,
-    textocodigohistorio VARCHAR(60),
-    valorpartida VARCHAR(20)
-);
-
-CREATE TABLE IF NOT EXISTS parametrosfixos (
-    nomeempresa VARCHAR(30),
-    endereco VARCHAR(30),
-    cep VARCHAR(10),
-    cidade VARCHAR(30),
-    Estado VARCHAR(2),
-    CGC VARCHAR(20),
-    inscricaoestadual VARCHAR(20),
-    inscricaomunicipal VARCHAR(20),
-    juntacomercial VARCHAR(30)
-);
-
-CREATE TABLE IF NOT EXISTS parametrosvariaveis (
-    mascara VARCHAR(20) NOT NULL,
-    ultimaconta INTEGER,
-    ultimohistorico INTEGER,
-    ultimaclave INTEGER,
-    periodocontabilinicio VARCHAR(8),
-    periodocontabilfim VARCHAR(8)
-);
-
-CREATE TABLE IF NOT EXISTS planodecontas (
-    codigoreduzido INTEGER PRIMARY KEY NOT NULL,
-    TIPODECONTA VARCHAR(2) NOT NULL,
-    CODIGODECLASSIFICACAO VARCHAR(20),
-    NOMEDACONTA VARCHAR(40),
-    SALDOINICIACAO INTEGER,
-    GRAU INTEGER,
-    DATAINIC VARCHAR(8),
-    DATAFIN VARCHAR(8),
-    SALDINICDEB DECIMAL(15,2),
-    SALDINICCRED DECIMAL(15,2),
-    MOVDEB DECIMAL(15,2),
-    MOVCRED DECIMAL(15,2),
-    SALDFINDEB DECIMAL(15,2),
-    SALDFINCRED DECIMAL(15,2)
-);
+- **Motor:** H2 Database Engine embutido (`jdbc:h2:./bd/Calamus`, usuário `sa`, senha vazia).
+- **Acesso Centralizado:** Toda consulta e persistência deve passar por `SelectApp.java` usando `PreparedStatement` e `try-with-resources`.
+- **Regra Crítica de Datas no Banco:** Todas as colunas de data devem ser **`VARCHAR(8)`** no formato **`AAAAMMDD`**. Nunca usar `java.sql.Date` ou tipos `DATE`/`TIMESTAMP` do SQL.
+- **Larguras Ajustadas para Integridade:** `complemento` usa `VARCHAR(70)`; `nomeempresa` e `endereco` usam `VARCHAR(40)`.
 
 ## 3. Regra Universal de Validação e Formatação de Datas
-- **Armazenamento e Padrão Interno:** Sempre `String` de 8 dígitos no formato **`AAAAMMDD`** (ex.: `"20260115"`).
+- **Armazenamento e Padrão Interno:** Sempre `String` de 8 dígitos no formato **`AAAAMMDD`** (ex.: `"20261212"`).
 - **Entrada do Usuário (UI):** Todo campo de data em formulários Swing deve aceitar digitação nos formatos:
-  - `ddmmaa` (6 dígitos — converter ano `aa` para `20aa`, ex.: `150126` -> `20260115`)
-  - `ddmmaaaa` (8 dígitos iniciando por dia/mês válidos — converter para `aaaammdd`)
+  - `ddmmaa` (6 dígitos — converter ano `aa` para `20aa`, ex.: `121226` -> `20261212`)
+  - `ddmmaaaa` (8 dígitos — converter para `aaaammdd`)
   - `aaaammdd` (8 dígitos — validar diretamente)
-- **Implementação:** Utilizar `java.time.LocalDate` e `java.time.format.DateTimeFormatter` (`ResolverStyle.STRICT`) centralizados na classe utilitária `ValidadorData.java`. Bloquear datas inexistentes (ex.: 30/02) com `JOptionPane` claro antes de prosseguir.
+- **Implementação:** Utilizar `java.time.LocalDate` e `java.time.format.DateTimeFormatter` (`ResolverStyle.STRICT`) centralizados em `ValidadorData.java`. Bloquear datas inexistentes (ex.: 30/02) com `JOptionPane` claro. Nenhum lançamento contábil pode ocorrer fora de `[periodocontabilinicio, periodocontabilfim]`.
 
-## 4. Módulo Principal (`JavaCalamusTeste.java`)
-- **Painel de Cabeçalho:** Exibe `Empresa` (`parametrosfixos.nomeempresa`), `Início do período` (`parametrosvariaveis.periodocontabilinicio`), `Fim do período` (`parametrosvariaveis.periodocontabilfim`) e `Máscara` (`parametrosvariaveis.mascara`).
-- **Botões de Módulos:** Plano de contas, Históricos, Lançamentos, Relatórios, Exportação, Importação, Consultar Geral, Consultar contas, Parâmetros, Ferramentas e Sair.
-- **Regra de Primeiro Acesso (Banco Vazio):**
-  - Ao iniciar, consultar `parametrosfixos` e `parametrosvariaveis` via `SelectApp`.
-  - Se não houver registros cadastrados, exibir popup (`JOptionPane.WARNING_MESSAGE`) avisando que os dados da empresa, período e máscara devem ser preenchidos imediatamente nos botões **Parâmetros Fixos** e **Parâmetros Variáveis**.
-  - Manter todos os demais botões de módulos **desabilitados (`setEnabled(false)`)**, deixando ativos apenas **Parâmetros** e **Sair** até que os parâmetros básicos existam no banco H2.
+## 4. Regras de Negócio — Parâmetros Fixos e Variáveis
+### 4.1 Parâmetros Fixos (`parametrosfixos`)
+- `nomeempresa` (`VARCHAR(40)`): obrigatório; pode ser alterado posteriormente (ex.: mudança de razão social ou tipo societário).
+- `endereco` (`VARCHAR(40)`): obrigatório; pode ser alterado posteriormente.
+- `cep` (`VARCHAR(10)`): obrigatório; formato `xxxxx-xxx` (apenas dígitos numéricos + hífen).
+- `cidade` (`VARCHAR(30)`): obrigatório.
+- `Estado` (`VARCHAR(2)`): obrigatório; exatamente 2 letras maiúsculas (UF brasileira válida).
+- `CGC` (`VARCHAR(20)`): obrigatório; **imutável após a primeira gravação** durante toda a existência da empresa. Formato `XX.XXX.XXX/XXXX-XX` (14 caracteres úteis: aceita CNPJ numérico tradicional ou o novo **CNPJ alfanumérico** vigente desde julho/2026, com letras `A-Z` e dígitos `0-9` nas 12 primeiras posições e dígitos verificadores numéricos nas 2 últimas).
+- `inscricaoestadual` (`VARCHAR(20)`), `inscricaomunicipal` (`VARCHAR(20)`), `juntacomercial` (`VARCHAR(30)`): preenchimento livre e opcional (podem ficar em branco; `juntacomercial` também comporta registro em Cartório de Registro Civil de Pessoas Jurídicas, Notas ou OAB).
 
-## 5. Fluxo de Trabalho Incremental
-1. Nunca alterar todos os 90 arquivos de uma vez. Trabalhar módulo por módulo.
-2. Sempre validar se a compilação Ant (`ant compile` ou `ant jar`) passa sem erros após cada entrega.
-3. Antes de finalizar uma etapa, verificar se o driver H2 (`h2-*.jar`) está devi
+### 4.2 Parâmetros Variáveis (`parametrosvariaveis`)
+- `mascara` (`VARCHAR(20)`): obrigatória; **imutável dentro do exercício** (só pode ser alterada no início de um exercício e mediante reformulação global do Plano de Contas). Define a estrutura de `CODIGODECLASSIFICACAO` usando apenas dígitos e ponto (`.`), sem ponto no início/fim e sem dois pontos consecutivos (`..`). Raízes de 1 dígito: `1` Ativo, `2` Passivo, `3` Despesas, `4` Receitas, `5` Encerramento, `6`–`9` especiais/compensação. Último grupo representa conta **Analítica** (única que recebe lançamentos); grupos intermediários representam contas **Sintéticas** (ex.: `x.xx.xx.xxx`).
+- `periodocontabilinicio` / `periodocontabilfim` (`VARCHAR(8)`): obrigatórios; datas em `AAAAMMDD` (entrada aceita `ddmmaa` ou `aaaammdd`), com início menor ou igual ao fim.
+- `ultimaconta`, `ultimohistorico`, `ultimaclave` (`INTEGER`): campos legados sem uso funcional ativo, mantidos apenas por compatibilidade estrutural.
+
+## 5. Padrão Universal de Telas de Cadastro (Máquina de Estados)
+Aplicável a todos os módulos cadastrais (Parâmetros, Plano de Contas, Históricos, etc.):
+- **Variável de Estado (`int statusOperacao`):**
+  - `0` = **INATIVO** (navegação/consulta)
+  - `1` = **INCLUINDO**
+  - `2` = **ALTERANDO**
+- **Label de Status:** Exibe `INATIVO`, `INCLUINDO` ou `ALTERANDO` dentro de um painel/moldura que muda de cor conforme o estado (preservar as cores definidas no código legado de cada tela).
+- **Comportamento dos Botões:**
+  - **Incluir:** guarda estado anterior dos campos para eventual restauração, limpa os campos editáveis, calcula automaticamente o próximo código sequencial (`MAX(codigo) + 1`, ou `1` se tabela vazia), muda estado para `1` (`INCLUINDO`) e bloqueia todos os botões exceto **Gravar** e **Cancelar**.
+  - **Alterar:** mantém os valores atuais, muda estado para `2` (`ALTERANDO`) e bloqueia todos os botões exceto **Gravar** e **Cancelar** (respeitando campos imutáveis como `CGC` após gravado ou `mascara` com plano/exercício ativo).
+  - **Clique em Botão Bloqueado:** se o usuário acionar qualquer botão bloqueado enquanto `statusOperacao != 0`, exibir popup informando que há uma operação em curso e que é necessário gravar ou cancelar antes de sair.
+  - **Cancelar:** restaura os valores anteriores dos campos, volta estado para `0` (`INATIVO`) e desbloqueia os botões.
+  - **Gravar:** só executa se `statusOperacao` for `1` ou `2` (se for `0`, exibe popup avisando que nenhuma operação está em curso). Valida campos obrigatórios, executa `INSERT` ou `UPDATE` no H2 e volta estado para `0` (`INATIVO`).
+  - **Excluir:** valida integridade referencial antes de apagar (ex.: conta contábil ou histórico já usado em `lancamentos` ou `Lancamaux` não pode ser excluído nem alterado).
+  - **Navegação e Busca:** botões `<<` (primeiro), `<` (anterior), `>` (próximo), `>>` (último) e campos de pesquisa rápida por código reduzido/classificação.
+
+## 6. Módulo Principal (`JavaCalamusTeste.java`)
+- **Painel de Cabeçalho:** Exibe `Empresa`, `Início do período`, `Fim do período` e `Máscara`.
+- **Regra de Primeiro Acesso (Banco Vazio):** Se `parametrosfixos` ou `parametrosvariaveis` estiverem vazias, exibe popup de alerta e mantém habilitados apenas **Parâmetros** e **Sair** até o preenchimento.
+EOF
