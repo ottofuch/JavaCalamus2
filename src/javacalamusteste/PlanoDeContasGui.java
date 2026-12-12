@@ -1,2371 +1,927 @@
 package javacalamusteste;
 
-//package javacalamteste;  //06-02-2006 Dialog
-
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.Frame;
+import java.awt.Rectangle;
+import java.awt.Toolkit;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.sql.SQLException;
+import java.util.List;
+import javax.swing.AbstractAction;
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JTextField;
+import javax.swing.KeyStroke;
+import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
-import java.awt.*;
-
-import java.awt.event.*;
-import javax.swing.*;
-import javax.swing.border.*;
-
-//..............................
-import java.util.*;
-import java.io.*;
-import java.text.*;
-import java.util.Date;
-import java.sql.*;
-
-import javax.swing.event.*;
-import javax.swing.table.*;
-
-//..............................
+import javax.swing.border.BevelBorder;
+import javax.swing.border.Border;
+import javax.swing.border.TitledBorder;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 
 /**
- * <p>Title: </p>
- * <p>Description: </p>
- * <p>Copyright: Copyright (c) 2004</p>
- * <p>Company: </p>
- * @author not attributable
- * @version 1.0
-
- public class PlanoDeContasGui
-   public PlanoDeContasGui()
-   private void jbInit() throws Exception
-   protected void processWindowEvent(WindowEvent e) 
-   public static void main(String[] args) 
-
-   class PlanoDeContas
-
-
-
+ * Módulo de Cadastro e Manutenção do Plano de Contas (tabela planodecontas) no H2.
+ * Interface 100% em Java Swing puro (sem .form), Java 17 LTS.
+ *
+ * Máquina de Estados padrão:
+ *   0 = INATIVO   (navegação/consulta - fundo ciano)
+ *   1 = INCLUINDO (novo registro      - fundo verde)
+ *   2 = ALTERANDO (edição existente   - fundo amarelo)
  */
+public class PlanoDeContasGui extends JDialog {
 
-public class PlanoDeContasGui  extends JDialog //JFrame
-{
+    public static final int STATUS_INATIVO   = 0;
+    public static final int STATUS_INCLUINDO = 1;
+    public static final int STATUS_ALTERANDO = 2;
 
-  boolean packFrame = false;
-  int intPosicao = 0;
-  //protected Vector m_vector;
+    private static final Color COR_INATIVO   = Color.CYAN;
+    private static final Color COR_INCLUINDO = Color.GREEN;
+    private static final Color COR_ALTERANDO = Color.YELLOW;
+    private static final Color COR_EDITAVEL  = Color.WHITE;
+    private static final Color COR_COD_RED   = Color.ORANGE;
+    private static final Color COR_IMUTAVEL  = new Color(224, 224, 224);
 
-  //PlanoDeContasTableData m_dataPC;
-  PlanoDeContasTableData m_dataPC  = new PlanoDeContasTableData(); 
-  ParamVariaveisTableData m_dataPV = new ParamVariaveisTableData();
+    private static final String SQL_CARREGAR_PLANO =
+            "SELECT codigoreduzido, TIPODECONTA, CODIGODECLASSIFICACAO, NOMEDACONTA, "
+            + "SALDOINICIACAO, GRAU, DATAINIC, DATAFIN, "
+            + "SALDINICDEB, SALDINICCRED, MOVDEB, MOVCRED, SALDFINDEB, SALDFINCRED "
+            + "FROM planodecontas ORDER BY codigoreduzido";
 
-  String strMascara = "";
+    final PlanoDeContasTableData m_dataPC = new PlanoDeContasTableData();
+    private final UPlanoContas uPlanoContas = new UPlanoContas();
+    private final UParamVar uParamVar = new UParamVar();
 
-  String strConsultaSQL;
-  int intStatus = 0; //0 = Inativo | 1 = Incluindo | 2 = Alterando
+    int statusOperacao = STATUS_INATIVO;
+    int intPosicao = 0;
+    private int posicaoAnterior = 0;
+    private String[] snapshotCampos = new String[5];
+    private boolean classificacaoBloqueadaPorFilhos = false;
+    private String mascaraVigente = "";
 
-  int    intPosicaoAnt   = 0;
-  int    intPosicaoPosInclusao = 0;
+    // Campos de cadastro
+    final JTextField jtxfCodRed     = new JTextField();
+    final JTextField jtxfTipoConta  = new JTextField();
+    final JTextField jtxfGrau       = new JTextField();
+    final JTextField jtxfCodClassif = new JTextField();
+    final JTextField jtxfNomeConta  = new JTextField();
 
+    // Campos de pesquisa rápida
+    final JTextField jtxfProcurarCodRed         = new JTextField();
+    final JTextField jtxfProcurarCodigoContabil = new JTextField();
 
-  //--------------------------------------------
+    // Painel de status e posição
+    final JPanel jpnlStatus = new JPanel();
+    final JLabel jlblStatus = new JLabel();
+    final JLabel jlblPosicao = new JLabel();
+    final JLabel jlblMascaraInfo = new JLabel();
 
-  TitledBorder titledBorder1;
-  TitledBorder titledBorder2;
-  TitledBorder titledBorder3;
+    // Botões de navegação
+    final JButton jbtnInicio   = new JButton("<<");
+    final JButton jbtnAnterior = new JButton("<");
+    final JButton jbtnSeguinte = new JButton(">");
+    final JButton jbtnFim      = new JButton(">>");
 
-  JPanel contentPane;
-  JPanel jpnlStatus                 = new JPanel();
-  JPanel jpnlNavegar                = new JPanel();
-  JPanel jpnlEscolherOuAlterar      = new JPanel();
-  JPanel jpnlProcurarCodigoReduzido = new JPanel();
-  JPanel jpnlProcurarCodigoContabil = new JPanel();
-  JPanel jpnlOperacoes              = new JPanel();
+    // Botões de pesquisa e consulta
+    final JButton jbtnMostrarPlanoContas  = new JButton("Mostrar Plano de Contas");
+    final JButton jbtnAcharCodigoReduzido = new JButton("Achar");
+    final JButton jbtnAcharCodigoContabil = new JButton("Achar");
 
-  Border border1;
-  Border border2;
-  Border border3;
-  Border border4;
-  Border border5;
-  Border border6;
+    // Botões de operações
+    final JButton jbtnIncluir  = new JButton("Incluir (F5)");
+    final JButton jbtnAlterar  = new JButton("Alterar (F6)");
+    final JButton jbtnExcluir  = new JButton("Excluir (F3)");
+    final JButton jbtnGravar   = new JButton("Gravar (F8)");
+    final JButton jbtnCancelar = new JButton("Cancelar (F7)");
+    final JButton jbtnVoltar   = new JButton("Voltar (F4)");
 
-  JCheckBox jchbxCodigoContabil = new JCheckBox(); //REMOVER DEPOIS, PARECE SEM USO
-  JCheckBox jchbxNomeDaConta    = new JCheckBox();
+    // ==================== Construtores ====================
 
-  JLabel jlblCodigoReduzido = new JLabel();
-  JLabel jlblTipoDeConta    = new JLabel();
-  JLabel jlblCodigoDeClassificacao  = new JLabel();
-  JLabel jlblNomeDaConta    = new JLabel();
-  JLabel jlblStatus         = new JLabel();
-  JLabel jlblProcurarCodigoReduzido  = new JLabel();
-  JLabel jlblProcurarCodigoContabil = new JLabel();
+    public PlanoDeContasGui(Frame f, String title, String message) {
+        this(f, title, true);
+    }
 
-  JTextField jtxfProcurarCodRed         = new JTextField();
-  JTextField jtxfProcurarCodigoContabil = new JTextField();
-  JTextField jtxfCodRed                 = new JTextField();     // CodRed
-  JTextField jtxfTipoConta              = new JTextField();  // TipoConta
-  JTextField jtxfCodClassif             = new JTextField(); // CodClassif
-  JTextField jtxfNomeConta              = new JTextField();      // NomeConta
+    public PlanoDeContasGui(JDialog f, String title, String message) {
+        super(f, title, true);
+        inicializar(true);
+    }
 
-  TitledBorder titledBorder4;
+    /**
+     * Construtor interno para testes automatizados sem bloqueio modal.
+     */
+    PlanoDeContasGui(Frame f, String title, boolean exibirAutomaticamente) {
+        super(f, title, true);
+        inicializar(exibirAutomaticamente);
+    }
 
-  JButton jbtnMostrarPlanoContas  = new JButton();
-  JButton jbtnInicio   = new JButton();
-  JButton jbtnFim      = new JButton();
-  JButton jbtnAcharCodigoReduzido = new JButton();
-  JButton jbtnAcharCodigoContabil = new JButton();
-  JButton jbtnVoltar   = new JButton();
-  JButton jbtnExcluir  = new JButton();
-  JButton jbtnAlterar  = new JButton();
-  JButton jbtnCancelar = new JButton();
-  JButton jbtnGravar   = new JButton();
-  JButton jbtnIncluir      = new JButton();
-  JButton jbtnAnterior = new JButton();
-  JButton jbtnSeguinte = new JButton();
+    private void inicializar(boolean exibirAutomaticamente) {
+        mascaraVigente = uParamVar.obterMascara();
+        montarInterface();
+        carregarPlanoDeContas(-1);
+        configurarAtalhosTeclado();
 
-  //JButton jbtnCarregar = new JButton();
- 
-  FlowLayout flowLayout1 = new FlowLayout();
+        setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent e) {
+                voltar();
+            }
+        });
 
-  static MyOwnFocusTraversalPolicy newPolicy; 
-
-  int intContaExiste = 0; //0 = n�o definido 1 = ir em frente 2 = conta j� existe
-
-  private Action MostrarPlanoContas              = new MostrarPlanoContas();
-  private Action EscolherOuAlterarCodigoContabil = new EscolherOuAlterarCodigoContabil();
-  private Action EscolherOuAlterarNomeDaConta    = new EscolherOuAlterarNomeDaConta(); 
-
-  boolean bolPodeGravar = false;  
-
-  //Connection conn = null;  
-  String strMensagem = "";
-
-  //==========================================
-  public PlanoDeContasGui(Frame f, String title, String message) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     executaPlanoDeContasGui(); ////conn
-  } //Fim PlanoDeContasGui()
-
-  //---------------------------------------------------------------------
-  //public PlanoDeContasGui(Frame f, String title, String message, Connection con) 
-  //{
-  //   super(f, title, true);
-  //   strMensagem = message;
- ////    conn = con;
- ////    executaPlanoDeContasGui(conn);
-  //}
-  //---------------------------------------------------------------------
-  //PlanoDeContasGui(JavaCalamusTeste.this, "Plano De Contas","Versao JDialog");//, conn);
-  public PlanoDeContasGui(JDialog f, String title, String message ) ////, Connection con) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     ////   conn = con;
-  ////  executaPlanoDeContasGui(conn);
-    executaPlanoDeContasGui();
-  }
-  //---------------------------------------------------------------------
-  public void executaPlanoDeContasGui() ////Connection con) 
-  {
-
-    bolPodeGravar = false;
-
-    enableEvents(AWTEvent.WINDOW_EVENT_MASK);
-
-    newPolicy = new MyOwnFocusTraversalPolicy();
-
-    KeyHandler listener = new KeyHandler();
-    this.addKeyListener(listener);
-    this.setFocusable(true);
-
-    try 
-    {
-        //-------------- oficial ------------------------
-        Connection conn =null;
-        try
-        {
-            conn = SelectApp.connect();
+        if (exibirAutomaticamente) {
+            setVisible(true);
         }
-        catch(Exception ex)
-        {
-             ex.printStackTrace();
+    }
+
+    // ==================== Montagem da Interface Swing Pura ====================
+
+    private void montarInterface() {
+        setTitle("Calamus 2 - Plano de Contas (Java 17 + H2)");
+        setSize(new Dimension(660, 440));
+        setResizable(false);
+        Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
+        setLocation((screen.width - getWidth()) / 2, (screen.height - getHeight()) / 2);
+
+        JPanel contentPane = new JPanel(null);
+        setContentPane(contentPane);
+
+        Font fonteLabel = new Font("Dialog", Font.PLAIN, 12);
+        Font fonteDica  = new Font("Dialog", Font.ITALIC, 11);
+        Border bordaLinha = BorderFactory.createLineBorder(Color.DARK_GRAY, 1);
+        Border bordaStatus = BorderFactory.createBevelBorder(
+                BevelBorder.LOWERED, Color.CYAN, Color.CYAN,
+                new Color(0, 124, 124), new Color(0, 178, 178));
+
+        // ===== Linha 1: Código Reduzido + Status + Navegação =====
+        JLabel lblCodRed = new JLabel("Código Reduzido:");
+        lblCodRed.setFont(fonteLabel);
+        lblCodRed.setBounds(20, 22, 115, 22);
+        contentPane.add(lblCodRed);
+
+        jtxfCodRed.setBounds(140, 22, 65, 22);
+        jtxfCodRed.setEditable(false);
+        jtxfCodRed.setBackground(COR_COD_RED);
+        jtxfCodRed.setHorizontalAlignment(SwingConstants.RIGHT);
+        jtxfCodRed.setFocusable(false);
+        contentPane.add(jtxfCodRed);
+
+        // Painel de Status Colorido (preservando padrão legado)
+        jpnlStatus.setLayout(new BorderLayout());
+        jpnlStatus.setBorder(bordaStatus);
+        jpnlStatus.setBounds(new Rectangle(220, 16, 155, 48));
+        jlblStatus.setFont(new Font("Dialog", Font.BOLD, 16));
+        jlblStatus.setHorizontalAlignment(SwingConstants.CENTER);
+        jpnlStatus.add(jlblStatus, BorderLayout.CENTER);
+        contentPane.add(jpnlStatus);
+
+        // Painel de Navegação (<< < > >>)
+        JPanel jpnlNavegar = new JPanel(new FlowLayout(FlowLayout.CENTER, 4, 8));
+        jpnlNavegar.setBackground(Color.GRAY);
+        jpnlNavegar.setBorder(bordaLinha);
+        jpnlNavegar.setBounds(new Rectangle(390, 16, 240, 48));
+        for (JButton b : List.of(jbtnInicio, jbtnAnterior, jbtnSeguinte, jbtnFim)) {
+            b.setFont(new Font("Dialog", Font.BOLD, 11));
+            b.setPreferredSize(new Dimension(50, 28));
+            b.setFocusable(false);
+            jpnlNavegar.add(b);
         }
-		//------------------------------------
-		if(conn == null)
-		{
-                    System.out.println("1.(:-( Conexao conn igual null");
-		}
-		else
-		{
-                    System.out.println("2. (:-)= Conrexao conn NOT null");
-		}
-		//----------------------------------------------------
-      //JOptionPane.showMessageDialog(null, strMensagem);
-      //---------------------- Acessando o Firebird -----------------------
-////      if(conn == null)
-      ////try 
-      ////{
-      ////  ativarConexaoFirebirdLancamentos();
-      ////}  //Fim Try
-      ////catch(Exception ex)  //SQLException ex) //
-      ////{
-      ////  System.out.println("(2) SQL Exception... 6. Erro dos Bravos");
-      ////  ex.printStackTrace();
-      ////}
-      //--------------------------------------------------------
-      Set forwardKeys = getFocusTraversalKeys( KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
-      Set newForwardKeys = new HashSet(forwardKeys);
-      newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
-      setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
-      this.setFocusTraversalPolicy(newPolicy);
+        contentPane.add(jpnlNavegar);
 
-      jbInit();
+        // ===== Linha 2: Tipo de Conta (R / S / A) + Grau =====
+        JLabel lblTipo = new JLabel("Tipo (R / S / A):");
+        lblTipo.setFont(fonteLabel);
+        lblTipo.setBounds(20, 56, 115, 22);
+        contentPane.add(lblTipo);
 
-    }
-    catch(Exception e) 
-    {
-      e.printStackTrace();
-    }
-  } //Fim PlanoDeContasGui(con)
-  //==========================================
+        jtxfTipoConta.setBounds(140, 56, 36, 22);
+        jtxfTipoConta.setHorizontalAlignment(SwingConstants.CENTER);
+        jtxfTipoConta.setToolTipText("R = Raiz | S = Sintética | A = Analítica");
+        contentPane.add(jtxfTipoConta);
 
-  //-----------------------------------------------------------------
-  private void jbInit() throws Exception  
-  {
-    contentPane   = (JPanel) this.getContentPane();
-    border1       = BorderFactory.createBevelBorder(BevelBorder.LOWERED,Color.cyan,Color.cyan,new Color(0, 124, 124),new Color(0, 178, 178));
-    border2       = BorderFactory.createLineBorder(SystemColor.controlText,1);
-    //-----------------------------------------------------------------------
-    border3       = BorderFactory.createLineBorder(SystemColor.controlText,1);
-    //titledBorder1 = new TitledBorder(border3,"Escolher ou Alterar");
-    titledBorder1 = new TitledBorder(border3, "Escolher ou Alterar",0,0,new java.awt.Font("Dialog", 0, 11)); 
+        JLabel lblGrau = new JLabel("Grau:");
+        lblGrau.setFont(fonteLabel);
+        lblGrau.setBounds(220, 72, 40, 22);
+        contentPane.add(lblGrau);
 
-    //----------------- codigo reduzido ------------------------------------- 
-    border4       = BorderFactory.createLineBorder(SystemColor.controlText,1);
-    //titledBorder2 = new TitledBorder(BorderFactory.createLineBorder(SystemColor.activeCaptionText,1),"Procurar");
-    titledBorder2 = new TitledBorder(border4, "Procurar",0,0,new java.awt.Font("Dialog", 0, 11)); 
-    //----------------- codigo contabil ------------------------------------- 
-    border5       = BorderFactory.createLineBorder(SystemColor.controlText,1);
-    //titledBorder3 = new TitledBorder(BorderFactory.createLineBorder(SystemColor.text,1),"Procurar");
-    titledBorder3 = new TitledBorder(border5, "Procurar",0,0,new java.awt.Font("Dialog", 0, 11)); 
-    //------------------------------------------------------------------- 
-    border6       = BorderFactory.createLineBorder(SystemColor.controlText,1);
-    //titledBorder4 = new TitledBorder(BorderFactory.createLineBorder(SystemColor.textText,1),"Opera��es");
-    titledBorder4 = new TitledBorder(border5, " Opera��es ",0,0,new java.awt.Font("Dialog", 0, 11)); 
-    //------------------------------------------------------------------- 
-    contentPane.setMaximumSize(new Dimension(600, 600));
-    contentPane.setMinimumSize(new Dimension(600, 600));
-    contentPane.setPreferredSize(new Dimension(600, 600));
+        jtxfGrau.setBounds(262, 72, 42, 22);
+        jtxfGrau.setEditable(false);
+        jtxfGrau.setBackground(COR_IMUTAVEL);
+        jtxfGrau.setHorizontalAlignment(SwingConstants.CENTER);
+        jtxfGrau.setFocusable(false);
+        jtxfGrau.setToolTipText("Calculado automaticamente pela profundidade do Código de Classificação");
+        contentPane.add(jtxfGrau);
 
-    jlblCodigoReduzido.setText("Código Reduzido");
-    jlblCodigoReduzido.setBounds(new Rectangle(24, 24,100, 15)); // 87, 15));
-    jlblCodigoReduzido.setFont(new java.awt.Font("Dialog", 0, 11));
+        jlblMascaraInfo.setFont(fonteDica);
+        jlblMascaraInfo.setForeground(Color.DARK_GRAY);
+        jlblMascaraInfo.setText("Máscara: " + (mascaraVigente.isEmpty() ? "(não definida)" : mascaraVigente));
+        jlblMascaraInfo.setBounds(320, 72, 190, 22);
+        contentPane.add(jlblMascaraInfo);
 
-    contentPane.setLayout(null);
-    this.setSize(new Dimension(600,460)); //575, 407));
-    this.setTitle("Plano de Contas 06-02-2006 Dialog");
+        jlblPosicao.setFont(fonteDica);
+        jlblPosicao.setHorizontalAlignment(SwingConstants.RIGHT);
+        jlblPosicao.setBounds(505, 72, 125, 22);
+        contentPane.add(jlblPosicao);
 
-    jlblTipoDeConta.setText("Tipo de Conta");
-    jlblTipoDeConta.setBounds(new Rectangle(30, 53, 86, 15)); //73, 15));
-    jlblTipoDeConta.setFont(new java.awt.Font("Dialog", 0, 11));
+        // ===== Linha 3: Código de Classificação + Mostrar Plano =====
+        JLabel lblCodClassif = new JLabel("Classificação (F12):");
+        lblCodClassif.setFont(fonteLabel);
+        lblCodClassif.setBounds(20, 102, 120, 22);
+        contentPane.add(lblCodClassif);
 
-    jlblCodigoDeClassificacao.setText("Có�digo de Classificação F12");
-    jlblCodigoDeClassificacao.setBounds(new Rectangle(17, 82, 139, 15));//116, 15));
-    jlblCodigoDeClassificacao.setFont(new java.awt.Font("Dialog", 0, 11));
+        jtxfCodClassif.setBounds(140, 102, 240, 22);
+        jtxfCodClassif.setToolTipText("Conforme máscara vigente (ex.: 1, 1.01, 1.01.01, 1.01.01.001)");
+        contentPane.add(jtxfCodClassif);
 
-    jlblNomeDaConta.setText("Nome da Conta");
-    jlblNomeDaConta.setBounds(new Rectangle(24, 111, 97 /*84*/, 15));
-    jlblNomeDaConta.setFont(new java.awt.Font("Dialog", 0, 11));
+        // Atualiza Grau (e sugere Tipo na inclusão) automaticamente conforme digita a classificação
+        jtxfCodClassif.getDocument().addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent e)  { atualizarGrauETipoSugerido(); }
+            @Override public void removeUpdate(DocumentEvent e)  { atualizarGrauETipoSugerido(); }
+            @Override public void changedUpdate(DocumentEvent e) { atualizarGrauETipoSugerido(); }
+        });
 
-    jtxfCodRed.setText("");
-    jtxfCodRed.setBounds(new Rectangle(136, 23, 53, 21));
-    jtxfCodRed.setEditable(false);
-    jtxfCodRed.setBackground(Color.orange);
-    jtxfCodRed.setFocusable(false);
+        jbtnMostrarPlanoContas.setFont(new Font("Dialog", Font.PLAIN, 12));
+        jbtnMostrarPlanoContas.setBounds(395, 100, 235, 26);
+        jbtnMostrarPlanoContas.setFocusable(false);
+        contentPane.add(jbtnMostrarPlanoContas);
 
+        // ===== Linha 4: Nome da Conta =====
+        JLabel lblNome = new JLabel("Nome da Conta:");
+        lblNome.setFont(fonteLabel);
+        lblNome.setBounds(20, 136, 115, 22);
+        contentPane.add(lblNome);
 
-    jtxfTipoConta.setText("");
-    jtxfTipoConta.setBounds(new Rectangle(137, 51, 29, 21));
+        jtxfNomeConta.setBounds(140, 136, 490, 22);
+        jtxfNomeConta.setToolTipText("Obrigatório — até 40 caracteres");
+        contentPane.add(jtxfNomeConta);
 
-    jtxfCodClassif.setText("");
-    jtxfCodClassif.setBounds(new Rectangle(161 /*138*/, 80, 220, 21));
+        // ===== Painéis de Pesquisa Rápida =====
+        JPanel jpnlProcCodRed = new JPanel(null);
+        jpnlProcCodRed.setBackground(new Color(105, 144, 146));
+        jpnlProcCodRed.setBorder(new TitledBorder(bordaLinha, " Procurar por Código Reduzido "));
+        jpnlProcCodRed.setBounds(20, 176, 290, 92);
 
-    jtxfNomeConta.setText("");
-    jtxfNomeConta.setBounds(new Rectangle(137, 109, 398, 21));
+        JLabel lblProcRed = new JLabel("Código Reduzido:");
+        lblProcRed.setForeground(Color.WHITE);
+        lblProcRed.setFont(fonteLabel);
+        lblProcRed.setBounds(14, 24, 120, 20);
+        jpnlProcCodRed.add(lblProcRed);
 
-    jbtnMostrarPlanoContas = new JButton(MostrarPlanoContas);
-    jbtnMostrarPlanoContas.setBounds(new Rectangle(393, 82, 176 /*153*/, 24));
-    //jbtnMostrarPlanoContas.setText("Mostrar Plano De Contas");
-    jbtnMostrarPlanoContas.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnMostrarPlanoContas.setMargin(new Insets(2, 1, 2, 1));
-    jbtnMostrarPlanoContas.setFocusable(false);
-    jbtnMostrarPlanoContas.setFont(new java.awt.Font("Dialog", 0, 11));
+        jtxfProcurarCodRed.setBounds(14, 48, 150, 24);
+        jpnlProcCodRed.add(jtxfProcurarCodRed);
 
-    jpnlStatus.setBackground(Color.cyan);
-    jpnlStatus.setBorder(border1);
-    jpnlStatus.setBounds(new Rectangle(198, 20, 136, 44));
-    jpnlStatus.setLayout(null);
+        jbtnAcharCodigoReduzido.setBounds(174, 48, 95, 24);
+        jbtnAcharCodigoReduzido.setFocusable(false);
+        jpnlProcCodRed.add(jbtnAcharCodigoReduzido);
+        contentPane.add(jpnlProcCodRed);
 
-    jpnlNavegar.setBackground(Color.gray);
-    jpnlNavegar.setBorder(border2);
-    jpnlNavegar.setBounds(new Rectangle(343, 16, 210, 46));
-    jpnlNavegar.setLayout(null);
+        JPanel jpnlProcCodContabil = new JPanel(null);
+        jpnlProcCodContabil.setBackground(new Color(105, 144, 146));
+        jpnlProcCodContabil.setBorder(new TitledBorder(bordaLinha, " Procurar por Código Contábil "));
+        jpnlProcCodContabil.setBounds(330, 176, 300, 92);
 
-    jbtnInicio.setBounds(new Rectangle(6, 10, 50, 25));
-    jbtnInicio.setText("<<");
-    jbtnInicio.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnInicio.setFocusable(false);
+        JLabel lblProcContabil = new JLabel("Código de Classificação:");
+        lblProcContabil.setForeground(Color.WHITE);
+        lblProcContabil.setFont(fonteLabel);
+        lblProcContabil.setBounds(14, 24, 160, 20);
+        jpnlProcCodContabil.add(lblProcContabil);
 
-    jbtnFim.setBounds(new Rectangle(154, 10, 48, 25));
-    jbtnFim.setText(">>");
-    jbtnFim.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnFim.setFocusable(false);
+        jtxfProcurarCodigoContabil.setBounds(14, 48, 165, 24);
+        jpnlProcCodContabil.add(jtxfProcurarCodigoContabil);
 
-    jlblStatus.setFont(new java.awt.Font("Dialog", 1, 16));
-    jlblStatus.setHorizontalAlignment(SwingConstants.CENTER);
-    jlblStatus.setText("Inativo");
-    jlblStatus.setBounds(new Rectangle(13, 17, 109, 15));
-    //jlblStatus.setFont(new java.awt.Font("Dialog", 0, 11));
+        jbtnAcharCodigoContabil.setBounds(189, 48, 95, 24);
+        jbtnAcharCodigoContabil.setFocusable(false);
+        jpnlProcCodContabil.add(jbtnAcharCodigoContabil);
+        contentPane.add(jpnlProcCodContabil);
 
-    jpnlEscolherOuAlterar.setBackground(Color.green);
-    jpnlEscolherOuAlterar.setBorder(titledBorder1);
-    jpnlEscolherOuAlterar.setBounds(new Rectangle(25, 141, 140, 112));
-    jpnlEscolherOuAlterar.setLayout(null);
-  jpnlEscolherOuAlterar.setVisible(false);
-    jpnlProcurarCodigoReduzido.setBackground(new Color(105, 144, 146));
-    jpnlProcurarCodigoReduzido.setBorder(titledBorder2);
-    jpnlProcurarCodigoReduzido.setBounds(new Rectangle(203, 144, 142, 109));
-    jpnlProcurarCodigoReduzido.setLayout(null);
+        // ===== Barra de Operações =====
+        JPanel jpnlOperacoes = new JPanel(new FlowLayout(FlowLayout.CENTER, 8, 10));
+        jpnlOperacoes.setBorder(new TitledBorder(bordaLinha, " Operações "));
+        jpnlOperacoes.setBounds(20, 286, 610, 74);
 
-    jpnlProcurarCodigoContabil.setBackground(new Color(105, 144, 146));
-    jpnlProcurarCodigoContabil.setBorder(titledBorder3);
-    jpnlProcurarCodigoContabil.setBounds(new Rectangle(383, 141, 176, 112)); //166, 112));
-    jpnlProcurarCodigoContabil.setLayout(null);
-
-    jchbxCodigoContabil = new JCheckBox(EscolherOuAlterarCodigoContabil);
-    jchbxCodigoContabil.setOpaque(false); //true); //
-    //jchbxCodigoContabil.setText("C�digo Cont�bil");
-    jchbxCodigoContabil.setBounds(new Rectangle(15, 30, 114/*101*/, 26));
-    //jchbxCodigoContabil.setBackground(Color.green);
-    jchbxCodigoContabil.setFont(new java.awt.Font("Dialog", 0, 11));
-    jchbxCodigoContabil.setFocusable(false);
-    jchbxCodigoContabil.setSelected(false);
-
-    jchbxNomeDaConta = new JCheckBox(EscolherOuAlterarNomeDaConta);
-    jchbxNomeDaConta.setOpaque(false);
-    //jchbxNomeDaConta.setText("Nome da Conta");
-    jchbxNomeDaConta.setBounds(new Rectangle(15, 67, 112, 19));
-    jchbxNomeDaConta.setFont(new java.awt.Font("Dialog", 0, 11));
-    jchbxNomeDaConta.setFocusable(false);
-    jchbxNomeDaConta.setSelected(false);
-
-    jlblProcurarCodigoReduzido.setForeground(Color.white);
-    jlblProcurarCodigoReduzido.setText("Código Reduzido F10");
-    jlblProcurarCodigoReduzido.setBounds(new Rectangle(14, 21, 105, 15)); // 97, 15));  
-    jlblProcurarCodigoReduzido.setFont(new java.awt.Font("Dialog", 0, 11));
-
-    jtxfProcurarCodRed.setText("");
-    jtxfProcurarCodRed.setBounds(new Rectangle(11, 44, 117, 23));
-
-    jbtnAcharCodigoReduzido.setBounds(new Rectangle(22, 74, 93, 25));
-    jbtnAcharCodigoReduzido.setText("Achar F2");
-    jbtnAcharCodigoReduzido.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnAcharCodigoReduzido.setFocusable(false);
-
-    jlblProcurarCodigoContabil.setForeground(Color.white);
-    jlblProcurarCodigoContabil.setText("Código Contábil F11");
-    jlblProcurarCodigoContabil.setBounds(new Rectangle(39, 16, 107 , 24)); //100 /*87*/, 24));  
-    jlblProcurarCodigoContabil.setFont(new java.awt.Font("Dialog", 0, 11));
-   
-    jtxfProcurarCodigoContabil.setText("");
-    jtxfProcurarCodigoContabil.setBounds(new Rectangle(16, 44, 147 /*134*/, 21));
- 
-    jbtnAcharCodigoContabil.setBounds(new Rectangle(32, 75, 102, 25));
-    jbtnAcharCodigoContabil.setText("Achar F3");
-    jbtnAcharCodigoContabil.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnAcharCodigoContabil.setFocusable(false);
-  
-    jpnlOperacoes.setBackground(new Color(158, 164, 0));
-    jpnlOperacoes.setAlignmentY((float) 0.5);
-    jpnlOperacoes.setBorder(titledBorder4);
-    jpnlOperacoes.setBounds(new Rectangle(10 /*19*/, 270,580 /*535*/, 68));
-    jpnlOperacoes.setLayout(flowLayout1);
-
-    jbtnVoltar.setText("Voltar F4");
-    jbtnVoltar.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnVoltar.setFocusable(false);
-    //.......................................
-    jbtnVoltar.addActionListener(new java.awt.event.ActionListener() //new ActionListener() // Voltar
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-        if(intStatus > 0)
-        {
-          JOptionPane.showMessageDialog(null,"Uma operação está em curso. Termine-a antes ou cancele a operação ", "Display",JOptionPane.PLAIN_MESSAGE);
-          return;
+        Font fonteBtn = new Font("Dialog", Font.PLAIN, 12);
+        for (JButton b : List.of(jbtnIncluir, jbtnAlterar, jbtnExcluir, jbtnGravar, jbtnCancelar, jbtnVoltar)) {
+            b.setFont(fonteBtn);
+            b.setFocusable(false);
+            jpnlOperacoes.add(b);
         }
-        voltar();
-        //dispose();  //System.exit(0);
-      } 
-    });
+        contentPane.add(jpnlOperacoes);
 
-    //.......................................
+        // ===== Listeners =====
+        jbtnInicio.addActionListener(e -> inicio());
+        jbtnAnterior.addActionListener(e -> anterior());
+        jbtnSeguinte.addActionListener(e -> seguinte());
+        jbtnFim.addActionListener(e -> fim());
 
-    jbtnExcluir.setText("Excluir F9");
-    jbtnExcluir.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnExcluir.setFocusable(false);
+        jbtnMostrarPlanoContas.addActionListener(e -> mostrarPlanoDeContas());
+        jbtnAcharCodigoReduzido.addActionListener(e -> acharCodigoReduzido());
+        jbtnAcharCodigoContabil.addActionListener(e -> acharCodigoContabil());
+        jtxfProcurarCodRed.addActionListener(e -> acharCodigoReduzido());
+        jtxfProcurarCodigoContabil.addActionListener(e -> acharCodigoContabil());
 
-    jbtnAlterar.setText("Alterar F6");
-    jbtnAlterar.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnAlterar.setFocusable(false);
+        jbtnIncluir.addActionListener(e -> incluir());
+        jbtnAlterar.addActionListener(e -> alterar());
+        jbtnExcluir.addActionListener(e -> excluir());
+        jbtnGravar.addActionListener(e -> gravar());
+        jbtnCancelar.addActionListener(e -> cancelar());
+        jbtnVoltar.addActionListener(e -> voltar());
 
-    jbtnCancelar.setText("Cancelar F7");
-    jbtnCancelar.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnCancelar.setFocusable(false);
- 
-    jbtnGravar.setText("Gravar F8");
-    jbtnGravar.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnGravar.setFocusable(false);
-
-    jbtnIncluir.setText("Incluir F5");
-    jbtnIncluir.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnIncluir.setFocusable(false);
-
-    jbtnAnterior.setBounds(new Rectangle(62, 10, 41, 25));
-    jbtnAnterior.setText("<");
-    jbtnAnterior.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnAnterior.setFocusable(false);
-
-    jbtnSeguinte.setBounds(new Rectangle(108, 9, 42, 25));
-    jbtnSeguinte.setText(">");
-    jbtnSeguinte.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnSeguinte.setFocusable(false);
-
-    contentPane.add(jlblCodigoReduzido, null);
-    contentPane.add(jlblNomeDaConta, null);
-    contentPane.add(jbtnMostrarPlanoContas, null);
-    contentPane.add(jpnlProcurarCodigoContabil, null);
-    contentPane.add(jpnlProcurarCodigoReduzido, null);
-
-    jpnlProcurarCodigoReduzido.add(jlblProcurarCodigoReduzido, null);
-    jpnlProcurarCodigoReduzido.add(jtxfProcurarCodRed, null);
-    jpnlProcurarCodigoReduzido.add(jbtnAcharCodigoReduzido, null);
-
-    contentPane.add(jpnlOperacoes, null);
-    jpnlNavegar.add(jbtnInicio, null);
-    jpnlNavegar.add(jbtnAnterior, null);
-    jpnlNavegar.add(jbtnSeguinte, null);
-    jpnlNavegar.add(jbtnFim, null);
-    contentPane.add(jlblCodigoDeClassificacao, null);
-    contentPane.add(jpnlStatus, null);
-    jpnlStatus.add(jlblStatus, null);
-    contentPane.add(jlblTipoDeConta, null);
-    contentPane.add(jtxfCodRed, null);
-    contentPane.add(jtxfTipoConta, null);
-    contentPane.add(jtxfCodClassif, null);
-    contentPane.add(jtxfNomeConta, null);
-    contentPane.add(jpnlNavegar, null);
-    contentPane.add(jpnlEscolherOuAlterar, null);
-    jpnlEscolherOuAlterar.add(jchbxNomeDaConta, null);
-    jpnlEscolherOuAlterar.add(jchbxCodigoContabil, null);
-    jpnlProcurarCodigoContabil.add(jbtnAcharCodigoContabil, null);
-    jpnlProcurarCodigoContabil.add(jtxfProcurarCodigoContabil, null);
-  
-    jpnlProcurarCodigoContabil.add(jlblProcurarCodigoContabil, null);
-
-    jpnlOperacoes.add(jbtnIncluir, null);
-    jpnlOperacoes.add(jbtnAlterar, null);
-    jpnlOperacoes.add(jbtnCancelar, null);
-    jpnlOperacoes.add(jbtnGravar, null);
-    jpnlOperacoes.add(jbtnExcluir, null);
-    jpnlOperacoes.add(jbtnVoltar, null);
-
-    //..................................
-    jbtnMostrarPlanoContas.addActionListener(new java.awt.event.ActionListener() //new ActionListener() 
-    {
-      public void actionPerformed(ActionEvent evt) 
-      {
-        mostrarPlanoDeContas();         
-      }
-    }); 
-
-    //.......................................
-
-
-   jbtnInicio.addActionListener(new java.awt.event.ActionListener()
-   {
-      public void actionPerformed(ActionEvent evt)
-      {
-         inicio();
-      }
-   });
-   //---------------------------------------------------
-
-   jbtnFim.addActionListener(new java.awt.event.ActionListener()
-   {
-     public void actionPerformed(ActionEvent evt)
-     {
-        fim();
-     }
-   });
-   //----------------------------
-
-   jbtnAnterior.addActionListener(new java.awt.event.ActionListener()
-   {
-     public void actionPerformed(ActionEvent evt)
-     {
-         anterior();
-     }
-   });
-   //---------------------------------------------
-
-   jbtnSeguinte.addActionListener(new java.awt.event.ActionListener()
-   {
-      public void actionPerformed(ActionEvent evt)
-      {
-         seguinte();
-      }
-    });
-    //.......................................
-    //..................................
-    jbtnAcharCodigoReduzido.addActionListener(new java.awt.event.ActionListener()
-    {
-       public void actionPerformed(ActionEvent evt)
-       {
-         acharCodigoReduzido(); 
-       }
-      });  // Fim acharCodigoReduzido
-    //.................... jbtnAcharCodigoContabil ...................
-    jbtnAcharCodigoContabil.addActionListener(new java.awt.event.ActionListener()
-    {
-       public void actionPerformed(ActionEvent evt)
-       {
-         acharCodigoContabil();
-       }  // fim ActionPerformed
-    });  // Fim AcharCodigoContabil
-      //==================== jbtnIncluir ====================
- 
-       jbtnIncluir.addActionListener(new java.awt.event.ActionListener()
-       {
-          public void actionPerformed(ActionEvent evt)
-          {  
-              incluir();
-              //JOptionPane.showMessageDialog(null,"Saiu de incluir ", "Display",JOptionPane.PLAIN_MESSAGE);
-          }
-       });
-       //..................... fim Incluir ......................
-       //====================== Alterar ========================
-       jbtnAlterar.addActionListener(new java.awt.event.ActionListener()
-       {
-         public void actionPerformed(ActionEvent evt)
-         {  //
-           alterar();
-         }
-       });
-       //-------------------- fim Alterar -----------------------
-       //===================== Gravar ===========================
-       jbtnGravar.addActionListener(new java.awt.event.ActionListener()
-       {
-         public void actionPerformed(ActionEvent evt)
-         {  
-            gravar();
-         }
-       });
-       //.................... fim Gravar .........................
-
-       //====================== Excluir ==========================
-       jbtnExcluir.addActionListener(new java.awt.event.ActionListener()
-       {
-         public void actionPerformed(ActionEvent evt)
-         { 
-            excluir();
-         }
-      });
-
-       //....................... fim Excluir .....................
-
-       //==================== Cancelar ===========================
-       jbtnCancelar.addActionListener(new java.awt.event.ActionListener()
-       {
-         public void actionPerformed(ActionEvent evt)
-         {  //
-            cancelar();
-         }
-      });
-
-      //..................... fim Cancelar ........................
-
-      //====================================================
-    //#######################################################################
-    Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
-    Dimension frameSize = this.getSize(); //frame.getSize();
-    if (frameSize.height > screenSize.height) 
-    {
-      frameSize.height = screenSize.height;
-    }
-    if (frameSize.width > screenSize.width) 
-    {
-      frameSize.width = screenSize.width;
-    }
-    this.setLocation((screenSize.width - frameSize.width) / 2, (screenSize.height - frameSize.height) / 2);
-
-    //.....................................
-    //...........................................................
-    UPlanoContas planodecontas = new UPlanoContas();
-    UParamVar paramvar = new UParamVar();
-    if(planodecontas.contarLinhasTabelaPlanoDeContas() < 1 ) ////conn) < 1 )
-    {
-      JOptionPane.showMessageDialog(null,"A tabela PlanoDeContas está vazia");
-      //return;
-    }
-    else
-    {
-
-      strConsultaSQL = "SELECT * from planodecontas order by codigoreduzido";
-      setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-      try
-      {          
-        m_dataPC.retrieveDataPCLTD(strConsultaSQL);////,conn);
-      }
-      catch(Exception ex)
-      {
-        JOptionPane.showMessageDialog(PlanoDeContasGui.this, "1. Erro recuperando dados: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-      }
-      //-----------------------------------------------
-      //...............................................
-      int    intCodRed    =  0; 
-      String strCodRed    = "";
-      String strTipoConta = "";   
-      String strNomeConta = "";
-        
-      intPosicao = 0;
-      PlanContData p = (PlanContData)m_dataPC.getPosicaoAt(intPosicao); //m_vector.get(intPosicao);
-      //----------------------------------------------
-      jtxfCodRed.setText(strCodRed.valueOf(p.getCodigoReduzido()));
-      jtxfTipoConta.setText(p.getTipoDeConta());                   
-      jtxfCodClassif.setText(p.getCodigoClassificacao());          
-      jtxfNomeConta.setText(p.getNomeDaConta());             
-      //...............................................
-    } //Fim if
-
-    if(paramvar.contarLinhasTabelaParamVar() < 1)////conn) < 1)
-    {
-      JOptionPane.showMessageDialog(null,"A Tabela ParamVar está vazia");
-      return;
-    }
-    else
-    {
-      strConsultaSQL = "SELECT * from ParametrosVariaveis";
-      try
-      {
-         m_dataPV.retrieveDataParamVarLTD(strConsultaSQL); ////, conn);
-      }
-      catch(Exception ex)
-      {
-        JOptionPane.showMessageDialog(PlanoDeContasGui.this, "2. Erro recuperando dados: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-      }
-      ParamVarData pv = (ParamVarData)m_dataPV.getPosicaoAt(0);
-      //----------------------------------------------
-      strMascara = pv.getMascara();   
-
-      //JOptionPane.showMessageDialog(PlanoDeContasGui.this,"strMascara: " + strMascara);
-      //-----------------------------------------------
-      setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-    } //Fim if paramvar
-
-    Set forwardKeys = getFocusTraversalKeys( KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
-    Set newForwardKeys = new HashSet(forwardKeys);
-    newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
-    setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
-
-    this.setFocusTraversalPolicy(newPolicy);
-    bloquearCampos();
-   //#######################################################################
-
-    this.setVisible(true);
-
-  }  // fim jbInit
-
-  //Overridden so we can exit when window is closed
-  protected void processWindowEvent(WindowEvent e) 
-  {
-    super.processWindowEvent(e);
-    if (e.getID() == WindowEvent.WINDOW_CLOSING) 
-    {
-      dispose();  //System.exit(0);
-    }
-  }
-  //....................................
-
-
-  //------------------------------------------------------
-  public static void main(String[] args) 
-  {
-    try 
-    {
-      //UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
-      UIManager.setLookAndFeel("javax.swing.plaf.metal.MetalLookAndFeel");
-    }
-    catch(Exception e) 
-    {
-      e.printStackTrace();
-    }
-    //........................................
-    final JFrame f = new JFrame("Test SimpleConfirmDialog");
-    f.addWindowListener(new WindowAdapter() 
-    {
-      public void windowClosing(WindowEvent evt) 
-      {
-        System.exit(0);
-      }
-    });
-    JButton button = new JButton("Press for dialog");
-    f.getContentPane().add(button, BorderLayout.CENTER);
-    final Connection con = null;
-
-    button.addActionListener(new java.awt.event.ActionListener() 
-    {
-       public void actionPerformed(ActionEvent evt) 
-       {
-          PlanoDeContasGui d = new PlanoDeContasGui(f, "Plano De Contas","Versao JDialog"); ////, con);   
-       }
-    });
-     f.pack();
-     f.setVisible(true);
-    //.........................................
-    //new PlanoDeContasGui();
-  }
-
-    //====================================================
-   //====================================
-  //====================================
-  //void jbtnCarregar_actionPerformed(ActionEvent e)
-  //{
-  //   Runnable updater = new Runnable()
-  //   {
-  //     public void run()
-  //     {
-  //
-  //       strConsultaSQL = "SELECT * from planodecontas order by codigoreduzido";
-  //       setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-  //       try
-  //       {
-  //         m_dataPC.retrieveDataPCLTD(strConsultaSQL, conn);
-  //       }
-  //       catch(Exception ex)
-  //       {
-  //         JOptionPane.showMessageDialog(PlanoDeContasGui.this, "Erro recuperando dados: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-  //       }
-  //       //-----------------------------------------------
-  //            
-  //       strConsultaSQL = "SELECT * from ParametrosVariaveis";
-  //       try
-  //       {
-  //         m_dataPV.retrieveDataParamVarLTD(strConsultaSQL,conn);
-  //       }
-  //      catch(Exception ex)
-  //       {
-  //         JOptionPane.showMessageDialog(PlanoDeContasGui.this, "Erro recuperando dados: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-  //       }
-  //       //strMascara
-  //       ParamVarData pv = (ParamVarData)m_dataPV.getPosicaoAt(0);
-  //       //----------------------------------------------
-  //       strMascara = pv.getMascara();   //.setText(strCodRed.valueOf(p.getCodigoReduzido()));
-  //       //JOptionPane.showMessageDialog(PlanoDeContasGui.this, "Mascara: " + strMascara);
-  //       //-----------------------------------------------
-  //       setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-  //       //===============================================
-  //       //...............................................
-  //       int    intCodRed    =  0; 
-  //       String strCodRed    = "";
-  //       String strTipoConta = "";   
-  //       String strNomeConta = "";
-  //       
-  //       intPosicao = 0;
-  //       PlanContData p = (PlanContData)m_dataPC.getPosicaoAt(intPosicao); //m_vector.get(intPosicao);
-  //       //----------------------------------------------
-  //       jtxfCodRed.setText(strCodRed.valueOf(p.getCodigoReduzido()));
-  //       jtxfTipoConta.setText(p.getTipoDeConta());                   
-  //       jtxfCodClassif.setText(p.getCodigoClassificacao());          
-  //       jtxfNomeConta.setText(p.getNomeDaConta());             
-  //       //...............................................
-  //       //===============================================
-  //
-  //     }
-  //   };
-  //   SwingUtilities.invokeLater(updater);
-  //}
-  //====================================================
-  //============================================================================
-  //public class MyOwnFocusTraversalPolicy extends FocusTraversalPolicy 
-
-//  .jtxfProcurarCodRed           PlanoDeContasGui.this
-//  .jtxfProcurarCodigoContabil   PlanoDeContasGui.this
-//  .jtxfCodRed                   N�o editavel 
-//  .jtxfTipoConta                ->Codigo de Classificacao  <-PlanoDeContasGui.this
-//  .jtxfCodClassif               ->Nome da Conta            <-Codigo de Classificacao
-//  .jtxfNomeConta                ->PlanoDeContasGui.this    <-Nome da Conta
-//  jchbxCodigoContabil          ->jchbxNomeDaConta         <-PlanoDeContasGui.this 
-//  jchbxNomeDaConta             ->PlanoDeContasGui.this    <-jchbxNomeDaConta
-
-  class MyOwnFocusTraversalPolicy extends FocusTraversalPolicy 
-  { 
-
-       public Component getComponentAfter(Container focusCycleRoot, Component aComponent) 
-       {
-         if (aComponent.equals(jtxfTipoConta)) 
-         { 
-           return jtxfCodClassif;
-         } 
-         else if (aComponent.equals(jtxfCodClassif))
-         {
-           return jtxfNomeConta;
-         } 
-         else if (aComponent.equals(jtxfNomeConta)) 
-         { 
-           return PlanoDeContasGui.this; 
-         } 
-         else if (aComponent.equals(jtxfProcurarCodRed)) 
-         { 
-           return PlanoDeContasGui.this;
-         } 
-         else if (aComponent.equals(jtxfProcurarCodigoContabil))
-         { 
-           return PlanoDeContasGui.this; 
-         } 
-         else if (aComponent.equals(jtxfCodRed)) 
-         { 
-           return PlanoDeContasGui.this;
-         } 
-         else if (aComponent.equals(jtxfProcurarCodigoContabil))
-         { 
-           return jchbxNomeDaConta; 
-         } 
-         else if (aComponent.equals(jchbxNomeDaConta)) 
-         { 
-           return PlanoDeContasGui.this;
-         } 
-         else if (
-            aComponent.equals(jbtnMostrarPlanoContas ) ||
-            aComponent.equals(jbtnInicio             ) ||
-            aComponent.equals(jbtnFim                ) ||
-            aComponent.equals(jbtnAcharCodigoReduzido) || 
-            aComponent.equals(jbtnAcharCodigoContabil) ||
-            aComponent.equals(jbtnVoltar             ) ||
-            aComponent.equals(jbtnExcluir            ) ||
-            aComponent.equals(jbtnAlterar            ) ||
-            aComponent.equals(jbtnCancelar           ) ||
-            aComponent.equals(jbtnGravar             ) ||
-            aComponent.equals(jbtnIncluir            ) ||
-            aComponent.equals(jbtnAnterior           ) ||
-            aComponent.equals(jbtnSeguinte           ) )
-         {
-           return PlanoDeContasGui.this;
-         }
-         return jtxfTipoConta; 
-     } 
-
-     public Component getComponentBefore(Container focusCycleRoot, Component aComponent) 
-     {
-         if (aComponent.equals(jtxfTipoConta)) 
-         { 
-           return PlanoDeContasGui.this;
-         } 
-         else if (aComponent.equals(jtxfCodClassif))
-         {
-           return jtxfTipoConta;
-         } 
-         else if (aComponent.equals(jtxfNomeConta)) 
-         { 
-           return jtxfCodClassif; 
-         } 
-         else if (aComponent.equals(jtxfProcurarCodRed)) 
-         { 
-           return PlanoDeContasGui.this;
-         } 
-         else if (aComponent.equals(jtxfProcurarCodigoContabil))
-         { 
-           return PlanoDeContasGui.this; 
-         } 
-         else if (aComponent.equals(jtxfCodRed)) 
-         { 
-           return PlanoDeContasGui.this;
-         } 
-         else if (aComponent.equals(jtxfProcurarCodigoContabil))
-         { 
-           return jchbxNomeDaConta; 
-         } 
-         else if (aComponent.equals(jchbxNomeDaConta)) 
-         { 
-           return PlanoDeContasGui.this;
-         } 
-         else if (
-            aComponent.equals(jbtnMostrarPlanoContas ) ||
-            aComponent.equals(jbtnInicio             ) ||
-            aComponent.equals(jbtnFim                ) ||
-            aComponent.equals(jbtnAcharCodigoReduzido) || 
-            aComponent.equals(jbtnAcharCodigoContabil) ||
-            aComponent.equals(jbtnVoltar             ) ||
-            aComponent.equals(jbtnExcluir            ) ||
-            aComponent.equals(jbtnAlterar            ) ||
-            aComponent.equals(jbtnCancelar           ) ||
-            aComponent.equals(jbtnGravar             ) ||
-            aComponent.equals(jbtnIncluir            ) ||
-            aComponent.equals(jbtnAnterior           ) ||
-            aComponent.equals(jbtnSeguinte           ) )
-         {
-           return PlanoDeContasGui.this;
-         }
-         return jtxfTipoConta; 
-     }
-
-     public Component getDefaultComponent(Container focusCycleRoot) 
-     {
-           return PlanoDeContasGui.this;
-     } 
-     
-     public Component getLastComponent(Container focusCycleRoot) 
-     {
-           return jtxfNomeConta;
-     }
-
-     public Component getFirstComponent(Container focusCycleRoot) 
-     { 
-           return jtxfCodClassif;
-     }
-
-   }
-
-
-  //=================================================
-//  .jbtnMostrarPlanoContas  Alt+M
-//  +jbtnAcharCodigoReduzido F2 
-//  +jbtnAcharCodigoContabil F3
-//  +jbtnVoltar              F4
-//  +jbtnIncluir             F5
-//  +jbtnAlterar             F6
-//  +jbtnCancelar            F7
-//  +jbtnGravar              F8
-//  +jbtnExcluir             F9
-//  +jbtnSeguinte            Page Up
-//  +jbtnAnterior            Page Down
-//  +jbtnInicio              Home
-//  +jbtnFim                 End
-
-
-  private class KeyHandler implements KeyListener
-  {
-    public void keyPressed(KeyEvent event)
-    {
-      int keyCode = event.getKeyCode();
-      //JOptionPane.showMessageDialog(null,"Algo foi digitado " );
-
-      if(     keyCode == KeyEvent.VK_F2)  {acharCodigoReduzido()   ; }  
-      else if(keyCode == KeyEvent.VK_F3)  {acharCodigoContabil()   ; }
-      else if(keyCode == KeyEvent.VK_F4)  {voltar()   ; }
-      else if(keyCode == KeyEvent.VK_F5)  {incluir()  ; }
-      else if(keyCode == KeyEvent.VK_F6)  {alterar()  ; }
-      else if(keyCode == KeyEvent.VK_F7)  {cancelar() ; }   
-      else if(keyCode == KeyEvent.VK_F8)  {gravar()   ; }
-      else if(keyCode == KeyEvent.VK_F9)  {excluir()  ; }
-      else if(keyCode == KeyEvent.VK_F10) {focalizarProcurarCodRed();}
-      else if(keyCode == KeyEvent.VK_F11) {focalizarProcurarCodigoContabil() ;}
-      else if(keyCode == KeyEvent.VK_F12) {focalizarCodClassif();}
-      else if(keyCode == KeyEvent.VK_PAGE_UP)   {seguinte()     ;}
-      else if(keyCode == KeyEvent.VK_PAGE_DOWN) {anterior()     ;}
-      else if(keyCode == KeyEvent.VK_HOME)      {inicio()       ;}
-      else if(keyCode == KeyEvent.VK_END)       {fim()          ;}
-
-    }
-    public void keyReleased(KeyEvent event)
-    {
+        // Alertas ao clicar em botões bloqueados conforme SKILL.md
+        for (JButton b : List.of(
+                jbtnIncluir, jbtnAlterar, jbtnExcluir, jbtnVoltar,
+                jbtnInicio, jbtnAnterior, jbtnSeguinte, jbtnFim,
+                jbtnAcharCodigoReduzido, jbtnAcharCodigoContabil, jbtnMostrarPlanoContas)) {
+            registrarAlertaCliqueBloqueado(b, true);
+        }
+        registrarAlertaCliqueBloqueado(jbtnGravar, false);
     }
 
-    public void keyTyped(KeyEvent event)
-    {
-       //JOptionPane.showMessageDialog(null,"Algo est� sendo preenchido " );
+    private void registrarAlertaCliqueBloqueado(JButton botao, boolean bloquearEmOperacao) {
+        botao.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                if (botao.isEnabled()) {
+                    return;
+                }
+                if (bloquearEmOperacao && statusOperacao != STATUS_INATIVO) {
+                    exibirPopupOperacaoEmCurso();
+                } else if (!bloquearEmOperacao && statusOperacao == STATUS_INATIVO) {
+                    exibirPopupNenhumaOperacao();
+                }
+            }
+        });
     }
 
-  } //Fim class KeyHandler
+    private void configurarAtalhosTeclado() {
+        JComponent root = getRootPane();
+        registrarAtalho(root, KeyEvent.VK_F3,  "excluir",  this::excluir);
+        registrarAtalho(root, KeyEvent.VK_F4,  "voltar",   this::voltar);
+        registrarAtalho(root, KeyEvent.VK_F5,  "incluir",  this::incluir);
+        registrarAtalho(root, KeyEvent.VK_F6,  "alterar",  this::alterar);
+        registrarAtalho(root, KeyEvent.VK_F7,  "cancelar", this::cancelar);
+        registrarAtalho(root, KeyEvent.VK_F8,  "gravar",   this::gravar);
+        registrarAtalho(root, KeyEvent.VK_F12, "focoCod",  () -> jtxfCodClassif.requestFocusInWindow());
+    }
 
+    private void registrarAtalho(JComponent root, int keyCode, String nome, Runnable acao) {
+        root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(KeyStroke.getKeyStroke(keyCode, 0), nome);
+        root.getActionMap().put(nome, new AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                acao.run();
+            }
+        });
+    }
 
-  //-------------------------------------------------------------------
-  //                    F10  
-  public void focalizarProcurarCodRed()
-  {
-     jtxfProcurarCodRed.requestFocus();
+    // ==================== Carga e Exibição ====================
 
-  }
+    public void carregarPlanoDeContas(int selecionarCodReduzido) {
+        try {
+            m_dataPC.retrieveDataPCLTD(SQL_CARREGAR_PLANO);
+        } catch (SQLException ex) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Erro ao carregar Plano de Contas do banco H2:\n" + ex.getMessage(),
+                    "Erro de Banco de Dados",
+                    JOptionPane.ERROR_MESSAGE
+            );
+        }
 
-  //-------------------------------------------------------------------
-  //                    F11
-  public void focalizarProcurarCodigoContabil()
-  {
-     jtxfProcurarCodigoContabil.requestFocus();
+        int total = m_dataPC.getRowCount();
+        if (total == 0) {
+            intPosicao = 0;
+            limparCamposCadastro();
+        } else {
+            if (selecionarCodReduzido > 0) {
+                int encontrado = m_dataPC.acharCodRed(String.valueOf(selecionarCodReduzido));
+                intPosicao = (encontrado >= 0) ? encontrado : 0;
+            } else {
+                intPosicao = Math.max(0, Math.min(intPosicao, total - 1));
+            }
+            preencherCamposComPosicao(intPosicao);
+        }
 
-  }
-  //-------------------------------------------------------------------
-  //                    F12
-  public void focalizarCodClassif()
-  {
-     jtxfCodClassif.requestFocus();
+        classificacaoBloqueadaPorFilhos = false;
+        aplicarEstado(STATUS_INATIVO);
+    }
 
-  }
-  //-------------------------------------------------------------------
-  //  jbtnAcharCodigoReduzido F2 
-  public void acharCodigoReduzido()
-  {
-         //if(intStatus > 0)
-         //{
-         //  JOptionPane.showMessageDialog(null,"Uma opera��o est� em curso. Termine-a antes ou cancele a opera��o ", "Display",JOptionPane.PLAIN_MESSAGE);
-         //  return;
-         //}
-         //JOptionPane.showMessageDialog(null, "Apertou Contas F2"); 
-
-         if(intStatus > 0)
-         {
-           JOptionPane.showMessageDialog(null,"Uma operação está em curso. Termine-a antes ou cancele a operação ", "Display",JOptionPane.PLAIN_MESSAGE);
-           return;
-         }
-
-         int    intCodRed    =  0; 
-         String strCodRed    = "";
-         String strTipoConta = "";   
-         String strNomeConta = "";
-
-         strCodRed = jtxfProcurarCodRed.getText();
-         strCodRed = strCodRed.trim();
-         if(strCodRed.equals("") || strCodRed.length() < 1)
-         {
-           JOptionPane.showMessageDialog(null,"Digite o Código Reduzido ", "Display",JOptionPane.PLAIN_MESSAGE);
-           return;
-         }
-         jtxfProcurarCodRed.setText(strCodRed);
-
-
-         //Enumeration enum = m_dataPC.getElementos(); //m_vector.elements();
-
-
-         //...............................................
-         ///int    intClave  = 0;
-
-         UCalamGeral calamGeral = new UCalamGeral();
-
-         if(calamGeral.verSeStringSoTemNumeros(strCodRed)== true)
-         {
-         }
-         else
-         {
-            JOptionPane.showMessageDialog(PlanoDeContasGui.this, "107 O C�digo tem que ser um n�mero inteiro maior do que zero" , "Error", JOptionPane.ERROR_MESSAGE);
+    private void preencherCamposComPosicao(int pos) {
+        PlanContData p = (PlanContData) m_dataPC.getPosicaoAt(pos);
+        if (p == null) {
+            limparCamposCadastro();
+            jlblPosicao.setText("0 registros");
             return;
-         }
-         intCodRed = Integer.parseInt(strCodRed);
-         if(intCodRed <= 0)
-         {
-           JOptionPane.showMessageDialog(PlanoDeContasGui.this, "107 O Codigo tem que ser um numero inteiro maior do que zero" , "Error", JOptionPane.ERROR_MESSAGE);
-           return;
-         }
-         //----------------------------------------------
-         int intIteracoes = 0; boolean bolHouveBreak = false;
-   //...........................................................
-   UPlanoContas planodecontas = new UPlanoContas();
-   if(planodecontas.contarLinhasTabelaPlanoDeContas() < 1) ////conn) < 1)
-   {
-     JOptionPane.showMessageDialog(null,"A tabela PlanoDeContas está vazia");
-     //return;
-   }
-   else
-   {
-           Enumeration enumer = m_dataPC.getElementos(); //m_vector.elements();
-
-           while(enumer.hasMoreElements())
-           {
-             enumer.nextElement();
-             PlanContData p = (PlanContData)m_dataPC.getPosicaoAt(intIteracoes); //m_vector.get(intIteracoes);
-
-             if(p.getCodigoReduzido().intValue()  ==  intCodRed ) //Integer.parseInt(jtxfProcurarCodRed.getText())) )
-             {
-                bolHouveBreak = true;
-                break;
-             }
-
-             intIteracoes += 1;
-           }
-           //...............................................
-           if(bolHouveBreak == false)
-           {
-             // clave n�o encontrada 
-             JOptionPane.showMessageDialog(PlanoDeContasGui.this, "Código não encontrado" , "Mensagem", JOptionPane.ERROR_MESSAGE);
-             jtxfProcurarCodigoContabil.setText(""); 
-             return;
-           } 
-           //..............................................
-
-           intPosicao = intIteracoes; 
-           PlanContData p = (PlanContData)m_dataPC.getPosicaoAt(intIteracoes); //m_vector.get(intPosicao);
-           //----------------------------------------------
-           jtxfCodRed.setText(strCodRed.valueOf(p.getCodigoReduzido()));
-           jtxfTipoConta.setText(p.getTipoDeConta());                   
-           jtxfCodClassif.setText(p.getCodigoClassificacao());          
-           jtxfNomeConta.setText(p.getNomeDaConta());             
-           //...............................................
-           jtxfProcurarCodigoContabil.setText(jtxfCodClassif.getText() );
+        }
+        jtxfCodRed.setText(String.valueOf(p.getCodigoReduzido()));
+        jtxfTipoConta.setText(p.getTipoDeConta());
+        jtxfCodClassif.setText(p.getCodigoClassificacao());
+        jtxfNomeConta.setText(p.getNomeDaConta());
+        jtxfGrau.setText(String.valueOf(uPlanoContas.determinarOGrauDaConta(p.getCodigoClassificacao())));
+        jlblPosicao.setText("Conta " + (pos + 1) + " de " + m_dataPC.getRowCount());
     }
 
-  }
-  //----------------------------------------------------------------
-  //  jbtnAcharCodigoContabil F3
-  public void acharCodigoContabil()
-  {
-         intContaExiste = 0; //0 = n�o definido 1 = ir em frente 2 = conta j� existe
-         if(intStatus > 0)
-         {
-           JOptionPane.showMessageDialog(null,"Uma operaçao está em curso. Termine-a antes ou cancele a operação ", "Display",JOptionPane.PLAIN_MESSAGE);
-           return;
-         }
-
-         //Enumeration enum = m_dataPC.getElementos(); //m_vector.elements();
-
-         String strCodContabil = "";
-         String strTipoConta   = "";   
-         String strNomeConta   = "";
-
-         //...............................................
-
-         strCodContabil = jtxfProcurarCodigoContabil.getText();
-         strCodContabil = strCodContabil.trim();
-         jtxfProcurarCodigoContabil.setText(strCodContabil);
-
-         if(strCodContabil.equals("") == true)
-         {
-            JOptionPane.showMessageDialog(PlanoDeContasGui.this, "Digite um Código Contábil" , "Error", JOptionPane.ERROR_MESSAGE);
+    private void atualizarGrauETipoSugerido() {
+        if (statusOperacao == STATUS_INATIVO) {
             return;
-         }
+        }
+        String cod = jtxfCodClassif.getText().trim();
+        int grau = uPlanoContas.determinarOGrauDaConta(cod);
+        jtxfGrau.setText(grau > 0 ? String.valueOf(grau) : "");
 
-         UCalamGeral calamGeral = new UCalamGeral();
-         UParamVar   uParamVar  = new UParamVar();
+        if (statusOperacao == STATUS_INCLUINDO && !cod.isEmpty() && !mascaraVigente.isEmpty()) {
+            String sugerido = uParamVar.determinarTipoDeConta(cod);
+            if ("R".equals(sugerido) || "S".equals(sugerido) || "A".equals(sugerido)) {
+                jtxfTipoConta.setText(sugerido);
+            }
+        }
+    }
 
-         //------------ Apenas Numeros e Pontos s�o admitidos -----------     
-         if(calamGeral.verSeSoTemNumeroOuPonto(strCodContabil) == true)  //(jtxfProcurarCodRed.getText())== true)
-         {
-         }
-         else
-         {
-            JOptionPane.showMessageDialog(PlanoDeContasGui.this, "7. Apenas digitos de 1 a 9 e Pontos sao permitidos no codigo contabil" , "Error", JOptionPane.ERROR_MESSAGE);
+    // ==================== Máquina de Estados ====================
+
+    public void incluir() {
+        if (statusOperacao != STATUS_INATIVO) {
+            exibirPopupOperacaoEmCurso();
             return;
-         }
-         //JOptionPane.showMessageDialog(PlanoDeContasGui.this, strCodContabil + "  " + strMascara);
-         int intErro = 0;
-         intErro = uParamVar.batimentoContraMascara(strCodContabil, strMascara);
-         if(intErro > 0)
-         {
-           JOptionPane.showMessageDialog(PlanoDeContasGui.this,calamGeral.textoDeErro(intErro) , "Error", JOptionPane.ERROR_MESSAGE);
-           return;
-         }
-         //----------------------------------------------
-         int intIteracoes = 0; boolean bolHouveBreak = false;
-         String strGetCodigoClassificacao = "";
+        }
+        posicaoAnterior = intPosicao;
+        snapshotCampos = capturarCampos();
+        classificacaoBloqueadaPorFilhos = false;
 
-         //...........................................................
-         UPlanoContas planodecontas = new UPlanoContas();
-         if(planodecontas.contarLinhasTabelaPlanoDeContas() < 1) ////conn) < 1)
-         {
-           JOptionPane.showMessageDialog(null,"A tabela PlanoDeContas está vazia");
-           // clave n�o encontrada 
-           JOptionPane.showMessageDialog(PlanoDeContasGui.this, "Codigo Contabil nao encontrado"); // , "Mensagem"); //, JOptionPane.ERROR_MESSAGE);
-           jtxfProcurarCodRed.setText(""); 
-           intContaExiste = 1; //0 = n�o definido 1 = ir em frente 2 = conta j� existe
-           return;
-         }
-         else
-         {
-           Enumeration enumer = m_dataPC.getElementos(); //m_vector.elements();
+        limparCamposCadastro();
+        int proximoCodRed = uPlanoContas.calcularProximoCodigoReduzido();
+        jtxfCodRed.setText(String.valueOf(proximoCodRed));
+        jtxfGrau.setText("");
 
-           while(enumer.hasMoreElements())
-           {
-             enumer.nextElement();
-             PlanContData p = (PlanContData)m_dataPC.getPosicaoAt(intIteracoes); //m_vector.get(intIteracoes);
-             strGetCodigoClassificacao = p.getCodigoClassificacao().trim();
+        aplicarEstado(STATUS_INCLUINDO);
+        jtxfCodClassif.requestFocusInWindow();
+    }
 
-             if(strGetCodigoClassificacao.equals(strCodContabil) == true    ) //  getCodigoReduzido().intValue()  ==  intCodRed ) 
-             {
-                bolHouveBreak = true;
-                //JOptionPane.showMessageDialog(PlanoDeContasGui.this, "bolHouveBreak: " + bolHouveBreak);
-                break;
-             }
-             intIteracoes += 1;
-           }
-           //...............................................
-           if(bolHouveBreak == false)
-           {
-             // clave n�o encontrada 
-             JOptionPane.showMessageDialog(PlanoDeContasGui.this, "Codigo Cont�bil nao encontrado"); // , "Mensagem"); //, JOptionPane.ERROR_MESSAGE);
-             jtxfProcurarCodRed.setText(""); 
-             intContaExiste = 1; //0 = n�o definido 1 = ir em frente 2 = conta j� existe
-             return;
-           }
-           else
-           {
-             intContaExiste = 2; //0 = n�o definido 1 = ir em frente 2 = conta j� existe
-           } 
-           //..............................................
-           intPosicao = intIteracoes; 
-           PlanContData p = (PlanContData)m_dataPC.getPosicaoAt(intIteracoes); //m_vector.get(intPosicao);
-           //----------------------------------------------
-           String strCodRed = "";
-           jtxfCodRed.setText(strCodRed.valueOf(p.getCodigoReduzido()));
-           jtxfTipoConta.setText(p.getTipoDeConta());                   
-           jtxfCodClassif.setText(p.getCodigoClassificacao());          
-           jtxfNomeConta.setText(p.getNomeDaConta());  
-           jtxfProcurarCodRed.setText(jtxfCodRed.getText() );            
-           //...............................................
-       }
+    public void alterar() {
+        if (statusOperacao != STATUS_INATIVO) {
+            exibirPopupOperacaoEmCurso();
+            return;
+        }
+        if (m_dataPC.getRowCount() == 0) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Não há contas cadastradas no Plano de Contas para alterar.",
+                    "Plano de Contas",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+            return;
+        }
 
-  }
+        PlanContData atual = (PlanContData) m_dataPC.getPosicaoAt(intPosicao);
+        int codRed = atual.getCodigoReduzido().intValue();
+        String codClassif = atual.getCodigoClassificacao();
 
-  //----------------------------------------------------------------
-  //  jbtnVoltar              F4
-  public void voltar()
-  {
-         if(intStatus > 0)
-         {
-           JOptionPane.showMessageDialog(null,"Uma operação está em curso. Termine-a antes ou cancele a operação ", "Display",JOptionPane.PLAIN_MESSAGE);
-           return;
-         }
-         dispose();  //System.exit(0);
-  }
-  //----------------------------------------------------------
-  //  jbtnInicio              Home
-  public void inicio()
-  {
-         if(intStatus > 0)
-         {
-           JOptionPane.showMessageDialog(null,"Uma operação está em curso. Termine-a antes ou cancele a operação ", "Display",JOptionPane.PLAIN_MESSAGE);
-           return;
-         }
+        // Trava de Alteração: bloqueia se a conta já foi usada em lancamentos ou Lancamaux
+        String bloqueio = uPlanoContas.verificarBloqueioAlteracao(codRed, codClassif);
+        if (bloqueio != null) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    bloqueio,
+                    "Alteração Bloqueada",
+                    JOptionPane.WARNING_MESSAGE
+            );
+            return;
+        }
 
-   //...........................................................
-   UPlanoContas planodecontas = new UPlanoContas();
-   if(planodecontas.contarLinhasTabelaPlanoDeContas() < 1) //conn) < 1
-   {
-     JOptionPane.showMessageDialog(null,"A tabela PlanoDeContas está vazia");
-     return;
-   }
-   //...........................................................
+        posicaoAnterior = intPosicao;
+        snapshotCampos = capturarCampos();
+        // Se for conta Raiz/Sintética com filhas, protege o código de classificação e o tipo
+        String tipoNorm = PlanoContasDados.normalizarTipoConta(atual.getTipoDeConta());
+        classificacaoBloqueadaPorFilhos =
+                ("R".equals(tipoNorm) || "S".equals(tipoNorm)) && uPlanoContas.verSeTemContaFilho(codClassif);
 
+        aplicarEstado(STATUS_ALTERANDO);
+        if (classificacaoBloqueadaPorFilhos) {
+            jtxfNomeConta.requestFocusInWindow();
+        } else {
+            jtxfCodClassif.requestFocusInWindow();
+        }
+    }
 
+    public void excluir() {
+        if (statusOperacao != STATUS_INATIVO) {
+            exibirPopupOperacaoEmCurso();
+            return;
+        }
+        if (m_dataPC.getRowCount() == 0) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Não há contas cadastradas no Plano de Contas para excluir.",
+                    "Plano de Contas",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+            return;
+        }
+
+        PlanContData atual = (PlanContData) m_dataPC.getPosicaoAt(intPosicao);
+        int codRed = atual.getCodigoReduzido().intValue();
+        String tipo = atual.getTipoDeConta();
+        String codClassif = atual.getCodigoClassificacao();
+        String nome = atual.getNomeDaConta();
+
+        // Trava de Exclusão: verifica lancamentos, Lancamaux e contas filhas subordinadas
+        String bloqueio = uPlanoContas.verificarBloqueioExclusao(codRed, tipo, codClassif);
+        if (bloqueio != null) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    bloqueio,
+                    "Exclusão Bloqueada",
+                    JOptionPane.WARNING_MESSAGE
+            );
+            return;
+        }
+
+        int confirma = JOptionPane.showConfirmDialog(
+                this,
+                "Confirma a exclusão da conta?\n\n"
+                        + "Código Reduzido: " + codRed + "\n"
+                        + "Classificação: " + codClassif + " (" + tipo + ")\n"
+                        + "Nome: " + nome,
+                "Confirmar Exclusão",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.QUESTION_MESSAGE
+        );
+        if (confirma != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        int resultado = uPlanoContas.excluirConta(codRed);
+        if (resultado != 0) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Erro ao excluir a conta no banco H2 (código " + resultado + ").",
+                    "Erro ao Excluir",
+                    JOptionPane.ERROR_MESSAGE
+            );
+            return;
+        }
+
+        if (intPosicao > 0 && intPosicao >= m_dataPC.getRowCount() - 1) {
+            intPosicao--;
+        }
+        carregarPlanoDeContas(-1);
+        JOptionPane.showMessageDialog(
+                this,
+                "Conta excluída com sucesso!",
+                "Plano de Contas",
+                JOptionPane.INFORMATION_MESSAGE
+        );
+    }
+
+    public void cancelar() {
+        if (statusOperacao == STATUS_INATIVO) {
+            exibirPopupNenhumaOperacao();
+            return;
+        }
+        intPosicao = posicaoAnterior;
+        classificacaoBloqueadaPorFilhos = false;
+        restaurarCampos(snapshotCampos);
+        aplicarEstado(STATUS_INATIVO);
+    }
+
+    public void gravar() {
+        if (statusOperacao == STATUS_INATIVO) {
+            exibirPopupNenhumaOperacao();
+            return;
+        }
+
+        int codRed;
+        try {
+            codRed = Integer.parseInt(jtxfCodRed.getText().trim());
+        } catch (NumberFormatException ex) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Código Reduzido inválido.",
+                    "Validação",
+                    JOptionPane.ERROR_MESSAGE
+            );
+            return;
+        }
+
+        String tipo = jtxfTipoConta.getText().trim().toUpperCase();
+        String codClassif = jtxfCodClassif.getText().trim();
+        String nome = jtxfNomeConta.getText().trim();
+        jtxfTipoConta.setText(tipo);
+
+        boolean inclusao = (statusOperacao == STATUS_INCLUINDO);
+
+        // Revalida trava de lançamentos antes de efetivar alteração
+        if (!inclusao) {
+            PlanContData original = (PlanContData) m_dataPC.getPosicaoAt(intPosicao);
+            String bloqueio = uPlanoContas.verificarBloqueioAlteracao(
+                    codRed, original != null ? original.getCodigoClassificacao() : codClassif);
+            if (bloqueio != null) {
+                JOptionPane.showMessageDialog(this, bloqueio, "Alteração Bloqueada", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+        }
+
+        List<String> erros = uPlanoContas.validarConta(codRed, tipo, codClassif, nome, inclusao);
+        if (!erros.isEmpty()) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Corrija os seguintes erros antes de gravar:\n\n• " + String.join("\n• ", erros),
+                    "Validação - Plano de Contas",
+                    JOptionPane.ERROR_MESSAGE
+            );
+            return;
+        }
+
+        int resultado = inclusao
+                ? uPlanoContas.incluirConta(codRed, tipo, codClassif, nome)
+                : uPlanoContas.alterarConta(codRed, tipo, codClassif, nome);
+
+        if (resultado != 0) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Não foi possível gravar a conta no banco H2 (código " + resultado + ").",
+                    "Erro ao Gravar",
+                    JOptionPane.ERROR_MESSAGE
+            );
+            return;
+        }
+
+        carregarPlanoDeContas(codRed);
+        JOptionPane.showMessageDialog(
+                this,
+                inclusao ? "Conta incluída com sucesso!" : "Conta alterada com sucesso!",
+                "Plano de Contas",
+                JOptionPane.INFORMATION_MESSAGE
+        );
+    }
+
+    public void voltar() {
+        if (statusOperacao != STATUS_INATIVO) {
+            exibirPopupOperacaoEmCurso();
+            return;
+        }
+        dispose();
+    }
+
+    // ==================== Navegação e Pesquisa ====================
+
+    public void inicio() {
+        if (statusOperacao != STATUS_INATIVO) {
+            exibirPopupOperacaoEmCurso();
+            return;
+        }
+        if (m_dataPC.getRowCount() == 0) {
+            return;
+        }
         intPosicao = 0;
+        preencherCamposComPosicao(intPosicao);
+    }
 
-        int    intCodRed    =  0; 
-        String strCodRed    = "";
-        String strTipoConta = "";   
-        String strNomeConta = "";
-
-        //...............................................
-        PlanContData p = (PlanContData)m_dataPC.getPosicaoAt(intPosicao); //m_vector.get(intPosicao);
-        //----------------------------------------------
-        jtxfCodRed.setText(strCodRed.valueOf(p.getCodigoReduzido()));
-        jtxfTipoConta.setText(p.getTipoDeConta());                   
-        jtxfCodClassif.setText(p.getCodigoClassificacao());          
-        jtxfNomeConta.setText(p.getNomeDaConta());             
-        //...............................................
-
-  }
-  //----------------------------------------------------------
-  //  jbtnSeguinte            Page Up
-  public void seguinte()
-  {
-         if(intStatus > 0)
-         {
-           JOptionPane.showMessageDialog(null,"Uma operaçã está em curso. Termine-a antes ou cancele a operação ", "Display",JOptionPane.PLAIN_MESSAGE);
-           return;
-         }
-
-   //...........................................................
-   UPlanoContas planodecontas = new UPlanoContas();
-   if(planodecontas.contarLinhasTabelaPlanoDeContas() < 1) //conn) < 1) 20220504
-   {
-     JOptionPane.showMessageDialog(null,"A tabela PlanoDeContas está vazia");
-     return;
-   }
-   //...........................................................
-         int    intCodRed    =  0; 
-         String strCodRed    = "";
-         String strTipoConta = "";   
-         String strNomeConta = "";
-         //...............................................
-         intPosicao = intPosicao + 1;
-         //if(intPosicao >= m_dataPC.m_vector.size() ) {intPosicao = m_dataPC.m_vector.size() - 1;}
-         if(intPosicao >= m_dataPC.getRowCount() ) {intPosicao = m_dataPC.getRowCount() - 1;}
-
-         PlanContData p = (PlanContData)m_dataPC.getPosicaoAt(intPosicao); //m_vector.get(intPosicao);
-         //----------------------------------------------
-         jtxfCodRed.setText(strCodRed.valueOf(p.getCodigoReduzido()));
-         jtxfTipoConta.setText(p.getTipoDeConta());                   
-         jtxfCodClassif.setText(p.getCodigoClassificacao());          
-         jtxfNomeConta.setText(p.getNomeDaConta());             
-         //...............................................
-
-  }
-  //-----------------------------------------------------------
-  //  jbtnAnterior            Page Down
-  public void anterior()
-  {
-         if(intStatus > 0)
-         {
-           JOptionPane.showMessageDialog(null,"Uma operação está em curso. Termine-a antes ou cancele a operação ", "Display",JOptionPane.PLAIN_MESSAGE);
-           return;
-         }
-
-   //...........................................................
-   UPlanoContas planodecontas = new UPlanoContas();
-   if(planodecontas.contarLinhasTabelaPlanoDeContas() < 1)  //conn) < 1) //20220504
-   {
-     JOptionPane.showMessageDialog(null,"A tabela PlanoDeContas está vazia");
-     return;
-   }
-   //...........................................................
-
-        int    intCodRed    =  0; 
-        String strCodRed    = "";
-        String strTipoConta = "";   
-        String strNomeConta = "";
-        //...............................................
-        intPosicao = intPosicao - 1;
-        if(intPosicao < 0) {intPosicao = 0;}
-        PlanContData p = (PlanContData)m_dataPC.getPosicaoAt(intPosicao); //m_vector.get(intPosicao);
-        //----------------------------------------------
-        jtxfCodRed.setText(strCodRed.valueOf(p.getCodigoReduzido()));
-        jtxfTipoConta.setText(p.getTipoDeConta());                   
-        jtxfCodClassif.setText(p.getCodigoClassificacao());          
-        jtxfNomeConta.setText(p.getNomeDaConta());             
-        //...............................................
-
-  }
-  //-----------------------------------------------------------
-  //  jbtnFim                 End
-  public void fim()
-  {
-
-         if(intStatus > 0)
-         {
-           JOptionPane.showMessageDialog(null,"Uma operação está em curso. Termine-a antes ou cancele a operação ", "Display",JOptionPane.PLAIN_MESSAGE);
-           return;
-         }
-
-   //...........................................................
-   UPlanoContas planodecontas = new UPlanoContas();
-   if(planodecontas.contarLinhasTabelaPlanoDeContas() < 1) //conn) < 1)
-   {
-     JOptionPane.showMessageDialog(null,"A tabela PlanoDeContas está vazia");
-     return;
-   }
-   //...........................................................
-
-        int    intCodRed    =  0; 
-        String strCodRed    = "";
-        String strTipoConta = "";   
-        String strNomeConta = "";
-        //...............................................
-        intPosicao = m_dataPC.getRowCount() - 1; //m_vector.size() - 1;
-        PlanContData p = (PlanContData)m_dataPC.getPosicaoAt(intPosicao); //m_vector.get(intPosicao);
-        //----------------------------------------------
-        jtxfCodRed.setText(strCodRed.valueOf(p.getCodigoReduzido()));
-        jtxfTipoConta.setText(p.getTipoDeConta());                   
-        jtxfCodClassif.setText(p.getCodigoClassificacao());          
-        jtxfNomeConta.setText(p.getNomeDaConta());             
-        //...............................................
-
-  }
-  //-----------------------------------------------------------  
-  //  jbtnCancelar            F7
-  public void cancelar()
-  {
-          // ------------ ver se h� opera��o em curso ----------------
-          if(intStatus < 1)
-          {
+    public void anterior() {
+        if (statusOperacao != STATUS_INATIVO) {
+            exibirPopupOperacaoEmCurso();
             return;
-          }
-          //----------------------------------------------
-          intPosicao = intPosicaoAnt;
-          int    intCodigoHistorico = 0;
-          String strCodigoReduzido = "";
-          bolPodeGravar = false;
-  
-          try
-          {
-            //...............................................
-             PlanContData p = (PlanContData)m_dataPC.getPosicaoAt(intPosicao);
-             //----------------------------------------------
-             jtxfCodRed.setText(strCodigoReduzido.valueOf(p.getCodigoReduzido()));
-             jtxfTipoConta.setText(p.getTipoDeConta() );
-             jtxfCodClassif.setText(p.getCodigoClassificacao());
-             jtxfNomeConta.setText(p.getNomeDaConta());
-
-
-             //...............................................
-             String strPosicao = "";
-             //..........................................
-             //jtxfTextoDoHistorico.setEditable(false);
-             //jtxfTextoDoHistorico.setBackground(new Color(217, 255, 255)); //255,255,255));
-             jpnlStatus.setBackground(Color.cyan);
-             jlblStatus.setText("Inativo");
-          }
-          catch(Exception ex)
-          {
-            JOptionPane.showMessageDialog(null, "Error retrieving data: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-          }
-          //.................................................
-          setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-          String strNovoCodigo = "";
-          intStatus = 0; //0=inativo, 1=incluir, 2=alterar
-          bloquearCampos();
-
-  }  //Fim cancelar
-  //---------------------------------------------------
-  //  jbtnGravar              F8
-  public void gravar()
-  {
-     // ------------ ver se h� opera��o em curso ----------------
-     if(intStatus < 1)
-     {
-       JOptionPane.showMessageDialog(null,"Nenhuma operação está em curso. Execute antes Incluir ou Alterar", "Display",JOptionPane.PLAIN_MESSAGE);
-       return;
-     }
-     if(bolPodeGravar == false)
-     {
-       JOptionPane.showMessageDialog(null,"A operação de Incluir ou Alterar nao foi concluida com sucesso", "Mensagem",JOptionPane.PLAIN_MESSAGE);
-       return;
-     }
-     //----------------------------------------
-     String strCODIGOREDUZIDO        = "";  
-     String strTIPODECONTA           = "";
-     String strCODIGODECLASSIFICACAO = "";
-     String strNOMEDACONTA           = "";
-     String strSALDOINICIACAO        = "1";
-     String strGRAU                  = "";
-     String strDATAINI               = "";
-     String strDATAFIN               = "";
-     String strSALDINICDEB           = "0";
-     String strSALDINICCRED          = "0";
-     String strMOVDEB                = "0";
-     String strMOVCRED               = "0";
-     String strSALDFINDEB            = "0";
-     String strSALDFINCRED           = "0";
-     //String strVazio               = ""; //28/04/2022
-     //----------------------------------------
-//$$##
-     UCalamGeral  calamgeral    = new UCalamGeral();
-     UParamVar    paramvar      = new UParamVar();
-     UPlanoContas planodecontas = new UPlanoContas();
-     int intErro = 0;
-
-     //-------------------------- Verificar campos de dados --------------
-     // ... jtxfCodRed -----------------
-     if(jtxfCodRed.getText().trim().equals("") || jtxfCodRed.getText().trim().length() < 1)
-     {
-       JOptionPane.showMessageDialog(null,"O campo do Código Reduzido está em branco\nfale com o Autor do Programa", "Erro",JOptionPane.PLAIN_MESSAGE);
-       return;
-     }
-     //  Verificar se � numero   
-     //if(calamgeral.verSeSoTemNumero(jtxfCodRed.getText().trim()) == false)
-     if(calamgeral.verSeStringSoTemNumeros(jtxfCodRed.getText().trim()) == false)
-     {
-       JOptionPane.showMessageDialog(null,"O campo do Código Reduzido só pode conter dígitos de 0 a 9\nfale com o Autor do Programa", "Erro",JOptionPane.PLAIN_MESSAGE);
-       return;
-     }
-     // ... jtxfTipoConta --------------
-     if(jtxfTipoConta.getText().trim().equals("") || jtxfTipoConta.getText().trim().length() < 1)
-     {
-       JOptionPane.showMessageDialog(null,"O campo do Tipo de Conta está em branco\nfale com o Autor do Programa", "Erro",JOptionPane.PLAIN_MESSAGE);
-       return;
-     }
-     if(jtxfTipoConta.getText().trim().equals("R") || jtxfTipoConta.getText().trim().equals("r") || 
-        jtxfTipoConta.getText().trim().equals("T") || jtxfTipoConta.getText().trim().equals("t") ||
-        jtxfTipoConta.getText().trim().equals("A") || jtxfTipoConta.getText().trim().equals("a") 
-        )
-     {
-     }
-     else
-     {
-       JOptionPane.showMessageDialog(null,"O campo do Tipo de Conta não contam R ou T ou A\nfale com o Autor do Programa\nfale com o Autor do Programa", "Erro",JOptionPane.PLAIN_MESSAGE);
-       return;
-     }
-     // verificar comprimento maximo   1
-
-     // ... jtxfCodClassif ------------------
-     if(jtxfCodClassif.getText().trim().equals("") || jtxfCodClassif.getText().trim().length() < 1)
-     {
-       JOptionPane.showMessageDialog(null,"Digite o Código de Classificacao", "Erro",JOptionPane.PLAIN_MESSAGE);
-       return;
-     }
-     // bater contra plano de contas  
-     String strMascaraObtida = "";
-     strMascaraObtida = paramvar.obterMascara(); //conn); 
-     intErro = paramvar.batimentoContraMascara(jtxfCodClassif.getText().trim(), strMascaraObtida);
-  //JOptionPane.showMessageDialog(null,"1 AQUI<=======<<");   
-     if(intErro > 0)
-     {
-       // return intErro; 
-       JOptionPane.showMessageDialog(null,calamgeral.textoDeErro(intErro), "Erro",JOptionPane.PLAIN_MESSAGE);
-       return;
-     }
-//     intErro = verificarSeCodigoContabilExiste(conn, jtxfCodClassif.getText().trim(), Integer.parseInt(strCODIGOREDUZIDO_inc.trim()));     
-//     if(intErro > 0)
-//     {
-//        //return intErro; 
-//       JOptionPane.showMessageDialog(null,calamgeral.textoDeErro(intErro), "Erro",JOptionPane.PLAIN_MESSAGE);
-//       return;
-//     }
-     // verificar comprimento maximo 20
-       //JOptionPane.showMessageDialog(null,"2 AQUI<=======<<");
-     if(jtxfCodClassif.getText().trim().length() > 20)
-     {
-       JOptionPane.showMessageDialog(null,"O tamanho máximo do Cádigo de Classificacao é de 20 carateres\nmas está com " + jtxfCodClassif.getText().trim().length() +  " caracteres", "Erro",JOptionPane.PLAIN_MESSAGE);
-       return;
-     }
-
-     // ... jtxfNomeConta ---------------
-     if(jtxfNomeConta.getText().trim().equals("") || jtxfNomeConta.getText().trim().length() < 1)
-     {
-       JOptionPane.showMessageDialog(null,"Digite o Nome da Conta", "Erro",JOptionPane.PLAIN_MESSAGE);
-       return;
-     }
-     // verificar comprimento maximo 40
-     if(jtxfNomeConta.getText().trim().length() > 40)
-     {
-       JOptionPane.showMessageDialog(null,"O tamanho máximo do Nome da Conta é de 40 carateres\nmas está com " + jtxfNomeConta.getText().trim().length() +  " caracteres", "Erro",JOptionPane.PLAIN_MESSAGE);
-       return;
-     }
- //JOptionPane.showMessageDialog(null,"3 AQUI<=======<<");
-     //------------------------ obter o Grau da conta --------------------
-     int    intGrauDaConta = 0;
-     String strGrauDaConta = "";
-     intGrauDaConta = planodecontas.determinarOGrauDaConta(jtxfCodClassif.getText().trim());
-     strGrauDaConta = Integer.toString(intGrauDaConta);
-
-     //------------------------ obter a data de hoje ---------------------
-     String strDataDeHoje = "";
-     strDataDeHoje = calamgeral.obterDataDeHojeJava();  //yyyy.mm.dd
-     strDataDeHoje = calamgeral.converterDataJavaParaDDMMAAAA(strDataDeHoje,".");
-     
-     // ----------------------- copiar para as vari�veis -----------------
-     //----------------------------------------
-     strCODIGOREDUZIDO        = jtxfCodRed.getText().trim();  
-     strTIPODECONTA           = jtxfTipoConta.getText().trim();
-     strCODIGODECLASSIFICACAO = jtxfCodClassif.getText().trim();
-     strNOMEDACONTA           = jtxfNomeConta.getText().trim();
-     strSALDOINICIACAO        = "1";
-     strGRAU                  = strGrauDaConta.trim();
-     strDATAINI               = strDataDeHoje.trim();
-     strDATAFIN               = strDataDeHoje.trim();
-     strSALDINICDEB           = "0";
-     strSALDINICCRED          = "0";
-     strMOVDEB                = "0";
-     strMOVCRED               = "0";
-     strSALDFINDEB            = "0";
-     strSALDFINCRED           = "0";
-      //String strVazio       = "";  //28-04-2022 
-     //----------------------------------------
-     String strMostrar = "" 
-     + strCODIGOREDUZIDO        + "\n"
-     + strTIPODECONTA           + "\n"
-     + strCODIGODECLASSIFICACAO + "\n"
-     + strNOMEDACONTA           + "\n"
-     + strSALDOINICIACAO        + "\n"
-     + strGRAU                  + "\n"
-     + strDATAINI               + "\n"
-     + strDATAFIN               + "\n"
-     + strSALDINICDEB           + "\n"
-     + strSALDINICCRED          + "\n"
-     + strMOVDEB                + "\n"
-     + strMOVCRED               + "\n"
-     + strSALDFINDEB            + "\n"
-     + strSALDFINCRED           ;
-      //String strVazio    //28-04-2022
-     //JOptionPane.showMessageDialog(null,strMostrar, "Mostrar",JOptionPane.PLAIN_MESSAGE);
-  //JOptionPane.showMessageDialog(null,"4 AQUI<=======<<");    
-     //------------------------ Incluir ou Alterar -----------------------
-     int intErro2 = 0;
-
-           switch(intStatus)
-           {
-             case 1: // Incluir
-                  //JOptionPane.showMessageDialog(null,"Ponto 1", "Mostrar",JOptionPane.PLAIN_MESSAGE);
-                  intErro = 0;
-                  //intErro = planodecontas.verificarSeCodigoContabilExiste(conn, strCODIGODECLASSIFICACAO.trim());
-                  intErro = planodecontas.verificarSeCodigoContabilExiste(strCODIGODECLASSIFICACAO.trim());
-                  if(intErro > 0)      // <<PERMITE>>
-                  {  // codigo nao existe
-                  }                 
-                  else
-                  {  // codigo existe  // <<N�O PERMITE>>
-                    JOptionPane.showMessageDialog(null,calamgeral.textoDeErro(intErro), "Erro",JOptionPane.PLAIN_MESSAGE);
-                    return;
-                  }
-   //JOptionPane.showMessageDialog(null,"4.1 AQUI<=======<<");   
-                  //------------------- executar a Inclusao ---------------------
-                  intErro = 0;
-                  intErro =  planodecontas.incluirUmaConta(////conn, 
-                      strCODIGOREDUZIDO       ,  
-                      strTIPODECONTA          ,
-                      strCODIGODECLASSIFICACAO,
-                      strNOMEDACONTA          ,
-                      strSALDOINICIACAO       ,
-                      strGRAU                 ,
-                      strDATAINI              ,
-                      strDATAFIN              ,
-                      strSALDINICDEB          ,
-                      strSALDINICCRED         ,
-                      strMOVDEB               ,
-                      strMOVCRED              ,
-                      strSALDFINDEB           ,
-                      strSALDFINCRED          );
-                   //String strVazio   // 28-04-2022
-   //JOptionPane.showMessageDialog(null,"4.2 AQUI<=======<< Saiu de Incluir Uma Conta");
-                  if(intErro > 0)
-                  {
-                     JOptionPane.showMessageDialog(null,calamgeral.textoDeErro(intErro), "Erro",JOptionPane.PLAIN_MESSAGE);
-                     return;
-                  }
-                  //----------------------------------------------------------
-//JOptionPane.showMessageDialog(null,"4.3 AQUI<=======<< Saiu de Incluir Uma Conta SEM MENSAGEM DE ERRO");
-                  break;
-
-             case 2: //Alterar
-                  intErro = 0;
-                  intErro = planodecontas.verificarSeCodigoContabilExiste(strCODIGODECLASSIFICACAO.trim()); //conn, strCODIGODECLASSIFICACAO.trim()); 20220503
-                  if(intErro > 0)
-                  { // codigo nao existe // <<PERMITE>>
-                  }                 
-                  else
-                  { // codigo existe
-                     intErro2 = 0; 
-                     //intErro2 = planodecontas.verificarSeCodigoContabilExiste(conn, strCODIGODECLASSIFICACAO.trim(), Integer.parseInt(strCODIGOREDUZIDO.trim()) );     
-                     intErro2 = planodecontas.verificarSeCodigoContabilExiste(strCODIGODECLASSIFICACAO.trim(), Integer.parseInt(strCODIGOREDUZIDO.trim()) );     
-                     if(intErro2 > 0)    // <<N�O PERMITE>>
-                     { // Codigo nao existe vinculado ao codigo reduzido
-                       JOptionPane.showMessageDialog(null,"Código de Classificacao " + strCODIGODECLASSIFICACAO + " já em uso", "Erro",JOptionPane.PLAIN_MESSAGE);
-                       return;
-                     }
-                     else     // <<PERMITE>>
-                     { // Codigo existe vinculado ao codigo reduzido
-                     } 
-                  }
-                  //---------------------- executar a alteracao --------------
-                  intErro = 0;
-                  intErro =  planodecontas.alterarUmaConta(//conn, 20220502
-                  //intErro =  planodecontas.gravarAlteracaoFinal(
-                      strCODIGOREDUZIDO       ,  
-                      strTIPODECONTA          ,
-                      strCODIGODECLASSIFICACAO,
-                      strNOMEDACONTA          ,
-                      strSALDOINICIACAO       ,
-                      strGRAU                 ,
-                      strDATAINI              ,
-                      strDATAFIN              ,
-                      strSALDINICDEB          ,
-                      strSALDINICCRED         ,
-                      strMOVDEB               ,
-                      strMOVCRED              ,
-                      strSALDFINDEB           ,
-                      strSALDFINCRED          );
-                   //String strVazio  //2/-04-2022  
-                  if(intErro > 0)
-                  {
-                     JOptionPane.showMessageDialog(null,calamgeral.textoDeErro(intErro), "Erro",JOptionPane.PLAIN_MESSAGE);
-                     return;
-                  }
-                  //----------------------------------------------------------
-                  break; 
-
-           }
-//JOptionPane.showMessageDialog(null,"5 AQUI<=======<<"); 
-           jpnlStatus.setBackground(Color.cyan);
-           jlblStatus.setBackground(Color.cyan);
-           jlblStatus.setText("Inativo");
-
-         //...............................................
-         //.....................................
-         strConsultaSQL = "SELECT * from planodecontas order by codigoreduzido";
-         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-//JOptionPane.showMessageDialog(null,"5.1 AQUI<=======<<");          
-         try
-         {          
-           m_dataPC.retrieveDataPCLTD(strConsultaSQL); //,conn);
-         }
-         catch(Exception ex)
-         {
-           JOptionPane.showMessageDialog(PlanoDeContasGui.this, "3. Erro recuperando dados: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-         }
-         //-----------------------------------------------
-         //intPosicao = intPosicao + 1;
-         //if(intPosicao >= m_dataPC.m_vector.size() ) {intPosicao = m_dataPC.m_vector.size() - 1;}
-         //if(intPosicao >= m_dataPC.getRowCount() ) {intPosicao = m_dataPC.getRowCount() - 1;}
-         intPosicao = m_dataPC.getRowCount() - 1;
-//JOptionPane.showMessageDialog(null,"5.2 AQUI<=======<<");          
-         if(intPosicao > 0){ //2022
-            PlanContData p = (PlanContData)m_dataPC.getPosicaoAt(intPosicao);  
-             //}
-            //----------------------------------------------
-            String strCodRed = "";
-            jtxfCodRed.setText(strCodRed.valueOf(p.getCodigoReduzido()));
-            jtxfTipoConta.setText(p.getTipoDeConta());                   
-            jtxfCodClassif.setText(p.getCodigoClassificacao());          
-            jtxfNomeConta.setText(p.getNomeDaConta()); 
-         }
-         //...............................................
-           setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-           String strNovoCodigo = "";
-           intStatus = 0; //0=inativo, 1=incluir, 2=alterar
-           bloquearCampos();
-           bolPodeGravar = false;
-
-  }  //Fim gravarLancamento
-
-  //----------------------- Incluir -------------------------------------------
-  //  jbtnIncluir             F5
-  public void incluir()
-  {
-    String strContaContabilPai = "";
-    String strTipoDeConta      = "";
-    String strInputString      = "";
-
-    jchbxCodigoContabil.setSelected(false);
-    jchbxNomeDaConta.setSelected(false);
-
-    // ------------ ver se h� opera��o em curso ----------------
-    if(intStatus > 0)
-    {
-      JOptionPane.showMessageDialog(null,"Uma operação está em curso. Termine-a antes ou cancele a operação ", "Display",JOptionPane.PLAIN_MESSAGE);
-      return;
-    }
-    //------------- retrieve
-    intPosicaoAnt = intPosicao;
-
-    ///setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-
-    //try
-    //{
-    //}
-    //catch(Exception ex)
-    //{
-    //  JOptionPane.showMessageDialog(null, "Error cancelling: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-    //}
-    //-----------------------------------------------------
-    switch(intContaExiste)  //0 = n�o definido 1 = ir em frente 2 = conta j� existe
-    { //case intContaExiste of
-       case 0:
-          JOptionPane.showMessageDialog(PlanoDeContasGui.this, "Digite o código da conta em Procurar Código Contábil, e verifique se ela já existe", "Erro", JOptionPane.ERROR_MESSAGE);
-          intStatus = 0;
-          return; 
-       case 1: 
-           break;
-       case 2:
-         JOptionPane.showMessageDialog(PlanoDeContasGui.this, "A conta já existe", "Erro", JOptionPane.ERROR_MESSAGE);
-         intStatus = 0;
-         return;
-     default: //else
-         JOptionPane.showMessageDialog(PlanoDeContasGui.this, " Nanu was ist den das?", "Erro", JOptionPane.ERROR_MESSAGE);
-       intStatus = 0;
-       return; 
-   } 
-   //---------------------------------------------------
-   // ---------- 1. Ver se tem conta pai 
-   // --------------------- Verificar se existe conta pai 
-   UPlanoContas planodecontas = new UPlanoContas();
-
-   if(jtxfProcurarCodigoContabil.getText().trim().equals("0"))
-   {
-     JOptionPane.showMessageDialog(PlanoDeContasGui.this, "O dígito 0 (zero) -- um só caractere -- não � codigo contábil válido", "Erro", JOptionPane.ERROR_MESSAGE);
-     intStatus = 0;
-     return; 
-   }
-   //...........................................................
-   UParamVar paramvar = new UParamVar();
-   int intErro = 0;
-   if(planodecontas.contarLinhasTabelaPlanoDeContas() < 1) ////conn) < 1)
-   {
-     //"206 A tabela PlanoDeContas est� vazia"
-     strTipoDeConta = paramvar.determinarTipoDeConta( jtxfProcurarCodigoContabil.getText().trim()); ////conn, jtxfProcurarCodigoContabil.getText().trim());
-     if(strTipoDeConta.equals("#") == true)
-     {
-        JOptionPane.showMessageDialog(PlanoDeContasGui.this, "Erro inexplicado na determinação do Tipo de Conta", "Erro", JOptionPane.ERROR_MESSAGE);   
-        return;
-     }
-     if(strTipoDeConta.equals("r") == true)
-     {
-       strTipoDeConta = "R";
-     }
-     if(strTipoDeConta.equals("R") == true)
-     {
-     }
-     else
-     { 
-        JOptionPane.showMessageDialog(PlanoDeContasGui.this, "O tipo da primeira conta criada tem que ser R (Raiz)", "Erro", JOptionPane.ERROR_MESSAGE);   
-        return;
-     }
-   }
-   else  
-   {
-     strContaContabilPai = "";
-     strContaContabilPai = planodecontas.determinarCodContabilPai(jtxfProcurarCodigoContabil.getText().trim() );      
-     //JOptionPane.showMessageDialog(PlanoDeContasGui.this, "strContaContabilPai: " + strContaContabilPai);
-     if(strContaContabilPai.equals("") == true)
-     {
-          JOptionPane.showMessageDialog(PlanoDeContasGui.this, "Digite o código da conta em Procurar Código Contábil, e verifique se ela já existe", "Erro", JOptionPane.ERROR_MESSAGE);
-          intStatus = 0;
-          return; 
-     }
-     //JOptionPane.showMessageDialog(PlanoDeContasGui.this, "Codigo Contabil Pai: " + strContaContabilPai);
-     UCalamGeral calamgeral = new UCalamGeral();
-     if( 
-         strContaContabilPai.trim().equals("0") ||
-         strContaContabilPai.trim().equals("1") ||
-         strContaContabilPai.trim().equals("2") ||
-         strContaContabilPai.trim().equals("3") ||
-         strContaContabilPai.trim().equals("4") ||
-         strContaContabilPai.trim().equals("5") ||
-         strContaContabilPai.trim().equals("6") ||
-         strContaContabilPai.trim().equals("7") ||
-         strContaContabilPai.trim().equals("8") ||
-         strContaContabilPai.trim().equals("9") )
-     {
-     }
-     else
-     {
-       intErro = planodecontas.verificarSeCodigoContabilExiste(strContaContabilPai); //onn, strContaContabilPai); 20220503
-       if(intErro > 0)
-       {
-          JOptionPane.showMessageDialog(PlanoDeContasGui.this, "Código Contabil Pai: " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);   
-          return;
-       }
-     }
-     // ---------- 2. Achar o tipo de conta
-     strTipoDeConta = paramvar.determinarTipoDeConta(jtxfProcurarCodigoContabil.getText().trim()); ////conn, 
-     if(strTipoDeConta.equals("#") == true)
-     {
-        JOptionPane.showMessageDialog(PlanoDeContasGui.this, "Erro inexplicado na determinação do Tipo de Conta", "Erro", JOptionPane.ERROR_MESSAGE);   
-        return;
-     }
-   }
-
-   // ---------- 3. Achar pr�ximo codigo reduzido
-   intErro = planodecontas.apurarCodigoMaximoDaTabela(); //conn); //2022
-   if(intErro < 0)
-   {
-      JOptionPane.showMessageDialog(PlanoDeContasGui.this, "Erro ao determinar o Código Contabil Maximo", "Erro", JOptionPane.ERROR_MESSAGE);   
-      return;
-   }
-   // ---------- 4. preencher os campos Codigo Reduzido, Tipo de Conta e Codigo de Classificacao
-   jtxfCodRed.setText(Long.toString(intErro + 1));
-   jtxfTipoConta.setText(strTipoDeConta.trim());
-   jtxfCodClassif.setText(jtxfProcurarCodigoContabil.getText().trim());
-   jtxfNomeConta.setText("");
-
-   // ---------- 5. Digitar o nome da nova conta    
-
-    ///setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-    String strNovoCodigo = "";
-
-
-    //------------------------------------------------------
-    intStatus = 1; //0=inativo, 1=incluir, 2=alterar
-
-    jpnlStatus.setBackground(Color.green); //cyan); //.setOpaque(true); 
-    jlblStatus.setBackground(Color.green);
-    jlblStatus.setText("Incluindo");
-    desBloquearCampos();
-    bolPodeGravar = true;
-    jtxfNomeConta.requestFocus();
-
-  } //Fim incluir
-  //==================================== Alterar ==========================
-  // ==  jbtnAlterar             F6
-  public void alterar()
-  {
-             // ------------ ver se h� opera��o em curso ----------------
-             if(intStatus > 0)
-             {
-                JOptionPane.showMessageDialog(null,"Uma operaçao está em curso. Termine-a antes ou cancele a operação ", "Display",JOptionPane.PLAIN_MESSAGE);
-                return;
-             }
-             //JOptionPane.showMessageDialog(null,jtxfCodRed.getText());
-             //jtxfCodRed n�o pode estar em branco, nem ter valor nao num�rico
-             if(jtxfCodRed.getText().trim().equals(""))
-             {
-                JOptionPane.showMessageDialog(null,"Digite um numero inteiro positivo", "Display",JOptionPane.PLAIN_MESSAGE);
-                return;
-             }
-             //--------------------------------------------------------------------
-             UCalamGeral calamgeral = new UCalamGeral();
-
-             if(calamgeral.verSeStringSoTemNumeros(jtxfCodRed.getText()) == false)
-             {
-                JOptionPane.showMessageDialog(null,"Digite um numero válido", "Display",JOptionPane.PLAIN_MESSAGE);
-                return;
-             }
-
-             //-------------------------------------------------------
-             // 1. O Tipo da conta n�o pode ser alterado.
-             // 2. Uma conta Anal�tica s� pode ser alterada no C�digo de Classificaca��o
-             //    ou no Nome da Conta se n�o houver nenhum lan�amento com ela.
-             // 3. Uma conta T�tulo s� pode ser alterada no C�digo de Classificaca��o
-             //    ou no Nome da Conta se n�o tiver nenhuma subconta.
-             //--------------------------------------------------------
-             UPlanoContas planodecontas = new UPlanoContas();
-             ULancamentos lancamentos   = new ULancamentos();
-
-             //...........................................................
-             //if(planodecontas.contarLinhasTabelaPlanoDeContas(conn) < 1)
-             if(planodecontas.contarLinhasTabelaPlanoDeContas() < 1)
-             {
-               JOptionPane.showMessageDialog(null,"A tabela PlanoDeContas está vazia - nada existe para alterar");
-               //"206 A tabela PlanoDeContas est� vazia"
-               return;
-             }
-            //...........................................................
-
-
-             String strObterTipo = "";
-             int    intCodigoReduzido = 0;
-             intCodigoReduzido = Integer.parseInt(jtxfCodRed.getText().trim());
-
-             //strObterTipo = planodecontas.obterTipoDaConta(intCodigoReduzido); //conn, intCodigoReduzido);
-             //##################################################
-              strObterTipo = jtxfTipoConta.getText();
-			 
-	       //##################################################
-             if(strObterTipo.trim().length() > 1) 
-             {
-               if(strObterTipo.trim().substring(0,1).equals("-"))
-               {
-                  JOptionPane.showMessageDialog(null,"Erro (1) na obtenção do Tipo da Conta ", "Aviso",JOptionPane.PLAIN_MESSAGE);
-                  return;
-               }
-             }
-             int intTipoDeConta = 0; //1 = R; 2 = T; 3 = A
-             if(strObterTipo.trim().equals("R") || strObterTipo.trim().equals("r"))
-             {
-                intTipoDeConta = 1;
-             }
-             else
-             {
-                if(strObterTipo.trim().equals("T") || strObterTipo.trim().equals("t"))
-                {
-                  intTipoDeConta = 2;
-                }
-                else
-                {
-                  if(strObterTipo.trim().equals("A") || strObterTipo.trim().equals("a"))
-                  {
-                    intTipoDeConta = 3;
-                  }
-                  else
-                  {
-                    JOptionPane.showMessageDialog(null,"Erro (2) na obten��o do Tipo da Conta ", "Aviso",JOptionPane.PLAIN_MESSAGE);
-                    return;
-                  }
-                }
-             }
-             //JOptionPane.showMessageDialog(null,"Tipo de Conta " + strObterTipo + " " + intTipoDeConta);
-             switch(intTipoDeConta)
-             {
-                case 1: // R
-                case 2: // T N�o pode ter subconta no plano de contas
-                     if(planodecontas.verSeTemContaFilho(jtxfCodClassif.getText().trim()) == true) ////conn, 
-                     {  //Estudar se vai permitir alterar  <<*****
-                        JOptionPane.showMessageDialog(PlanoDeContasGui.this,"A conta " + jtxfCodClassif.getText().trim() + " tem subcontas\ne assim n�o pode ser alterada");
-                        return;
-                     }
-                     break;
-                case 3: // A N�o pode estar em nenhum lancamento na tabela lancamentos
-                     if(lancamentos.verificarSeTemLancamentoComDadaConta(jtxfCodClassif.getText().trim()) == true) ////conn,  jtxfCodClassif.getText().trim()) == true)
-                     {  //Estudar se vai permitir alterar  <<*****
-                        JOptionPane.showMessageDialog(PlanoDeContasGui.this,"A conta " + jtxfCodClassif.getText().trim() + " consta em lancamentos\ne assim n�o pode ser alterada");
-                        return;
-                     }
-                     break;
-                default: // Erro
-                    JOptionPane.showMessageDialog(null,"Erro (3) na verifica��o da existencia de\nsubcontas ou lan�amentos com a conta", "Aviso",JOptionPane.PLAIN_MESSAGE);
-                    return;
-             }
-
-          
- 
-             //-------------------------------------------------------
-             jpnlStatus.setBackground(new Color(255,255,0)); //Color.cyan);
-             jlblStatus.setBackground(new Color(255,255,0)); //Color.green);
-             jlblStatus.setText("Alterando");
-             String strNovoCodigo = "";
-             intStatus = 2; //0=inativo, 1=incluir, 2=alterar
-             desBloquearCampos(); 
-             bolPodeGravar = true;
-
-  } //Fim alterar
-  //=================================== Excluir ==================================
-  //  jbtnExcluir             F9
-  public void excluir()
-  {
-     int intErro = 0;
-   
-     UCalamGeral calamgeral = new UCalamGeral();
-
-   //...........................................................
-   UPlanoContas planodecontas = new UPlanoContas();
-    
-   if(planodecontas.contarLinhasTabelaPlanoDeContas() < 1)  //
-   {
-     JOptionPane.showMessageDialog(null,"A tabela PlanoDeContas est� vazia");
-     return;
-   }
-   //...........................................................
-
-           // ------------ ver se h� opera��o em curso ----------------
-           if(intStatus > 0)
-           {
-              JOptionPane.showMessageDialog(null,"Uma opera��o est� em curso. Termine-a antes ou cancele a opera��o ", "Display",JOptionPane.PLAIN_MESSAGE);
-              return;
-           }
-           if(jtxfCodRed.getText().trim().equals("") == true)
-           {
-              JOptionPane.showMessageDialog(null,"Digite o C�digo Reduzido da Conta a ser excluida ", "Display",JOptionPane.PLAIN_MESSAGE);
-              return;
-           }
-   /**/
-           if(calamgeral.verSeStringSoTemNumeros(jtxfCodRed.getText()) == false)
-           {
-              JOptionPane.showMessageDialog(null,"Digite o C�digo Reduzido da Conta a ser excluida\nusando apenas n�meros", "Display",JOptionPane.PLAIN_MESSAGE);
-              return;
-           }
-           //----------------------------------------------
-           if(JOptionPane.showConfirmDialog(null, //DialogBoxes.this,
-                  "Deseja mesmo excluir?",
-                  null, //BOX_TITLE,
-                  JOptionPane.YES_NO_OPTION) == JOptionPane.NO_OPTION)
-           {
-             return;
-           }
-/**/
-           if(jtxfCodRed.getText().trim().equals("") == true)
-           {
-              JOptionPane.showMessageDialog(null,"Uma opera��o est� em curso. Termine-a antes ou cancele a opera��o ", "Display",JOptionPane.PLAIN_MESSAGE);
-              return;
-           }
-
-           //-------------------------------------------------------
-           // 1. Uma conta Anal�tica s� pode ser exluida se n�o houver nenhum lan�amento
-           //    com ela.
-           // 2. Uma conta T�tulo ou Raiz s� pode ser excluida se n�o tiver nenhuma subconta.
-           //--------------------------------------------------------
-           //UPlanoContas planodecontas = new UPlanoContas();
-           ULancamentos lancamentos   = new ULancamentos();
-
-           String strObterTipo = "";
-           int    intCodigoReduzido = 0;
-           intCodigoReduzido = Integer.parseInt(jtxfCodRed.getText().trim());
-
-           //strObterTipo = planodecontas.obterTipoDaConta(intCodigoReduzido); ////conn, 
-           //##################################################
-	   strObterTipo = jtxfTipoConta.getText();
-			 
-	   //##################################################
-           if(strObterTipo.trim().length() > 1) 
-           {
-             if(strObterTipo.trim().substring(0,1).equals("-"))
-             {
-                JOptionPane.showMessageDialog(null,"Erro (1) na obten��o do Tipo da Conta ", "Aviso",JOptionPane.PLAIN_MESSAGE);
-                return;
-             }
-           }
-          
-           int intTipoDeConta = 0; //1 = R; 2 = T; 3 = A
-           if(strObterTipo.trim().equals("R") || strObterTipo.trim().equals("r"))
-           {
-              intTipoDeConta = 1;
-           }
-           else
-           {
-              if(strObterTipo.trim().equals("T") || strObterTipo.trim().equals("t"))
-              {
-                intTipoDeConta = 2;
-              }
-              else
-              {
-                if(strObterTipo.trim().equals("A") || strObterTipo.trim().equals("a"))
-                {
-                  intTipoDeConta = 3;
-                }
-                else
-                {
-                  JOptionPane.showMessageDialog(null,"Erro (2) na obten��o do Tipo da Conta ", "Aviso",JOptionPane.PLAIN_MESSAGE);
-                  return;
-                }
-              }
-           }
-           //JOptionPane.showMessageDialog(null,"Tipo de Conta " + strObterTipo + " " + intTipoDeConta);
-           switch(intTipoDeConta)
-           {
-              case 1: // R
-              case 2: // T N�o pode ter subconta no plano de contas
-                   if(planodecontas.verSeTemContaFilho(jtxfCodClassif.getText().trim()) == true) ////conn, 
-                   {  //Estudar se vai permitir alterar  <<*****
-                      JOptionPane.showMessageDialog(PlanoDeContasGui.this,"A conta " + jtxfCodClassif.getText().trim() + " tem subcontas\ne assim n�o pode ser excluida");
-                      return;
-                   }
-                   break;
-              case 3: // A N�o pode estar em nenhum lancamento na tabela lancamentos
-                   if(lancamentos.verificarSeTemLancamentoComDadaConta(jtxfCodClassif.getText().trim()) == true) ////conn,  
-                   {  //Estudar se vai permitir alterar  <<*****
-                      JOptionPane.showMessageDialog(PlanoDeContasGui.this,"A conta " + jtxfCodClassif.getText().trim() + " consta em lancamentos\ne assim n�o pode ser excluida");
-                      return;
-                   }
-                   break;
-              default: // Erro
-                  JOptionPane.showMessageDialog(null,"Erro (3) na verifica��o da existencia de\nsubcontas ou lan�amentos com a conta", "Aviso",JOptionPane.PLAIN_MESSAGE);
-                  return;
-          }
-          setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-
-          //---------------- Excluir a conta ----------------------------------
-          intErro = planodecontas.excluirUmaConta(jtxfCodRed.getText().trim()); ////conn, 
-          if(intErro > 0)
-          {
-             JOptionPane.showMessageDialog(PlanoDeContasGui.this,calamgeral.textoDeErro(intErro));               
-          }
-          //-------------------------------------------------------------------
-          //.....................................
-          strConsultaSQL = "SELECT * from planodecontas order by codigoreduzido";
-          setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-          try
-          {          
-             m_dataPC.retrieveDataPCLTD(strConsultaSQL); //,conn); //20220502
-          }
-          catch(Exception ex)
-          {
-            JOptionPane.showMessageDialog(PlanoDeContasGui.this, "4. Erro recuperando dados: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-          }
-          //-----------------------------------------------
-          //...............................................
-          intPosicao = intPosicao - 1;
-          if(intPosicao < 0) {intPosicao = 0;}
-System.out.println("getPosicaoAt(" + intPosicao + ") <%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%<<"); //20220502
-          PlanContData p = (PlanContData)  m_dataPC.getPosicaoAt(0); //intPosicao); //20220502
-          //----------------------------------------------
-          String strCodigoReduzido = "";
-          jtxfCodRed.setText(strCodigoReduzido.valueOf(p.getCodigoReduzido()));
-          jtxfTipoConta.setText(p.getTipoDeConta() );
-          jtxfCodClassif.setText(p.getCodigoClassificacao());
-          jtxfNomeConta.setText(p.getNomeDaConta());
-         //...............................................
-
-          //-------------------------------------------------------------------
-          setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-          String strNovoCodigo = "";
-          intStatus = 0; //0=inativo, 1=incluir, 2=alterar
-          bloquearCampos();
-          bolPodeGravar = false; 
-
- } //Fim excluirRegistro
-
-  //====================== Alt + Tecla ==============
-
-//  .jbtnMostrarPlanoContas  Alt+M
-//  jbtnInicio              Home
-//  jbtnFim                 End
-//  jbtnAcharCodigoReduzido F2 
-//  jbtnAcharCodigoContabil F3
-//  jbtnVoltar              F4
-//  jbtnExcluir             F9
-//  jbtnAlterar             F6
-//  jbtnCancelar            F7
-//  jbtnGravar              F8
-//  jbtnIncluir             F5
-//  jbtnAnterior            Page Down
-//  jbtnSeguinte            Page Up
-
-
-  //------------------------------------------------
-  //  jbtnMostrarPlanoContas  Alt+M
-  public class MostrarPlanoContas extends AbstractAction 
-  {
-    public MostrarPlanoContas() 
-    {
-      putValue(NAME, "Mostrar Plano de Contas");
-      putValue(MNEMONIC_KEY, new Integer(KeyEvent.VK_M));
-    }
-    public void actionPerformed(ActionEvent ae) 
-    {    
-      //new MostrarPlanoDeContasGui(conn);   
-      new MostrarPlanoDeContasGui(PlanoDeContasGui.this, "Mostrar Plano de Contas", "Versao JDialog"); //, conn);      
-      //if(intStatus > 0)
-      //{
-      //  JOptionPane.showMessageDialog(null,"Uma opera��o est� em curso. Termine-a antes ou cancele a opera��o ", "Display",JOptionPane.PLAIN_MESSAGE);
-      //  return;
-      //}
-      //JOptionPane.showMessageDialog(null, "Apertou Alt+M");
-    }
-  }
-  //--------------------------------------------------
-  // Escolher ou Alterar Codigo Cont�bil Alt+C
-  public class EscolherOuAlterarCodigoContabil extends AbstractAction 
-  {
-    public EscolherOuAlterarCodigoContabil() 
-    {
-      putValue(NAME, "C�digo Cont�bil");
-      putValue(MNEMONIC_KEY, new Integer(KeyEvent.VK_C));
-    }
-    public void actionPerformed(ActionEvent ae) 
-    {    
-      if(intStatus > 0)
-      {
-        JOptionPane.showMessageDialog(null,"Uma opera��o est� em curso. Termine-a antes ou cancele a opera��o ", "Display",JOptionPane.PLAIN_MESSAGE);
-        return;
-      }
-      //JOptionPane.showMessageDialog(null, "Apertou Alt+C");
-    }
-  }
-  //--------------------------------------------------
-  // Escolher ou Alterar Nome da Conta   Alt+N
-  public class EscolherOuAlterarNomeDaConta extends AbstractAction 
-  {
-    public EscolherOuAlterarNomeDaConta() 
-    {
-      putValue(NAME, "Nome da Conta");
-      putValue(MNEMONIC_KEY, new Integer(KeyEvent.VK_N));
-    }
-    public void actionPerformed(ActionEvent ae) 
-    {    
-      if(intStatus > 0)
-      {
-        JOptionPane.showMessageDialog(null,"Uma opera��o est� em curso. Termine-a antes ou cancele a opera��o ", "Display",JOptionPane.PLAIN_MESSAGE);
-        return;
-      }
-      //JOptionPane.showMessageDialog(null, "Apertou Alt+N");
-    }
-  }
-
-
-  //=================================================
-  public void mostrarPlanoDeContas()
-  {
-        //JOptionPane.showMessageDialog(null, "Apertou Alt+M");
-        if(intStatus > 0)
-        {
-          JOptionPane.showMessageDialog(null,"Uma opera��o est� em curso. Termine-a antes ou cancele a opera��o ", "Display",JOptionPane.PLAIN_MESSAGE);
-          return;
         }
-        //.............................
-        //new MostrarPlanoDeContasGui(conn);  
-
-  }
-  //====================================================
-
-  //---------------------------------------------------
-  public void bloquearCampos()
-  {
-    jtxfCodRed.setEditable(false);
-    jtxfCodRed.setBackground(Color.orange);
-
-    jtxfTipoConta.setEditable(false);
-    jtxfTipoConta.setBackground(Color.orange);
-
-    jtxfCodClassif.setEditable(false);
-    jtxfCodClassif.setBackground(Color.orange);
-
-    jtxfNomeConta.setEditable(false);
-    jtxfNomeConta.setBackground(Color.cyan);
-
-    jtxfProcurarCodRed.setEditable(true);
-    jtxfProcurarCodRed.setBackground(Color.white);
-
-    jtxfProcurarCodigoContabil.setEditable(true);
-    jtxfProcurarCodigoContabil.setBackground(Color.white);
-  }
-  
-  public void desBloquearCampos()
-  {
-
-    switch(intStatus)
-    {
-      case 1:
-         jchbxCodigoContabil.setSelected(false);
-         jchbxNomeDaConta.setSelected(false);
-         jtxfCodClassif.setEditable(false);
-         jtxfCodClassif.setBackground(Color.orange);
-
-         break;
-      case 2:
-         jchbxCodigoContabil.setSelected(true);
-         jchbxNomeDaConta.setSelected(true);
-         jtxfCodClassif.setEditable(true);           
-         jtxfCodClassif.setBackground(Color.white);  // se checkbox codigocontabil = marcado
-                                                     // .getState(true|false)
-         break;
+        if (m_dataPC.getRowCount() == 0) {
+            return;
+        }
+        if (intPosicao > 0) {
+            intPosicao--;
+        }
+        preencherCamposComPosicao(intPosicao);
     }
- 
-    jtxfCodRed.setEditable(false);
-    jtxfCodRed.setBackground(Color.orange);
 
-    jtxfTipoConta.setEditable(false);
-    jtxfTipoConta.setBackground(Color.orange);
+    public void seguinte() {
+        if (statusOperacao != STATUS_INATIVO) {
+            exibirPopupOperacaoEmCurso();
+            return;
+        }
+        int total = m_dataPC.getRowCount();
+        if (total == 0) {
+            return;
+        }
+        if (intPosicao < total - 1) {
+            intPosicao++;
+        }
+        preencherCamposComPosicao(intPosicao);
+    }
 
+    public void fim() {
+        if (statusOperacao != STATUS_INATIVO) {
+            exibirPopupOperacaoEmCurso();
+            return;
+        }
+        int total = m_dataPC.getRowCount();
+        if (total == 0) {
+            return;
+        }
+        intPosicao = total - 1;
+        preencherCamposComPosicao(intPosicao);
+    }
 
-    jtxfNomeConta.setEditable(true);
-    jtxfNomeConta.setBackground(Color.white);
+    public void acharCodigoReduzido() {
+        if (statusOperacao != STATUS_INATIVO) {
+            exibirPopupOperacaoEmCurso();
+            return;
+        }
+        String texto = jtxfProcurarCodRed.getText().trim();
+        if (texto.isEmpty()) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Informe um Código Reduzido para pesquisar.",
+                    "Pesquisa",
+                    JOptionPane.WARNING_MESSAGE
+            );
+            return;
+        }
+        int idx = m_dataPC.acharCodRed(texto);
+        if (idx < 0) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Código Reduzido '" + texto + "' não encontrado no Plano de Contas.",
+                    "Pesquisa",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+            return;
+        }
+        intPosicao = idx;
+        preencherCamposComPosicao(intPosicao);
+    }
 
-    jtxfProcurarCodRed.setEditable(true);
-    jtxfProcurarCodRed.setBackground(Color.cyan);
+    public void acharCodigoContabil() {
+        if (statusOperacao != STATUS_INATIVO) {
+            exibirPopupOperacaoEmCurso();
+            return;
+        }
+        String texto = jtxfProcurarCodigoContabil.getText().trim();
+        if (texto.isEmpty()) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Informe um Código de Classificação (Contábil) para pesquisar.",
+                    "Pesquisa",
+                    JOptionPane.WARNING_MESSAGE
+            );
+            return;
+        }
+        int idx = m_dataPC.acharCodContabil(texto);
+        if (idx < 0) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Código de Classificação '" + texto + "' não encontrado no Plano de Contas.",
+                    "Pesquisa",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+            return;
+        }
+        intPosicao = idx;
+        preencherCamposComPosicao(intPosicao);
+    }
 
-    jtxfProcurarCodigoContabil.setEditable(false);
-    jtxfProcurarCodigoContabil.setBackground(Color.cyan);
-  }
-  //-----------------------------------------------
-  //=========================================================
-  public void ativarConexaoFirebirdLancamentos() //Connection con)
-  {
-     //int intErro = 0;
-     //try
-     //{
-       //...............................................
-       //if(conn == null)
-       //{
-         //...............................................................
-         //try 
-        // {
-         //   ConectarFirebird fireBird  = new ConectarFirebird();
-         //   conn = fireBird.abrirBD();
-         //   if(conn == null)
-           // {
-           //   System.out.println("1. UParamVar conn igual null");
-           // }
-           // else
-         //   {
-         //     System.out.println("2. UParamVar conn NOT igual null");
-         //   }
-        // }
-       //  catch(Exception ex) 
-        // {
-        //   ex.printStackTrace();
-        // }
-         //.............................................
-       //} 
-       //else
-       //{
-       //  //System.out.println("3. UParamVar conn diferente de null");
-       //}  //fim if..else
-       //......................................................
-     //}  //Fim Try
-     //catch(Exception ex)  //SQLException ex) //
-     //{
-     //  System.out.println("(4) SQL Exception... 6. Erro dos Bravos -- UParamVar");
-     //  ex.printStackTrace();
-     //}
-     //--------------------------------------------------------
+    public void mostrarPlanoDeContas() {
+        if (statusOperacao != STATUS_INATIVO) {
+            exibirPopupOperacaoEmCurso();
+            return;
+        }
+        new MostrarPlanoDeContasGui(PlanoDeContasGui.this, "Mostrar Plano de Contas", "Versao JDialog");
+    }
 
-  } //Fim ativarConexaoFirebird
-  //==================================================================
+    // ==================== Controle Visual da Máquina de Estados ====================
 
+    private void aplicarEstado(int novoStatus) {
+        this.statusOperacao = novoStatus;
+        boolean emOperacao = (novoStatus != STATUS_INATIVO);
+        boolean temRegistros = m_dataPC.getRowCount() > 0;
 
+        switch (novoStatus) {
+            case STATUS_INCLUINDO -> {
+                jpnlStatus.setBackground(COR_INCLUINDO);
+                jlblStatus.setText("INCLUINDO");
+            }
+            case STATUS_ALTERANDO -> {
+                jpnlStatus.setBackground(COR_ALTERANDO);
+                jlblStatus.setText("ALTERANDO");
+            }
+            default -> {
+                jpnlStatus.setBackground(COR_INATIVO);
+                jlblStatus.setText("INATIVO");
+            }
+        }
 
-} //Fim PlanoDeContasGui
+        boolean tipoClassifEditavel = emOperacao && !classificacaoBloqueadaPorFilhos;
+        configurarCampo(jtxfTipoConta, tipoClassifEditavel, emOperacao && classificacaoBloqueadaPorFilhos);
+        configurarCampo(jtxfCodClassif, tipoClassifEditavel, emOperacao && classificacaoBloqueadaPorFilhos);
+        configurarCampo(jtxfNomeConta, emOperacao, false);
 
+        // Campos de pesquisa ativos somente em INATIVO
+        jtxfProcurarCodRed.setEditable(!emOperacao);
+        jtxfProcurarCodigoContabil.setEditable(!emOperacao);
 
-//=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=
+        // Botões de navegação e pesquisa bloqueados durante inclusão/alteração
+        boolean navegarAtivo = !emOperacao && temRegistros;
+        jbtnInicio.setEnabled(navegarAtivo);
+        jbtnAnterior.setEnabled(navegarAtivo);
+        jbtnSeguinte.setEnabled(navegarAtivo);
+        jbtnFim.setEnabled(navegarAtivo);
+        jbtnAcharCodigoReduzido.setEnabled(navegarAtivo);
+        jbtnAcharCodigoContabil.setEnabled(navegarAtivo);
+        jbtnMostrarPlanoContas.setEnabled(!emOperacao);
 
+        // Botões de operação conforme máquina de estados
+        jbtnIncluir.setEnabled(!emOperacao);
+        jbtnAlterar.setEnabled(!emOperacao && temRegistros);
+        jbtnExcluir.setEnabled(!emOperacao && temRegistros);
+        jbtnGravar.setEnabled(emOperacao);
+        jbtnCancelar.setEnabled(emOperacao);
+        jbtnVoltar.setEnabled(!emOperacao);
 
+        if (!temRegistros && !emOperacao) {
+            jlblPosicao.setText("0 registros");
+        }
+    }
+
+    private void configurarCampo(JTextField campo, boolean editavel, boolean bloqueioEstrutural) {
+        campo.setEditable(editavel);
+        if (editavel) {
+            campo.setBackground(COR_EDITAVEL);
+        } else if (bloqueioEstrutural) {
+            campo.setBackground(COR_IMUTAVEL);
+        } else {
+            campo.setBackground(COR_INATIVO);
+        }
+    }
+
+    private String[] capturarCampos() {
+        return new String[] {
+            jtxfCodRed.getText(),
+            jtxfTipoConta.getText(),
+            jtxfCodClassif.getText(),
+            jtxfNomeConta.getText(),
+            jtxfGrau.getText()
+        };
+    }
+
+    private void restaurarCampos(String[] valores) {
+        if (valores == null || valores.length < 5) {
+            return;
+        }
+        jtxfCodRed.setText(valores[0]);
+        jtxfTipoConta.setText(valores[1]);
+        jtxfCodClassif.setText(valores[2]);
+        jtxfNomeConta.setText(valores[3]);
+        jtxfGrau.setText(valores[4]);
+    }
+
+    private void limparCamposCadastro() {
+        jtxfCodRed.setText("");
+        jtxfTipoConta.setText("");
+        jtxfCodClassif.setText("");
+        jtxfNomeConta.setText("");
+        jtxfGrau.setText("");
+    }
+
+    private void exibirPopupOperacaoEmCurso() {
+        JOptionPane.showMessageDialog(
+                this,
+                "Há uma operação em curso.\nÉ necessário Gravar ou Cancelar antes de continuar ou sair.",
+                "Operação em Curso",
+                JOptionPane.WARNING_MESSAGE
+        );
+    }
+
+    private void exibirPopupNenhumaOperacao() {
+        JOptionPane.showMessageDialog(
+                this,
+                "Nenhuma operação está em curso.\nClique em Incluir ou Alterar antes de gravar.",
+                "Aviso",
+                JOptionPane.INFORMATION_MESSAGE
+        );
+    }
+
+    public static void main(String[] args) {
+        try {
+            UIManager.setLookAndFeel("javax.swing.plaf.metal.MetalLookAndFeel");
+        } catch (Exception ignored) {
+        }
+        SwingUtilities.invokeLater(() -> {
+            JFrame owner = new JFrame("Teste Plano de Contas");
+            owner.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+            new PlanoDeContasGui(owner, "Plano de Contas", "Java 17 + H2");
+            owner.dispose();
+            System.exit(0);
+        });
+    }
+}

@@ -467,7 +467,7 @@ public class UParamVar {
 
     /**
      * Determina o tipo da conta conforme a quantidade de grupos em relação à máscara:
-     * "R" (Raiz - 0 pontos), "A" (Analítica - último grau), "T" (Sintética/Totalizadora intermediária),
+     * "R" (Raiz - 0 pontos), "A" (Analítica - último grau), "S" (Sintética intermediária),
      * ou "#" se código em branco.
      */
     public String determinarTipoDeConta(String strCodContabil) {
@@ -482,7 +482,7 @@ public class UParamVar {
         if (pontosCodigo == 0) {
             return "R";
         }
-        return (pontosCodigo == pontosMascara) ? "A" : "T";
+        return (pontosCodigo == pontosMascara) ? "A" : "S";
     }
 
     public String textoDeErro(int intCodErro) {

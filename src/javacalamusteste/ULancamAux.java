@@ -6221,8 +6221,8 @@ public int importarLancamAuxNovo() throws FileNotFoundException //Connection con
                                             planoContasDados.setNOMEDACONTA(rspc.getString("NOMEDACONTA"));
                                             planoContasDados.setSALDOINICIACAO(rspc.getDouble("SALDOINICIACAO"));
                                             planoContasDados.setGRAU(rspc.getLong("GRAU"));
-                                            planoContasDados.setDATAINIC(rspc.getDate("DATAINIC"));
-                                            planoContasDados.setDATAFIN(rspc.getDate("DATAFIN"));
+                                            planoContasDados.setDATAINIC(rspc.getString("DATAINIC"));
+                                            planoContasDados.setDATAFIN(rspc.getString("DATAFIN"));
                                             planoContasDados.setSALDINICDEB(rspc.getDouble("SALDINICDEB"));
                                             planoContasDados.setSALDINICCRED(rspc.getDouble("SALDINICCRED"));
                                             planoContasDados.setMOVDEB(rspc.getDouble("MOVDEB"));

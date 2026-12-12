@@ -1149,19 +1149,13 @@ public class RelatorioPlanoDeContasGui extends JDialog //JFrame
          }
          break;
 
-      case 2: // imprime em impressora Matricial
-         PrinterMatrixPlanoDeContas printerMatricial = new PrinterMatrixPlanoDeContas();
-
-         intErro = printerMatricial.processarImpressaoMatricialPlanoDeContas(
-           conn        , 
-           strLinhasSql,
-           intMaxLinhas 
-           );
-         if(intErro > 0)
-         {
-           //JOptionPane.showMessageDialog(null,"Gui " + calamgeral.textoDeErro(intErro)  );
-           return intErro;
-         }
+      case 2: // Impressora matricial removida na migração para Java 17 + H2
+         JOptionPane.showMessageDialog(
+                 this,
+                 "O suporte a impressora matricial foi removido na versão Java 17.\n"
+                         + "Utilize a opção de Impressão em Arquivo ou Impressora Gráfica.",
+                 "Impressão Matricial Descontinuada",
+                 JOptionPane.INFORMATION_MESSAGE);
          break;
 
       case 3: // imprime em impressora Gr�fica
