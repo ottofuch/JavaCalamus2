@@ -1,26 +1,21 @@
-/*
- * To change this license header, choose License Headers in Project Properties.
- * To change this template file, choose Tools | Templates
- * and open the template in the editor.
- */
 package javacalamusteste;
 
 /**
- *
- * @author Otto
+ * Modelo de dados de um Histórico Contábil (tabela historicos no banco H2).
  */
 public class HistoricosDados {
-     Integer codigohistorico;
-     String textohistorico;
 
-    public HistoricosDados(int codigohistoric, String textohistorico)
-    {
-         this.codigohistorico  = codigohistorico;
-         this.textohistorico = textohistorico;    
+    private Integer codigohistorico;
+    private String textohistorico;
+
+    public HistoricosDados() {
+        this.codigohistorico = 0;
+        this.textohistorico = "";
     }
-    public HistoricosDados()
-    {
 
+    public HistoricosDados(int codigohistorico, String textohistorico) {
+        this.codigohistorico = codigohistorico;
+        this.textohistorico = textohistorico == null ? "" : textohistorico.trim();
     }
 
     public Integer getCodigohistorico() {
@@ -36,8 +31,6 @@ public class HistoricosDados {
     }
 
     public void setTextohistorico(String textohistorico) {
-        this.textohistorico = textohistorico;
+        this.textohistorico = textohistorico == null ? "" : textohistorico.trim();
     }
-  
-    
 }

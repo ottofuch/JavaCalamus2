@@ -1,1449 +1,819 @@
 package javacalamusteste;
 
-//HistoricosGui //28-01-2006 Dialog
-
-import java.awt.*;
-import java.awt.event.*;
-import javax.swing.*;
-import javax.swing.border.*;
-
-import java.awt.*;
-import java.awt.event.*;
-import java.util.*;
-import java.io.*;
-import java.sql.*;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.Frame;
+import java.awt.Rectangle;
+import java.awt.Toolkit;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.List;
+import javax.swing.AbstractAction;
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JTextField;
+import javax.swing.KeyStroke;
+import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
+import javax.swing.border.Border;
+import javax.swing.border.TitledBorder;
 
 /**
- * <p>Title: </p>
- * <p>Description: </p>
- * <p>Copyright: Copyright (c) 2004</p>
- * <p>Company: </p>
- * @author not attributable
- * @version 1.0
+ * Módulo de Cadastro e Manutenção de Históricos Contábeis (tabela historicos) no H2.
+ * Interface 100% em Java Swing puro (sem .form), Java 17 LTS.
  *
- * public class HistoricosGui extends JFrame
- *   public HistoricosGui()
- *   private void jbInit() throws Exception
- *   jbtnVoltar.addActionListener(new ActionListener()
- *   jbtnMostarHistoricos.addActionListener(new ActionListener()
- *   jbtnExecutaPesquisa.addActionListener(new ActionListener()
- *   jbtnAchar.addActionListener(new ActionListener()
- *   jbtnInicio.addActionListener(new java.awt.event.ActionListener()
- *   jbtnFim.addActionListener(new java.awt.event.ActionListener()
- *   jbtnAnterior.addActionListener(new java.awt.event.ActionListener()
- *   jbtnSeguinte.addActionListener(new java.awt.event.ActionListener()
- *   protected void processWindowEvent(WindowEvent e)
- *   public static void main(String[] args)
- *   public void retrieveDataHistoricos()
- *   public void retrieveDataHistoricosLTD( String strConsultaSQL ) throws SQLException, ClassNotFoundException
- *   void leArquivoIni() throws IOException
- *
- *class Historicos
- *   public Historicos(int intCodigoHistorico, String strTextoHistorico)
- *   public int getCodigo()
- *   public String getTexto()
- *
+ * Máquina de Estados padrão:
+ *   0 = INATIVO   (navegação/consulta - fundo ciano)
+ *   1 = INCLUINDO (novo registro      - fundo verde)
+ *   2 = ALTERANDO (edição existente   - fundo amarelo)
  */
+public class HistoricosGui extends JDialog {
 
-public class HistoricosGui extends JDialog //JFrame
-{
-  //--------------------------------------------
-  String strConsultaSQL  = "";
-  int intPosicao         = 0;
-  String nomeArq         = "JavaCalamus.ini";
-  String nomeServidor    = "";
-  String caminhoBD       = "";
-  int    CODIGOHISTORICO = 0;
-  String TEXTOHISTORICO  = "";
-  //--------------------------------------------
+    public static final int STATUS_INATIVO   = 0;
+    public static final int STATUS_INCLUINDO = 1;
+    public static final int STATUS_ALTERANDO = 2;
 
-  //String strConsultaSQL  = "";
-  int    intPosicaoAnt   = 0;
-  int    intPosicaoPosInclusao = 0;
+    private static final Color COR_INATIVO   = Color.CYAN;
+    private static final Color COR_INCLUINDO = Color.GREEN;
+    private static final Color COR_ALTERANDO = Color.YELLOW;
+    private static final Color COR_EDITAVEL  = Color.WHITE;
+    private static final Color COR_CODIGO    = Color.ORANGE;
 
-  int    MAX             = 0;
-  int    COUNT           = 0;
+    private static final String SQL_CARREGAR_HISTORICOS =
+            "SELECT codigohistorico, textohistorico FROM historicos ORDER BY codigohistorico";
 
-  int intCodigoHistoricoSeguinte = 0;
-  int intStatus          = 0; //0 = Inativo | 1 = Incluindo | 2 = Alterando
+    final HistoricosTableData m_HistoricosData = new HistoricosTableData();
+    private final UHistoricos uHistoricos = new UHistoricos();
 
-  //----------------------------------------------
+    int statusOperacao = STATUS_INATIVO;
+    int intPosicao = 0;
+    private int posicaoAnterior = 0;
+    private String[] snapshotCampos = new String[2];
 
-  JPanel contentPane;
-  JLabel jlblCodigoDoHistorico    = new JLabel();
-  JTextField jtxfCodigoHistorico  = new JTextField();
-  JLabel jlblTextoDoHistorico     = new JLabel();
-  JTextField jtxfTextoDoHistorico = new JTextField();
-  JPanel jpnlStatus               = new JPanel();
-  Border border1;
-  Border border2;
-  JPanel jpnlProcurar     = new JPanel();
-  Border border3;
-  JPanel jpnlNavegar      = new JPanel();
-  JPanel jpnlOperacoes    = new JPanel();
-  JLabel jlblStatus       = new JLabel();
-  JButton jbtnFim         = new JButton();
-  JButton jbtnSeguinte    = new JButton();
-  JButton jbtnInicio      = new JButton();
-  JButton jbtnAnterior    = new JButton();
-  JButton jbtnVoltar      = new JButton();
-  JButton jbtnCancelar    = new JButton();
-  JButton jbtnExcluir     = new JButton();
-  JButton jbtnGravar      = new JButton();
-  JButton jbtnAlterar     = new JButton();
-  JButton jbtnIncluir     = new JButton();
-  JTextField jtxfProcurar = new JTextField();
-  JButton jbtnAchar       = new JButton();
-  JLabel jlblOpcoes       = new JLabel();
-  Border border4;
-  TitledBorder titledBorder1;
-  JButton jbtnMostarHistoricos = new JButton();
+    // Campos de cadastro
+    final JTextField jtxfCodigoHistorico  = new JTextField();
+    final JTextField jtxfTextoDoHistorico = new JTextField();
 
-  HistoricosTableData m_HistoricosData; 
+    // Campos de pesquisa rápida
+    final JTextField jtxfProcurarCodigo = new JTextField();
+    final JTextField jtxfProcurarTexto  = new JTextField();
 
-  Connection conn = null;
-  String strMensagem = "";
+    // Painel de status e posição
+    final JPanel jpnlStatus = new JPanel();
+    final JLabel jlblStatus = new JLabel();
+    final JLabel jlblPosicao = new JLabel();
 
-  static MyOwnFocusTraversalPolicy newPolicy; 
-  //private Action MostrarPlanoContas = new MostrarPlanoContas();
+    // Botões de navegação
+    final JButton jbtnInicio   = new JButton("<<");
+    final JButton jbtnAnterior = new JButton("<");
+    final JButton jbtnSeguinte = new JButton(">");
+    final JButton jbtnFim      = new JButton(">>");
 
-  //====================================================
-  public HistoricosGui(Frame f, String title, String message)
-  {
-     super(f, title, true);
-     strMensagem = message;
-     executarHistoricosGui(conn);
-  }
-  //---------------------------------------------------
-  public HistoricosGui(Frame f, String title, String message, Connection con)
-  {
-     super(f, title, true);
-     strMensagem = message;
-     conn = con;
-     executarHistoricosGui(conn);
-  }
-  //---------------------------------------------------
-  public HistoricosGui(JDialog f, String title, String message, Connection con)
-  {
-     super(f, title, true);
-     strMensagem = message;
-     conn = con;
-     executarHistoricosGui(conn);
-  }
-  //----------------------------------------------------
-  public void executarHistoricosGui(Connection con)
-  {
-    enableEvents(AWTEvent.WINDOW_EVENT_MASK);
-    newPolicy = new MyOwnFocusTraversalPolicy();
+    // Botões de pesquisa e consulta
+    final JButton jbtnMostrarHistoricos = new JButton("Mostrar Históricos (F10)");
+    final JButton jbtnAcharCodigo       = new JButton("Achar");
+    final JButton jbtnAcharTexto        = new JButton("Achar");
 
-    KeyHandler listener = new KeyHandler();
-    this.addKeyListener(listener);
-    this.setFocusable(true);  
+    // Botões de operações
+    final JButton jbtnIncluir  = new JButton("Incluir (F5)");
+    final JButton jbtnAlterar  = new JButton("Alterar (F6)");
+    final JButton jbtnExcluir  = new JButton("Excluir (F3)");
+    final JButton jbtnGravar   = new JButton("Gravar (F8)");
+    final JButton jbtnCancelar = new JButton("Cancelar (F7)");
+    final JButton jbtnVoltar   = new JButton("Voltar (F4)");
 
-    try
-    {
-      //JOptionPane.showMessageDialog(null, strMensagem);
-      //---------------------- Acessando o Firebird -----------------------
-      if(conn == null)
-      try 
-      {
-        ativarConexaoFirebird();
-      }  //Fim Try
-      catch(Exception ex)  //SQLException ex) //
-      {
-        System.out.println("(2) SQL Exception... 6. Erro dos Bravos");
-        ex.printStackTrace();
-      }
-      //--------------------------------------------------------
-      Set forwardKeys = getFocusTraversalKeys( KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
-      Set newForwardKeys = new HashSet(forwardKeys);
-      newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
-      setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
-      this.setFocusTraversalPolicy(newPolicy);
-      //-------------------------------------------------
-      jbInit();
+    // ==================== Construtores ====================
+
+    public HistoricosGui(Frame f, String title, String message) {
+        this(f, title, true);
     }
-    catch(Exception e)
-    {
-      e.printStackTrace();
+
+    public HistoricosGui(Frame f, String title, String message, Connection con) {
+        this(f, title, true);
     }
-  }
 
-  //=================================================== 
-
-  //Component initialization
-  private void jbInit() throws Exception
-  {
-
-    m_HistoricosData = new HistoricosTableData();
-    //.......................................
-    Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
-    Dimension frameSize = this.getSize();
-    if (frameSize.height > screenSize.height)
-    {
-      frameSize.height = screenSize.height;
+    public HistoricosGui(JDialog f, String title, String message) {
+        super(f, title, true);
+        inicializar(true);
     }
-    if (frameSize.width > screenSize.width)
-    {
-      frameSize.width = screenSize.width;
+
+    public HistoricosGui(JDialog f, String title, String message, Connection con) {
+        super(f, title, true);
+        inicializar(true);
     }
-//    this.setLocation(100,100); //(screenSize.width - frameSize.width) / 2, (screenSize.height - frameSize.height) / 2);
-    this.setLocation(650,350); 
-    this.setSize(606, 550); //460);
 
-    //.......................................
-
-    contentPane = (JPanel) this.getContentPane();
-    border1 = BorderFactory.createLineBorder(SystemColor.controlText,1);
-    border2 = BorderFactory.createLineBorder(SystemColor.controlText,1);
-    border3 = new TitledBorder(BorderFactory.createLineBorder(SystemColor.controlText,1)," Procurar ");
-    border4 = BorderFactory.createLineBorder(Color.black,2);
-    titledBorder1 = new TitledBorder(border4,"Opera��es");
-    jlblCodigoDoHistorico.setText("C�digo do Hist�rico");
-    jlblCodigoDoHistorico.setBounds(new Rectangle(46, 29, 120 /*100*/, 15));
-    contentPane.setLayout(null);
-
-    this.setSize(new Dimension(620 /*591*/, 376));
-    this.setTitle("Historicos 28-01-2006 Dialog");
-
-    jtxfCodigoHistorico.setText("");
-    jtxfCodigoHistorico.setEditable(false);
-    jtxfCodigoHistorico.setBounds(new Rectangle( 163 , 26, 57, 21));
-    jtxfCodigoHistorico.setBackground(Color.orange);
-
-
-
-    jbtnMostarHistoricos.setBounds(new Rectangle(385, 27, 171 /*151*/, 25));
-    jbtnMostarHistoricos.setMargin(new Insets(2, 1, 2, 1));
-    jbtnMostarHistoricos.setRolloverEnabled(false);
-    jbtnMostarHistoricos.setText("Mostrar Hist�ricos F10");
-    jbtnMostarHistoricos.setFont(new java.awt.Font("Dialog", 0, 12));
-    jbtnMostarHistoricos.setFocusable(false);
-
-    jlblTextoDoHistorico.setText("Texto do Hist�rico");
-    jlblTextoDoHistorico.setBounds(new Rectangle( 44, 68, 104 /*94*/, 15));
-    jlblTextoDoHistorico.setFont(new java.awt.Font("Dialog", 0, 12));
-
-    jtxfTextoDoHistorico.setBounds(new Rectangle( 164 /*154*/, 66, 393, 21));
-    jtxfTextoDoHistorico.setEditable(false);
-    jtxfTextoDoHistorico.setBackground(Color.cyan);
-
-
-    jpnlStatus.setBackground(Color.cyan); //.setOpaque(true);
-    jpnlStatus.setBorder(BorderFactory.createLineBorder(Color.black));
-    jpnlStatus.setBounds(new Rectangle(114, 117, 139, 39));
-    jpnlStatus.setLayout(null);
-    jpnlProcurar.setBackground(new Color(105, 144, 146));
-    jpnlProcurar.setBorder(border3);
-    jpnlProcurar.setBounds(new Rectangle(392, 106, 130, 101));
-    jpnlProcurar.setLayout(null);
-    jpnlNavegar.setBackground(new Color(158, 164, 0));
-    jpnlNavegar.setBorder(titledBorder1);
-    jpnlNavegar.setBounds(new Rectangle(17 /*27*/, 262, 580/*552*/, 71));
-    jpnlNavegar.setLayout(null);
-    jpnlOperacoes.setBackground(Color.lightGray);
-    jpnlOperacoes.setBorder(BorderFactory.createLineBorder(Color.black));
-    jpnlOperacoes.setBounds(new Rectangle(66, 205,228, 38));
-    jpnlOperacoes.setLayout(null);
-
-    jlblStatus.setFont(new java.awt.Font("Dialog", 1, 18));
-    jlblStatus.setHorizontalAlignment(SwingConstants.CENTER);
-    jlblStatus.setText("Inativo");
-    //jlblStatus.setOpaque(true); 
-    jlblStatus.setBounds(new Rectangle(16, 11, 100, 15));
-    //.setFont(new java.awt.Font("Dialog", 0, 12));
-
-
-    jbtnFim.setBounds(new Rectangle(162, 6, 47, 25));
-    jbtnFim.setMargin(new Insets(2, 1, 2, 1));
-    jbtnFim.setText(">>");
-    jbtnFim.setFont(new java.awt.Font("Dialog", 0, 12));
-    jbtnFim.setFocusable(false);
-
-    jbtnSeguinte.setBounds(new Rectangle(116, 6, 41, 25));
-    jbtnSeguinte.setMargin(new Insets(2, 1, 2, 1));
-    jbtnSeguinte.setText(">");
-    jbtnSeguinte.setFont(new java.awt.Font("Dialog", 0, 12));
-    jbtnSeguinte.setFocusable(false);
-
-    jbtnInicio.setBounds(new Rectangle(18, 6, 47, 25));
-    jbtnInicio.setMargin(new Insets(2, 1, 2, 1));
-    jbtnInicio.setText("<<");
-    jbtnInicio.setFont(new java.awt.Font("Dialog", 0, 12));
-    jbtnInicio.setFocusable(false);
-
-    jbtnAnterior.setBounds(new Rectangle(70, 6, 41, 25));
-    jbtnAnterior.setMargin(new Insets(2, 1, 2, 1));
-    jbtnAnterior.setText("<");
-    jbtnAnterior.setFont(new java.awt.Font("Dialog", 0, 12));
-    jbtnAnterior.setFocusable(false);
-
-    jbtnVoltar.setBounds(new Rectangle(471, 26, 79, 25));
-    jbtnVoltar.setMargin(new Insets(2, 1, 2, 1));
-    jbtnVoltar.setText("Voltar F4");
-    jbtnVoltar.setFont(new java.awt.Font("Dialog", 0, 12));
-    jbtnVoltar.setFocusable(false);
-
-    jbtnCancelar.setBounds(new Rectangle(373, 26, 93, 25));
-    jbtnCancelar.setMargin(new Insets(2, 1, 2, 1));
-    jbtnCancelar.setText("Cancelar F7");
-    jbtnCancelar.setFont(new java.awt.Font("Dialog", 0, 12));
-    jbtnCancelar.setFocusable(false);
-
-    jbtnExcluir.setBounds(new Rectangle(287, 26, 81, 25));
-    jbtnExcluir.setMargin(new Insets(2, 1, 2, 1));
-    jbtnExcluir.setText("Excluir F9");
-    jbtnExcluir.setFont(new java.awt.Font("Dialog", 0, 12));
-    jbtnExcluir.setFocusable(false);
-
-    jbtnGravar.setBounds(new Rectangle(199, 26, 83, 25));
-    jbtnGravar.setMargin(new Insets(2, 1, 2, 1));
-    jbtnGravar.setText("Gravar F8");
-    jbtnGravar.setFont(new java.awt.Font("Dialog", 0, 12));
-    jbtnGravar.setFocusable(false);
-
-    jbtnAlterar.setBounds(new Rectangle(111, 26, 83, 25));
-    jbtnAlterar.setMargin(new Insets(2, 1, 2, 1));
-    jbtnAlterar.setText("Alterar F6");
-    jbtnAlterar.setFont(new java.awt.Font("Dialog", 0, 12));
-    jbtnAlterar.setFocusable(false);
-
-    jbtnIncluir.setBounds(new Rectangle(29, 26, 77, 25));
-    jbtnIncluir.setMargin(new Insets(2, 1, 2, 1));
-    jbtnIncluir.setText("Incluir F5");
-    jbtnIncluir.setFont(new java.awt.Font("Dialog", 0, 12));
-    jbtnIncluir.setFocusable(false);
-
-    jtxfProcurar.setText(" ");
-    jtxfProcurar.setBounds(new Rectangle(41, 26, 48, 21));
-    jtxfProcurar.setEditable(true);
-    jtxfProcurar.setBackground(Color.white);
-
-    jbtnAchar.setBounds(new Rectangle(29, 60, 73, 25));
-    jbtnAchar.setMargin(new Insets(2, 1, 2, 1));
-    jbtnAchar.setText("Achar F3");
-    jbtnAchar.setFont(new java.awt.Font("Dialog", 0, 12));
-    jbtnAchar.setFocusable(false);
-
-    jlblOpcoes.setHorizontalAlignment(SwingConstants.CENTER);
-    jlblOpcoes.setText("Home       PgDwn       PgUp        End");
-    jlblOpcoes.setVerticalTextPosition(javax.swing.SwingConstants.CENTER);
-    jlblOpcoes.setBounds(new Rectangle(64, 184, 222, 14));
-    jlblOpcoes.setFont(new java.awt.Font("Dialog", 0, 12));
-
-    //jbtnMostarHistoricos.setBounds(new Rectangle(317, 20, 216, 28));
-    //jbtnMostarHistoricos.setText("Mostrar Hist�ricos F10");
-    jpnlOperacoes.add(jbtnInicio, null);
-    jpnlOperacoes.add(jbtnAnterior, null);
-    jpnlOperacoes.add(jbtnSeguinte, null);
-    jpnlOperacoes.add(jbtnFim, null);
-    contentPane.add(jpnlNavegar, null);
-    jpnlNavegar.add(jbtnIncluir, null);
-    jpnlNavegar.add(jbtnAlterar, null);
-    jpnlNavegar.add(jbtnGravar, null);
-    jpnlNavegar.add(jbtnExcluir, null);
-    jpnlNavegar.add(jbtnCancelar, null);
-    jpnlNavegar.add(jbtnVoltar, null);
-    contentPane.add(jlblOpcoes, null);
-    jpnlProcurar.add(jtxfProcurar, null);
-    jpnlProcurar.add(jbtnAchar, null);
-    contentPane.add(jbtnMostarHistoricos, null);
-    contentPane.add(jpnlStatus, null);
-    jpnlStatus.add(jlblStatus, null);
-    contentPane.add(jpnlOperacoes, null);
-    contentPane.add(jlblTextoDoHistorico, null);
-    contentPane.add(jtxfTextoDoHistorico, null);
-    contentPane.add(jtxfCodigoHistorico, null);
-    contentPane.add(jlblCodigoDoHistorico, null);
-    contentPane.add(jpnlProcurar, null);
-
-    //this.setVisible(true);
-
-    //-----------------------------------------------------------
-    jbtnVoltar.addActionListener(new java.awt.event.ActionListener() //ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-        voltar();  
-      }
-    });
-    //--------------------------------------
-    //..................................
-    jbtnMostarHistoricos.addActionListener(new java.awt.event.ActionListener() //ActionListener()
-    {
-      public void actionPerformed(ActionEvent evt)
-      {
-        mostarHistoricos();        
-      }
-    });
-    //..................................
-    //..................................
-
-    jbtnAchar.addActionListener(new java.awt.event.ActionListener() //ActionListener()
-    {
-       public void actionPerformed(ActionEvent evt)
-       {
-         achar();           
-       }
-     });
-
-
-
-    //====================================================
-    //.......................................
-
-   jbtnInicio.addActionListener(new java.awt.event.ActionListener()
-   {
-      public void actionPerformed(ActionEvent evt)
-      {
-        inicio(); 
-      }
-   });
-   //---------------------------------------------------
-   jbtnFim.addActionListener(new java.awt.event.ActionListener()
-   {
-     public void actionPerformed(ActionEvent evt)
-     {
-        fim();
-     }
-   });
-   //----------------------------
-   jbtnAnterior.addActionListener(new java.awt.event.ActionListener()
-   {
-     public void actionPerformed(ActionEvent evt)
-     {
-        anterior();
-     }
-   });
-   //---------------------------------------------
-   jbtnSeguinte.addActionListener(new java.awt.event.ActionListener()
-   {
-      public void actionPerformed(ActionEvent evt)
-      {
-        seguinte(); 
-      }
-    });
-    //.......................................
-    //=====================================================
-      //==================== jbtnIncluir ====================
- 
-       jbtnIncluir.addActionListener(new java.awt.event.ActionListener()
-       {
-          public void actionPerformed(ActionEvent evt)
-          {  
-              incluir();
-          }
-       });
-       //..................... fim Incluir ......................
-
-
-       //====================== Alterar ========================
-       jbtnAlterar.addActionListener(new java.awt.event.ActionListener()
-       {
-           public void actionPerformed(ActionEvent evt)
-           {  
-             alterar();
-         }
-       });
-       //-------------------- fim Alterar -----------------------
-       //===================== Gravar ===========================
-       jbtnGravar.addActionListener(new java.awt.event.ActionListener()
-       {
-         public void actionPerformed(ActionEvent evt)
-         {  
-            gravar();
-         }
-       });
-       //.................... fim Gravar .........................
-
-       //====================== Excluir ==========================
-       jbtnExcluir.addActionListener(new java.awt.event.ActionListener()
-       {
-         public void actionPerformed(ActionEvent evt)
-         {
-            excluir();
-         }
-      });
-
-       //....................... fim Excluir .....................
-
-       //==================== Cancelar ===========================
-       jbtnCancelar.addActionListener(new java.awt.event.ActionListener()
-       {
-         public void actionPerformed(ActionEvent evt)
-         {  
-            cancelar();
-         }
-      });
-
-      //..................... fim Cancelar ........................
-
-      //====================================================
-      //###########################################################
-      UHistoricos historicos = new UHistoricos();
-      HistoricosDados historicDados = new  HistoricosDados();
-      if(historicos.contarLinhasTabelaHistoricos(conn) < 1)
-      {
-        JOptionPane.showMessageDialog(null,"A tabela Historicos est� vazia");
-      }
-      else
-      {
-        //..........................................
-        //strConsultaSQL = "Select * from historicos";
-        //retrieveDataHistoricos();
-        //...........................................
-        intPosicao = 1;
-        //int    intCodigoHistorico = 0;
-        //String strCodigoHistorico = "";
-        //String strTextoHistorico  = "";
-        //...............................................
-        //HistoricosData h = (HistoricosData)m_HistoricosData.getPosicaoAt(intPosicao); 
-        historicDados = historicos.consultIdEmUmReg(intPosicao);
-        //----------------------------------------------
-        //jtxfCodigoHistorico.setText(strCodigoHistorico.valueOf(h.getCodigo()));
-        //jtxfTextoDoHistorico.setText(h.getTexto() );
-        jtxfCodigoHistorico.setText( Integer. toString(historicDados.getCodigohistorico()));  //strCodigoHistorico.valueOf(h.getCodigo()));
-        jtxfTextoDoHistorico.setText(historicDados.getTextohistorico());    //h.getTexto() );
-        //...............................................
-        //String strPosicao = "";
-        //..........................................
-      }
-      this.setFocusTraversalPolicy(newPolicy);
-
-      //###########################################################
-
-      this.setVisible(true);
-
-  }  // fim init
-
-  //====================== Rotinas Auxiliares =====================
-
-    public int  acharPosicao(int intPosicaoPosExclusao)
-    {
-           // . . . . . . . . . . . . . . . . . . . . . .
-           Enumeration enumer = m_HistoricosData.m_vector.elements();
-           int    intCodigoHistorico = 0;
-           int    intH = 0;
-           String strCodigoHistorico = "";
-           String strTextoHistorico  = "";
-           //...............................................
-           int intIteracoes = 0;
-
-           while(enumer.hasMoreElements())
-           {
-              enumer.nextElement();
- //             Historicos h = (Historicos)m_HistoricosData.m_vector.get(intIteracoes);
- //             if(h.getCodigo() == intPosicaoPosExclusao)
- //             {
- //               return  intIteracoes;
- //             }
- //             intIteracoes += 1;
-           }
-           //==================================================
-           return -1; // intIteracoes;
-
+    /**
+     * Construtor interno para testes automatizados sem bloqueio modal.
+     */
+    HistoricosGui(Frame f, String title, boolean exibirAutomaticamente) {
+        super(f, title, true);
+        inicializar(exibirAutomaticamente);
     }
-  //====================== Fim Rotinas Auxiliares =================
 
+    private void inicializar(boolean exibirAutomaticamente) {
+        montarInterface();
+        carregarHistoricos(-1);
+        configurarAtalhosTeclado();
 
-
-
-  //------------------------------------
-  //Overridden so we can exit when window is closed
-  protected void processWindowEvent(WindowEvent e)
-  {
-    super.processWindowEvent(e);
-    if (e.getID() == WindowEvent.WINDOW_CLOSING)
-    {
-      dispose(); //System.exit(0);
-    }
-  }
-
-     //=========================================================
-
-  public void ativarConexaoFirebird() //Connection con)
-  {
-     //int intErro = 0;
-  
-     try
-     {
-       //...............................................
-       if(conn == null)
-       {
-         //...............................................................
-         try 
-         {
-            ConectarFirebird fireBird  = new ConectarFirebird();
-            conn = fireBird.abrirBD();
-            if(conn == null)
-            {
-              System.out.println("1. UParamVar conn igual null");
+        setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent e) {
+                voltar();
             }
-            else
-            {
-              System.out.println("2. UParamVar conn NOT igual null");
+        });
+
+        if (exibirAutomaticamente) {
+            setVisible(true);
+        }
+    }
+
+    // ==================== Montagem da Interface Swing Pura ====================
+
+    private void montarInterface() {
+        setTitle("Calamus 2 - Históricos Contábeis (Java 17 + H2)");
+        setSize(new Dimension(650, 410));
+        setResizable(false);
+        Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
+        setLocation((screen.width - getWidth()) / 2, (screen.height - getHeight()) / 2);
+
+        JPanel contentPane = new JPanel(null);
+        setContentPane(contentPane);
+
+        Font fonteLabel = new Font("Dialog", Font.PLAIN, 12);
+        Font fonteDica  = new Font("Dialog", Font.ITALIC, 11);
+        Border bordaLinha = BorderFactory.createLineBorder(Color.DARK_GRAY, 1);
+
+        // ===== Linha 1: Código do Histórico + Status + Mostrar Históricos =====
+        JLabel lblCodigo = new JLabel("Código do Histórico:");
+        lblCodigo.setFont(fonteLabel);
+        lblCodigo.setBounds(22, 24, 130, 22);
+        contentPane.add(lblCodigo);
+
+        jtxfCodigoHistorico.setBounds(155, 24, 65, 22);
+        jtxfCodigoHistorico.setEditable(false);
+        jtxfCodigoHistorico.setBackground(COR_CODIGO);
+        jtxfCodigoHistorico.setHorizontalAlignment(SwingConstants.RIGHT);
+        jtxfCodigoHistorico.setFocusable(false);
+        contentPane.add(jtxfCodigoHistorico);
+
+        jpnlStatus.setLayout(new BorderLayout());
+        jpnlStatus.setBorder(BorderFactory.createLineBorder(Color.BLACK, 1));
+        jpnlStatus.setBounds(new Rectangle(236, 16, 155, 42));
+        jlblStatus.setFont(new Font("Dialog", Font.BOLD, 16));
+        jlblStatus.setHorizontalAlignment(SwingConstants.CENTER);
+        jpnlStatus.add(jlblStatus, BorderLayout.CENTER);
+        contentPane.add(jpnlStatus);
+
+        jbtnMostrarHistoricos.setFont(new Font("Dialog", Font.PLAIN, 12));
+        jbtnMostrarHistoricos.setBounds(408, 22, 212, 28);
+        jbtnMostrarHistoricos.setFocusable(false);
+        contentPane.add(jbtnMostrarHistoricos);
+
+        // ===== Linha 2: Texto do Histórico =====
+        JLabel lblTexto = new JLabel("Texto do Histórico:");
+        lblTexto.setFont(fonteLabel);
+        lblTexto.setBounds(22, 74, 130, 22);
+        contentPane.add(lblTexto);
+
+        jtxfTextoDoHistorico.setBounds(155, 74, 465, 22);
+        jtxfTextoDoHistorico.setToolTipText("Obrigatório, único e com no máximo 40 caracteres");
+        contentPane.add(jtxfTextoDoHistorico);
+
+        JLabel lblDicaTexto = new JLabel("Obrigatório, máximo 40 caracteres (não permite textos duplicados).");
+        lblDicaTexto.setFont(fonteDica);
+        lblDicaTexto.setForeground(Color.DARK_GRAY);
+        lblDicaTexto.setBounds(155, 98, 360, 18);
+        contentPane.add(lblDicaTexto);
+
+        jlblPosicao.setFont(fonteDica);
+        jlblPosicao.setHorizontalAlignment(SwingConstants.RIGHT);
+        jlblPosicao.setBounds(490, 98, 130, 18);
+        contentPane.add(jlblPosicao);
+
+        // ===== Navegação (<< < > >>) =====
+        JPanel jpnlNavegar = new JPanel(new FlowLayout(FlowLayout.CENTER, 6, 7));
+        jpnlNavegar.setBackground(Color.LIGHT_GRAY);
+        jpnlNavegar.setBorder(bordaLinha);
+        jpnlNavegar.setBounds(22, 128, 240, 44);
+        for (JButton b : List.of(jbtnInicio, jbtnAnterior, jbtnSeguinte, jbtnFim)) {
+            b.setFont(new Font("Dialog", Font.BOLD, 11));
+            b.setPreferredSize(new Dimension(50, 26));
+            b.setFocusable(false);
+            jpnlNavegar.add(b);
+        }
+        contentPane.add(jpnlNavegar);
+
+        // ===== Pesquisa Rápida por Código e por Texto =====
+        JPanel jpnlProcCodigo = new JPanel(null);
+        jpnlProcCodigo.setBackground(new Color(105, 144, 146));
+        jpnlProcCodigo.setBorder(new TitledBorder(bordaLinha, " Procurar por Código "));
+        jpnlProcCodigo.setBounds(22, 182, 240, 74);
+
+        jtxfProcurarCodigo.setBounds(12, 30, 120, 24);
+        jtxfProcurarCodigo.setToolTipText("Digite o código numérico do histórico");
+        jpnlProcCodigo.add(jtxfProcurarCodigo);
+
+        jbtnAcharCodigo.setBounds(142, 30, 84, 24);
+        jbtnAcharCodigo.setFocusable(false);
+        jpnlProcCodigo.add(jbtnAcharCodigo);
+        contentPane.add(jpnlProcCodigo);
+
+        JPanel jpnlProcTexto = new JPanel(null);
+        jpnlProcTexto.setBackground(new Color(105, 144, 146));
+        jpnlProcTexto.setBorder(new TitledBorder(bordaLinha, " Procurar por Texto do Histórico "));
+        jpnlProcTexto.setBounds(280, 128, 340, 128);
+
+        JLabel lblProcTexto = new JLabel("Trecho do texto:");
+        lblProcTexto.setForeground(Color.WHITE);
+        lblProcTexto.setFont(fonteLabel);
+        lblProcTexto.setBounds(14, 28, 180, 20);
+        jpnlProcTexto.add(lblProcTexto);
+
+        jtxfProcurarTexto.setBounds(14, 54, 215, 24);
+        jtxfProcurarTexto.setToolTipText("Busca parcial ignorando maiúsculas/minúsculas");
+        jpnlProcTexto.add(jtxfProcurarTexto);
+
+        jbtnAcharTexto.setBounds(240, 54, 84, 24);
+        jbtnAcharTexto.setFocusable(false);
+        jpnlProcTexto.add(jbtnAcharTexto);
+
+        JLabel lblDicaBusca = new JLabel("Clique novamente em Achar para próxima ocorrência.");
+        lblDicaBusca.setForeground(Color.WHITE);
+        lblDicaBusca.setFont(fonteDica);
+        lblDicaBusca.setBounds(14, 88, 310, 18);
+        jpnlProcTexto.add(lblDicaBusca);
+        contentPane.add(jpnlProcTexto);
+
+        // ===== Barra de Operações =====
+        JPanel jpnlOperacoes = new JPanel(new FlowLayout(FlowLayout.CENTER, 8, 10));
+        jpnlOperacoes.setBackground(new Color(158, 164, 0));
+        jpnlOperacoes.setBorder(new TitledBorder(BorderFactory.createLineBorder(Color.BLACK, 2), " Operações "));
+        jpnlOperacoes.setBounds(22, 272, 598, 76);
+
+        Font fonteBtn = new Font("Dialog", Font.PLAIN, 12);
+        for (JButton b : List.of(jbtnIncluir, jbtnAlterar, jbtnExcluir, jbtnGravar, jbtnCancelar, jbtnVoltar)) {
+            b.setFont(fonteBtn);
+            b.setFocusable(false);
+            jpnlOperacoes.add(b);
+        }
+        contentPane.add(jpnlOperacoes);
+
+        // ===== Listeners =====
+        jbtnInicio.addActionListener(e -> inicio());
+        jbtnAnterior.addActionListener(e -> anterior());
+        jbtnSeguinte.addActionListener(e -> seguinte());
+        jbtnFim.addActionListener(e -> fim());
+
+        jbtnMostrarHistoricos.addActionListener(e -> mostrarHistoricos());
+        jbtnAcharCodigo.addActionListener(e -> acharPorCodigo());
+        jbtnAcharTexto.addActionListener(e -> acharPorTexto());
+        jtxfProcurarCodigo.addActionListener(e -> acharPorCodigo());
+        jtxfProcurarTexto.addActionListener(e -> acharPorTexto());
+
+        jbtnIncluir.addActionListener(e -> incluir());
+        jbtnAlterar.addActionListener(e -> alterar());
+        jbtnExcluir.addActionListener(e -> excluir());
+        jbtnGravar.addActionListener(e -> gravar());
+        jbtnCancelar.addActionListener(e -> cancelar());
+        jbtnVoltar.addActionListener(e -> voltar());
+
+        for (JButton b : List.of(
+                jbtnIncluir, jbtnAlterar, jbtnExcluir, jbtnVoltar,
+                jbtnInicio, jbtnAnterior, jbtnSeguinte, jbtnFim,
+                jbtnAcharCodigo, jbtnAcharTexto, jbtnMostrarHistoricos)) {
+            registrarAlertaCliqueBloqueado(b, true);
+        }
+        registrarAlertaCliqueBloqueado(jbtnGravar, false);
+    }
+
+    private void registrarAlertaCliqueBloqueado(JButton botao, boolean bloquearEmOperacao) {
+        botao.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                if (botao.isEnabled()) {
+                    return;
+                }
+                if (bloquearEmOperacao && statusOperacao != STATUS_INATIVO) {
+                    exibirPopupOperacaoEmCurso();
+                } else if (!bloquearEmOperacao && statusOperacao == STATUS_INATIVO) {
+                    exibirPopupNenhumaOperacao();
+                }
             }
-         }
-         catch(Exception ex) 
-         {
-           ex.printStackTrace();
-         }
-         //.............................................
-       } 
-       else
-       {
-         //System.out.println("3. UParamVar conn diferente de null");
-       }  //fim if..else
-       //......................................................
-     }  //Fim Try
-     catch(Exception ex)  //SQLException ex) //
-     {
-       System.out.println("(4) SQL Exception... 6. Erro dos Bravos -- UParamVar");
-       ex.printStackTrace();
-     }
-     finally {
-			if (conn != null) {
-				try {
-					conn.close(); // <-- This is important
-				} catch (SQLException e) {
-					// handle exception 
-				}
-			}
-		}
-     //--------------------------------------------------------
-
-  } //Fim ativarConexaoFirebird
-
-
-
-  //============================================================
-  //Main method
-  public static void main(String[] args)
-  {
-    try
-    {
-      //UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
-      UIManager.setLookAndFeel("javax.swing.plaf.metal.MetalLookAndFeel");
-    }
-    catch(Exception e)
-    {
-      e.printStackTrace();
-    }
-    //........................................
-    final JFrame f = new JFrame("Test SimpleConfirmDialog");
-    f.addWindowListener(new WindowAdapter() 
-    {
-      public void windowClosing(WindowEvent evt) 
-      {
-        System.exit(0);
-      }
-    });
-    JButton button = new JButton("Press for dialog");
-    f.getContentPane().add(button, BorderLayout.CENTER);
-    final Connection con = null;
-
-    button.addActionListener(new java.awt.event.ActionListener() 
-    {
-       public void actionPerformed(ActionEvent evt) 
-       {
-          HistoricosGui d = new HistoricosGui(f, "Historicos",
-                                  "Versao JDialog", con); 
-       }
-    });
-     f.pack();
-     f.setVisible(true);
-     f.setLocationRelativeTo(null);
-    //.........................................
-
-    //new HistoricosGui();
-  }  //----------------------------------------------------------
-  //---------------------------------------------------
-  public void bloquearCampos()
-  {
-    jtxfTextoDoHistorico.setEditable(false);
-    jtxfTextoDoHistorico.setBackground(Color.cyan);
-
-    jtxfProcurar.setEditable(true);
-    jtxfProcurar.setBackground(Color.white);
-
-  }
-  
-  public void desBloquearCampos()
-  {
-    jtxfTextoDoHistorico.setEditable(true);
-    jtxfTextoDoHistorico.setBackground(Color.white);
-
-    jtxfProcurar.setEditable(false);
-    jtxfProcurar.setBackground(Color.cyan);
-  }
-  //-----------------------------------------------
-
-
-
-
-  public void retrieveDataHistoricos()
-  {
-         strConsultaSQL = "SELECT * from Historicos";
-         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-         try
-         {
-           //m_data.retrieveDataPCLTD(strConsultaSQL);
-           m_HistoricosData.retrieveDataHistoricosLTD(strConsultaSQL, conn);
-         }
-         catch(Exception ex)
-         {
-           JOptionPane.showMessageDialog(null, "Error retrieving data: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-         }
-
-         setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-         //JOptionPane.showMessageDialog(MostrarPlanoDeContasGui.this, "Ponto 3" , "Error", JOptionPane.ERROR_MESSAGE);
-
-  }
-  //
-
-
- //............................................
-
-
-
-  //============================================================================
-
-  class MyOwnFocusTraversalPolicy extends FocusTraversalPolicy 
-  { 
-
-       public Component getComponentAfter(Container focusCycleRoot, Component aComponent) 
-       {
-
-         if(
-            aComponent.equals(jtxfCodigoHistorico ) ||
-            aComponent.equals(jtxfTextoDoHistorico) ||
-            aComponent.equals(jtxfProcurar        ) ||
-            aComponent.equals(jbtnFim             ) ||
-            aComponent.equals(jbtnSeguinte        ) ||
-            aComponent.equals(jbtnInicio          ) ||
-            aComponent.equals(jbtnAnterior        ) ||
-            aComponent.equals(jbtnVoltar          ) ||
-            aComponent.equals(jbtnCancelar        ) ||
-            aComponent.equals(jbtnExcluir         ) ||
-            aComponent.equals(jbtnGravar          ) ||
-            aComponent.equals(jbtnAlterar         ) ||
-            aComponent.equals(jbtnIncluir         ) ||
-            aComponent.equals(jtxfProcurar        ) ||
-            aComponent.equals(jbtnAchar           ) ||
-            aComponent.equals(jbtnMostarHistoricos) )
-         {
-           return HistoricosGui.this;
-         }
-
-         return jtxfTextoDoHistorico; 
-
-     } 
-
-     public Component getComponentBefore(Container focusCycleRoot, Component aComponent) 
-     {
-         if ( 
-            aComponent.equals(jtxfCodigoHistorico ) ||
-            aComponent.equals(jtxfTextoDoHistorico) ||
-            aComponent.equals(jtxfProcurar        ) ||
-            aComponent.equals(jbtnFim             ) ||
-            aComponent.equals(jbtnSeguinte        ) ||
-            aComponent.equals(jbtnInicio          ) ||
-            aComponent.equals(jbtnAnterior        ) ||
-            aComponent.equals(jbtnVoltar          ) ||
-            aComponent.equals(jbtnCancelar        ) ||
-            aComponent.equals(jbtnExcluir         ) ||
-            aComponent.equals(jbtnGravar          ) ||
-            aComponent.equals(jbtnAlterar         ) ||
-            aComponent.equals(jbtnIncluir         ) ||
-            aComponent.equals(jtxfProcurar        ) ||
-            aComponent.equals(jbtnAchar           ) ||
-            aComponent.equals(jbtnMostarHistoricos) )
-         {
-           return HistoricosGui.this;
-         }
-         return jtxfTextoDoHistorico; 
-     }
-
-     public Component getDefaultComponent(Container focusCycleRoot) 
-     {
-           return HistoricosGui.this;
-     } 
-     
-     public Component getLastComponent(Container focusCycleRoot) 
-     {
-           return jtxfTextoDoHistorico;
-     }
-
-     public Component getFirstComponent(Container focusCycleRoot) 
-     { 
-           return jtxfTextoDoHistorico;
-     }
-
-   }
-
-  //=================================================
-//  jbtnInicio           Home
-//  jbtnSeguinte         Page Up
-//  jbtnAnterior         Page Down
-//  jbtnFim              End     
-//  jbtnAchar            F3
-//  jbtnVoltar           F4
-//  jbtnIncluir          F5
-//  jbtnAlterar          F6
-//  jbtnCancelar         F7
-//  jbtnGravar           F8
-//  jbtnExcluir          F9
-//  jbtnMostarHistoricos F10
-
-
-
-  private class KeyHandler implements KeyListener
-  {
-    public void keyPressed(KeyEvent event)
-    {
-      int keyCode = event.getKeyCode();
-      //JOptionPane.showMessageDialog(null,"Algo foi digitado " );
-
-      if(     keyCode == KeyEvent.VK_F3)  {achar()             ; }
-      else if(keyCode == KeyEvent.VK_F4)  {voltar()            ; }
-      else if(keyCode == KeyEvent.VK_F5)  {incluir()           ; }
-      else if(keyCode == KeyEvent.VK_F6)  {alterar()           ; }
-      else if(keyCode == KeyEvent.VK_F7)  {cancelar()          ; }   
-      else if(keyCode == KeyEvent.VK_F8)  {gravar()            ; }
-      else if(keyCode == KeyEvent.VK_F9)  {excluir()           ; }
-      else if(keyCode == KeyEvent.VK_F10) {mostarHistoricos()  ; }
-      else if(keyCode == KeyEvent.VK_PAGE_UP)   {seguinte()    ; }
-      else if(keyCode == KeyEvent.VK_PAGE_DOWN) {anterior()    ; }
-      else if(keyCode == KeyEvent.VK_HOME)      {inicio()      ; }
-      else if(keyCode == KeyEvent.VK_END)       {fim()         ; }
-    }
-    public void keyReleased(KeyEvent event)
-    {
+        });
     }
 
-    public void keyTyped(KeyEvent event)
-    {
+    private void configurarAtalhosTeclado() {
+        JComponent root = getRootPane();
+        registrarAtalho(root, KeyEvent.VK_F3,  "excluir",  this::excluir);
+        registrarAtalho(root, KeyEvent.VK_F4,  "voltar",   this::voltar);
+        registrarAtalho(root, KeyEvent.VK_F5,  "incluir",  this::incluir);
+        registrarAtalho(root, KeyEvent.VK_F6,  "alterar",  this::alterar);
+        registrarAtalho(root, KeyEvent.VK_F7,  "cancelar", this::cancelar);
+        registrarAtalho(root, KeyEvent.VK_F8,  "gravar",   this::gravar);
+        registrarAtalho(root, KeyEvent.VK_F10, "mostrar",  this::mostrarHistoricos);
     }
 
-  } //Fim class KeyHandler
+    private void registrarAtalho(JComponent root, int keyCode, String nome, Runnable acao) {
+        root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(KeyStroke.getKeyStroke(keyCode, 0), nome);
+        root.getActionMap().put(nome, new AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                acao.run();
+            }
+        });
+    }
 
-  //-------------------------------------------------------------------
-  //  jbtnAcharCodigoReduzido F2 
-  public void achar()
-  {
-         if(intStatus > 0)
-         {
-           JOptionPane.showMessageDialog(null,"Uma opera��o est� em curso. Termine-a antes ou cancele a opera��o ", "Display",JOptionPane.PLAIN_MESSAGE);
-           return;
-         }
+    // ==================== Carga e Exibição ====================
 
-         UHistoricos historicos = new UHistoricos();
-         if(historicos.contarLinhasTabelaHistoricos(conn) < 1)
-         {
-           JOptionPane.showMessageDialog(null,"A tabela Historicos est� vazia");
-           return;
-         }
-         Enumeration enumer = m_HistoricosData.getElementos();   
-         int    intCodigoHistorico = 0;
-         int    intH = 0;
-         String strCodigoHistorico = "";
-         String strTextoHistorico  = "";
+    public void carregarHistoricos(int selecionarCodHistorico) {
+        try {
+            m_HistoricosData.retrieveDataHistoricosLTD(SQL_CARREGAR_HISTORICOS);
+        } catch (SQLException ex) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Erro ao carregar Históricos do banco H2:\n" + ex.getMessage(),
+                    "Erro de Banco de Dados",
+                    JOptionPane.ERROR_MESSAGE
+            );
+        }
 
-         //...............................................
-         int    intCodigo = 0;
-         String strCodigo;
-         strCodigo = jtxfProcurar.getText();
-         strCodigo = strCodigo.trim();
-         jtxfProcurar.setText(strCodigo);
+        int total = m_HistoricosData.getRowCount();
+        if (total == 0) {
+            intPosicao = 0;
+            limparCamposCadastro();
+        } else {
+            if (selecionarCodHistorico > 0) {
+                int encontrado = m_HistoricosData.acharCodigoHistorico(String.valueOf(selecionarCodHistorico));
+                intPosicao = (encontrado >= 0) ? encontrado : 0;
+            } else {
+                intPosicao = Math.max(0, Math.min(intPosicao, total - 1));
+            }
+            preencherCamposComPosicao(intPosicao);
+        }
 
-         UCalamGeral calamGeral = new UCalamGeral();
+        aplicarEstado(STATUS_INATIVO);
+    }
 
-         if(calamGeral.verSeStringSoTemNumeros(jtxfProcurar.getText())== true)
-         {
-         }
-         else
-         {
-            JOptionPane.showMessageDialog(HistoricosGui.this, "107 O C�digo tem que ser um n�mero inteiro maior do que zero" , "Error", JOptionPane.ERROR_MESSAGE);
+    private void preencherCamposComPosicao(int pos) {
+        HistoricosData h = (HistoricosData) m_HistoricosData.getPosicaoAt(pos);
+        if (h == null) {
+            limparCamposCadastro();
+            jlblPosicao.setText("0 registros");
             return;
-         }
-         intCodigo = Integer.parseInt(strCodigo);
-         if(intCodigo <= 0)
-         {
-           JOptionPane.showMessageDialog(HistoricosGui.this, "107 O C�digo tem que ser um n�mero inteiro maior do que zero" , "Error", JOptionPane.ERROR_MESSAGE);
-           return;
-         }
-         //----------------------------------------------
-         if(intCodigo > m_HistoricosData.getRowCount() ) //m_vector.size() )
-         {
-           JOptionPane.showMessageDialog(HistoricosGui.this, "C�digo n�o encontrado" , "Error", JOptionPane.ERROR_MESSAGE);
-           return;
-         }
-         //-------------------------------------------------------
-         int intIteracoes = 0;
-         while(enumer.hasMoreElements())
-         {
-           enumer.nextElement();
-//           HistoricosData h = (HistoricosData)m_HistoricosData.getPosicaoAt(intIteracoes);
-//
-//           if(h.getCodigo().intValue() ==  Integer.parseInt(jtxfProcurar.getText()))
-//           {
-              break;
-//           }
+        }
+        jtxfCodigoHistorico.setText(String.valueOf(h.getCodigoHistorico()));
+        jtxfTextoDoHistorico.setText(h.getTextoHistorico());
+        jlblPosicao.setText("Registro " + (pos + 1) + " de " + m_HistoricosData.getRowCount());
+    }
 
-//           intIteracoes += 1;
-         }
-         //==================================================
-         intPosicao =  intIteracoes;
-         //JOptionPane.showMessageDialog(null, "Ponto Alfa: " + intPosicao); // , "Error", JOptionPane.ERROR_MESSAGE);
+    // ==================== Máquina de Estados ====================
 
- //        HistoricosData h = (HistoricosData)m_HistoricosData.getPosicaoAt(intPosicao);
-         //----------------------------------------------
-//         jtxfCodigoHistorico.setText(strCodigoHistorico.valueOf(h.getCodigo()));
-//         jtxfTextoDoHistorico.setText(h.getTexto() );
-         //...............................................
-         String strPosicao = "";
-         //jtxfRegistroNumero.setText(strPosicao.valueOf(intPosicao));
-         //==================================================
-  
-  } //Fim achar
-  //----------------------------------------------------------------
-  //----------------------------------------------------------------
-  //  jbtnVoltar              F4
-  public void voltar()
-  {
-        if(intStatus > 0)
-        {
-          JOptionPane.showMessageDialog(null,"Uma opera��o est� em curso. Termine-a antes ou cancele a opera��o ", "Display",JOptionPane.PLAIN_MESSAGE);
-          return;
+    public void incluir() {
+        if (statusOperacao != STATUS_INATIVO) {
+            exibirPopupOperacaoEmCurso();
+            return;
         }
-        dispose(); 
-  }
-  //----------------------------------------------------------
-  //  jbtnInicio              Home
-  public void inicio()
-  {
-        if(intStatus > 0)
-        {
-          JOptionPane.showMessageDialog(null,"Uma opera��o est� em curso. Termine-a antes ou cancele a opera��o ", "Display",JOptionPane.PLAIN_MESSAGE);
-          return;
+        posicaoAnterior = intPosicao;
+        snapshotCampos = capturarCampos();
+
+        limparCamposCadastro();
+        int proximoCodigo = uHistoricos.calcularProximoCodigoHistorico();
+        jtxfCodigoHistorico.setText(String.valueOf(proximoCodigo));
+
+        aplicarEstado(STATUS_INCLUINDO);
+        jtxfTextoDoHistorico.requestFocusInWindow();
+    }
+
+    public void alterar() {
+        if (statusOperacao != STATUS_INATIVO) {
+            exibirPopupOperacaoEmCurso();
+            return;
         }
-        UHistoricos historicos = new UHistoricos();
-        HistoricosDados historicDados = new  HistoricosDados();
-        if(historicos.contarLinhasTabelaHistoricos(conn) < 1)
-        {
-          JOptionPane.showMessageDialog(null,"A tabela Historicos est� vazia");
-          return;
-        }
-        intPosicao = 1;
-        int    intCodigoHistorico = 0;
-        String strCodigoHistorico = "";
-        String strTextoHistorico  = "";
-        //...............................................
-        //HistoricosData h = (HistoricosData)m_HistoricosData.getPosicaoAt(intPosicao);
-        historicDados = historicos.consultIdEmUmReg(intPosicao);
-        //----------------------------------------------
-        //jtxfCodigoHistorico.setText(strCodigoHistorico.valueOf(h.getCodigo()));
-        //jtxfTextoDoHistorico.setText(h.getTexto() );
-        jtxfCodigoHistorico.setText( Integer. toString(historicDados.getCodigohistorico()));  //strCodigoHistorico.valueOf(h.getCodigo()));
-        jtxfTextoDoHistorico.setText(historicDados.getTextohistorico()); 
-        //...............................................
-  }
-  //----------------------------------------------------------
-  //  jbtnSeguinte            Page Up
-  public void seguinte()
-  {
-        if(intStatus > 0)
-        {
-          JOptionPane.showMessageDialog(null,"Uma opera��o est� em curso. Termine-a antes ou cancele a opera��o ", "Display",JOptionPane.PLAIN_MESSAGE);
-          return;
-        }
-        UHistoricos historicos = new UHistoricos();
-        HistoricosDados historicDados = new  HistoricosDados();
-        if(historicos.contarLinhasTabelaHistoricos(conn) < 1)
-        {
-          JOptionPane.showMessageDialog(null,"A tabela Historicos est� vazia");
-          return;
+        if (m_HistoricosData.getRowCount() == 0) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Não há históricos cadastrados para alterar.",
+                    "Históricos",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+            return;
         }
 
-        int    intCodigoHistorico = 0;
-        String strCodigoHistorico = "";
-        String strTextoHistorico  = "";
-        //...............................................
-        intPosicao =  Integer. parseInt(jtxfCodigoHistorico.getText());
-        //intPosicao = intPosicao + 1;
-        int intPosicaoMax = historicos.buscarMaiorCodigoDeHistorico();
-        //if(intPosicao >= m_HistoricosData.m_vector.size() ) {intPosicao = m_HistoricosData.m_vector.size() - 1;}
-        //if(intPosicao >= m_HistoricosData.getRowCount() ) {intPosicao = m_HistoricosData.getRowCount() - 1;}
-        if(intPosicao > intPosicaoMax){
-           intPosicao = intPosicaoMax; 
-        }
-        historicDados = historicos.consultIdEmUmReg(intPosicao,3); ////intDirecao 1 = a mesma, 2 = anterior, 3 = seguinte
+        HistoricosData atual = (HistoricosData) m_HistoricosData.getPosicaoAt(intPosicao);
+        int codHist = atual.getCodigoHistorico().intValue();
 
-        //HistoricosData h = (HistoricosData)m_HistoricosData.getPosicaoAt(intPosicao);
-        //----------------------------------------------
-        //jtxfCodigoHistorico.setText(strCodigoHistorico.valueOf(h.getCodigo()));
-        //jtxfTextoDoHistorico.setText(h.getTexto() );
-        jtxfCodigoHistorico.setText( Integer. toString(historicDados.getCodigohistorico())); 
-        jtxfTextoDoHistorico.setText(historicDados.getTextohistorico()); 
-        //...............................................
-  } //Fim seguinte()
-  //-----------------------------------------------------------
-  //  jbtnAnterior            Page Down
-  public void anterior()
-  {
-        if(intStatus > 0)
-        {
-          JOptionPane.showMessageDialog(null,"Uma opera��o est� em curso. Termine-a antes ou cancele a opera��o ", "Display",JOptionPane.PLAIN_MESSAGE);
-          return;
-        }
-       UHistoricos historicos = new UHistoricos();
-       HistoricosDados historicDados = new  HistoricosDados();
-       if(historicos.contarLinhasTabelaHistoricos(conn) < 1)
-       {
-         JOptionPane.showMessageDialog(null,"A tabela Historicos est� vazia");
-         return;
-       }
-       int    intCodigoHistorico = 0;
-       String strCodigoHistorico = "";
-       String strTextoHistorico  = "";
-       //...............................................
-       intPosicao =  Integer. parseInt(jtxfCodigoHistorico.getText());
-       //intPosicao = intPosicao - 1;
-       if(intPosicao < 0) {intPosicao = 1;}
-//       HistoricosData h = (HistoricosData)m_HistoricosData.getPosicaoAt(intPosicao);
-        historicDados = historicos.consultIdEmUmReg(intPosicao, 2); //intDirecao 1 = a mesma, 2 = anterior, 3 = seguinte
-       //----------------------------------------------
-       //jtxfCodigoHistorico.setText(strCodigoHistorico.valueOf(h.getCodigo()));
-       //jtxfTextoDoHistorico.setText(h.getTexto() );
-       jtxfCodigoHistorico.setText( Integer. toString(historicDados.getCodigohistorico())); 
-       jtxfTextoDoHistorico.setText(historicDados.getTextohistorico()); 
-       
-       //...............................................
-       //String strPosicao = "";
-       //jtxfRegistroNumero.setText(strPosicao.valueOf(intPosicao));
-  } //Fim anterior()
-  //-----------------------------------------------------------
-  //  jbtnFim                 End
-  public void fim()
-  {
-        UHistoricos historicos = new UHistoricos();
-        HistoricosDados historicDados = new  HistoricosDados();
-        if(historicos.contarLinhasTabelaHistoricos(conn) < 1)
-        {
-          JOptionPane.showMessageDialog(null,"A tabela Historicos est� vazia", "Display",JOptionPane.PLAIN_MESSAGE);
-          return;
-        }
-        if(intStatus > 0)
-        {
-          JOptionPane.showMessageDialog(null,"Uma opera��o est� em curso. Termine-a antes ou cancele a opera��o ", "Display",JOptionPane.PLAIN_MESSAGE);
-          return;
+        // Trava de Alteração: bloqueia se já usado em lancamentos ou Lancamaux
+        String bloqueio = uHistoricos.verificarBloqueioAlteracao(codHist);
+        if (bloqueio != null) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    bloqueio,
+                    "Alteração Bloqueada",
+                    JOptionPane.WARNING_MESSAGE
+            );
+            return;
         }
 
-       int    intCodigoHistorico = 0;
-       String strCodigoHistorico = "";
-       String strTextoHistorico  = "";
-       //...............................................
-       //intPosicao = m_HistoricosData.getRowCount() - 1; //m_vector.size() - 1;
-       intPosicao = historicos.buscarMaiorCodigoDeHistorico();
-//       HistoricosData h = (HistoricosData)m_HistoricosData.getPosicaoAt(intPosicao);
-        historicDados = historicos.consultIdEmUmReg(intPosicao);
-       //----------------------------------------------
-       //jtxfCodigoHistorico.setText(strCodigoHistorico.valueOf(h.getCodigo()));
-       //jtxfTextoDoHistorico.setText(h.getTexto() );
-        jtxfCodigoHistorico.setText( Integer. toString(historicDados.getCodigohistorico())); 
-        jtxfTextoDoHistorico.setText(historicDados.getTextohistorico());
-       //...............................................
-  }
-  //-----------------------------------------------------------  
-  //  jbtnCancelar            F7
-  public void cancelar()
-  {
-           // ------------ ver se h� opera��o em curso ----------------
-           if(intStatus < 1)
-           {
-             return;
-           }
-           //----------------------------------------------
-           intPosicao = intPosicaoAnt;
-           int    intCodigoHistorico = 0;
-           String strCodigoHistorico = "";
-           String strTextoHistorico  = "";
+        posicaoAnterior = intPosicao;
+        snapshotCampos = capturarCampos();
+        aplicarEstado(STATUS_ALTERANDO);
+        jtxfTextoDoHistorico.requestFocusInWindow();
+    }
 
-           UHistoricos historicos = new UHistoricos();
-           if(historicos.contarLinhasTabelaHistoricos(conn) < 1)
-           {
-             JOptionPane.showMessageDialog(null,"A tabela Historicos est� vazia");
-           }
-           else
-           {
-             try
-             {
-               //...............................................
- //               HistoricosData h = (HistoricosData)m_HistoricosData.getPosicaoAt(intPosicao);
-                //----------------------------------------------
-//                jtxfCodigoHistorico.setText(strCodigoHistorico.valueOf(h.getCodigo()));
-//                jtxfTextoDoHistorico.setText(h.getTexto() );
-                //...............................................
-             }
-             catch(Exception ex)
-             {
-               JOptionPane.showMessageDialog(null, "Error retrieving data: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-             }
-          }
-          String strPosicao = ""; 
-          jtxfTextoDoHistorico.setEditable(false);
-          jtxfTextoDoHistorico.setBackground(new Color(217, 255, 255)); //255,255,255));
-          jpnlStatus.setBackground(Color.cyan);
-          jlblStatus.setBackground(Color.cyan);
-          jlblStatus.setText("Inativo");
-          //.................................................
-          setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-          String strNovoCodigo = "";
-          intStatus = 0; //0=inativo, 1=incluir, 2=alterar
-          bloquearCampos();
+    public void excluir() {
+        if (statusOperacao != STATUS_INATIVO) {
+            exibirPopupOperacaoEmCurso();
+            return;
+        }
+        if (m_HistoricosData.getRowCount() == 0) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Não há históricos cadastrados para excluir.",
+                    "Históricos",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+            return;
+        }
 
-  }  //Fim cancelar
-  //---------------------------------------------------
-  //  jbtnGravar              F8
-  public void gravar()
-  {
-     // ------------ ver se h� opera��o em curso ----------------
-     if(intStatus < 1)
-     {
-       JOptionPane.showMessageDialog(null,"Nenhuma opera��o est� em curso. Execute antes Incluir ou Alterar", "Display",JOptionPane.PLAIN_MESSAGE);
-       return;
-     }
-     //----------------------------------------
-     UCalamGeral  calamgeral = new UCalamGeral();
-     UParamVar    paramvar   = new UParamVar();
-     UHistoricos  historicos = new UHistoricos();
-     int intErro = 0;
+        HistoricosData atual = (HistoricosData) m_HistoricosData.getPosicaoAt(intPosicao);
+        int codHist = atual.getCodigoHistorico().intValue();
+        String texto = atual.getTextoHistorico();
 
-     //-------------------------- Verificar campos de dados --------------
-     // ... jtxfCodigoHistorico.getText().trim() -----------------
-     if(jtxfCodigoHistorico.getText().trim().equals("") || jtxfCodigoHistorico.getText().trim().length() < 1)
-     {
-       JOptionPane.showMessageDialog(null,"O campo do C�digo do Hist�rico est� em branco\nfale com o Autor do Programa", "Erro",JOptionPane.PLAIN_MESSAGE);
-       return;
-     }
-     //  Verificar se � numero   
-     //if(calamgeral.verSeSoTemNumero(jtxfCodigoHistorico.getText().trim()) == false)
-     if(calamgeral.verSeStringSoTemNumeros(jtxfCodigoHistorico.getText().trim()) == false)
-     {
-       JOptionPane.showMessageDialog(null,"O campo do C�digo do Hist�rico s� pode conter d�gitos de 0 a 9\nfale com o Autor do Programa", "Erro",JOptionPane.PLAIN_MESSAGE);
-       return;
-     }
-     // ... jtxfTextoDoHistorico ---------------
-     if(jtxfTextoDoHistorico.getText().trim().equals("") || jtxfTextoDoHistorico.getText().trim().length() < 1)
-     {
-       JOptionPane.showMessageDialog(null,"Digite o Texto do Hist�rico", "Erro",JOptionPane.PLAIN_MESSAGE);
-       return;
-     }
-     // verificar comprimento maximo 40
-     if(jtxfTextoDoHistorico.getText().trim().length() > 40)
-     {
-       JOptionPane.showMessageDialog(null,"O tamanho m�ximo do Texto do Hist�rico � de 40 carateres\nmas est� com " + jtxfTextoDoHistorico.getText().trim().length() +  " caracteres", "Erro",JOptionPane.PLAIN_MESSAGE);
-       return;
-     }
-     //jtxfCodigoHistorico
-     //jtxfTextoDoHistorico
-     //----------------------------------------
-     String strCODIGOHISTORICO = jtxfCodigoHistorico.getText().trim();  
-     String strTEXTOHISTORICO  = jtxfTextoDoHistorico.getText().trim();
-     //----------------------------------------
-     String strMostrar = "" 
-     + strCODIGOHISTORICO        + "\n"
-     + strTEXTOHISTORICO         ;
-     //JOptionPane.showMessageDialog(null,strMostrar, "Mostrar",JOptionPane.PLAIN_MESSAGE);
-     
-     //------------------------ Incluir ou Alterar -----------------------
-JOptionPane.showMessageDialog(null,"0.");  
-     switch(intStatus)
-     {
-                
-             case 1: // Incluir
-JOptionPane.showMessageDialog(null,"0.1");                   
-                  //------------------- executar a Inclusao ---------------------
-                  intErro = 0;
-                  intErro =  historicos.incluirUmaConta( //conn, 
-                      strCODIGOHISTORICO ,  
-                      strTEXTOHISTORICO  );
-                  if(intErro > 0)
-                  {
-                     JOptionPane.showMessageDialog(null,"Gravar case: 1 " + calamgeral.textoDeErro(intErro), "Erro",JOptionPane.PLAIN_MESSAGE);
-                     return;
-                  }
-                  //----------------------------------------------------------
-                  break;
+        // Trava de Exclusão: bloqueia se já usado em lancamentos ou Lancamaux
+        String bloqueio = uHistoricos.verificarBloqueioExclusao(codHist);
+        if (bloqueio != null) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    bloqueio,
+                    "Exclusão Bloqueada",
+                    JOptionPane.WARNING_MESSAGE
+            );
+            return;
+        }
 
-             case 2: //Alterar
-                  intErro = 0;
-                  //---------------------- executar a altera��o --------------
-                  intErro = 0;
-                  //JOptionPane.showMessageDialog(null,strCODIGOHISTORICO + "\n" + strTEXTOHISTORICO, "Mostrar",JOptionPane.PLAIN_MESSAGE);
+        int confirma = JOptionPane.showConfirmDialog(
+                this,
+                "Confirma a exclusão do histórico?\n\n"
+                        + "Código: " + codHist + "\n"
+                        + "Texto: " + texto,
+                "Confirmar Exclusão",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.QUESTION_MESSAGE
+        );
+        if (confirma != JOptionPane.YES_OPTION) {
+            return;
+        }
 
-                  intErro =  historicos.alterarUmaConta( //conn, 
-                      strCODIGOHISTORICO ,  
-                      strTEXTOHISTORICO  );
-                  if(intErro > 0)
-                  {
-                     JOptionPane.showMessageDialog(null,calamgeral.textoDeErro(intErro), "Erro",JOptionPane.PLAIN_MESSAGE);
-                     return;
-                  }
+        int resultado = uHistoricos.excluirHistorico(codHist);
+        if (resultado != 0) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Erro ao excluir o histórico no banco H2:\n" + uHistoricos.textoDeErro(resultado),
+                    "Erro ao Excluir",
+                    JOptionPane.ERROR_MESSAGE
+            );
+            return;
+        }
 
-                  //----------------------------------------------------------
-                  break; 
-           }
+        if (intPosicao > 0 && intPosicao >= m_HistoricosData.getRowCount() - 1) {
+            intPosicao--;
+        }
+        carregarHistoricos(-1);
+        JOptionPane.showMessageDialog(
+                this,
+                "Histórico excluído com sucesso!",
+                "Históricos",
+                JOptionPane.INFORMATION_MESSAGE
+        );
+    }
 
-           jpnlStatus.setBackground(Color.cyan);
-           jlblStatus.setBackground(Color.cyan);
-           jlblStatus.setText("Inativo");
+    public void cancelar() {
+        if (statusOperacao == STATUS_INATIVO) {
+            exibirPopupNenhumaOperacao();
+            return;
+        }
+        intPosicao = posicaoAnterior;
+        restaurarCampos(snapshotCampos);
+        aplicarEstado(STATUS_INATIVO);
+    }
 
-           //...............................................
-JOptionPane.showMessageDialog(null,"1.");           
-           //.....................................
-           strConsultaSQL = "SELECT * from Historicos order by codigoHistorico";
-           setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-           try
-           {          
-             //m_dataPC.retrieveDataPCLTD(strConsultaSQL,conn);
-             m_HistoricosData.retrieveDataHistoricosLTD(strConsultaSQL, conn);
-           }
-           catch(Exception ex)
-           {
-             JOptionPane.showMessageDialog(HistoricosGui.this, "1. Erro recuperando dados: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-           }
-           //-----------------------------------------------
+    public void gravar() {
+        if (statusOperacao == STATUS_INATIVO) {
+            exibirPopupNenhumaOperacao();
+            return;
+        }
 
-           intPosicao = m_HistoricosData.getRowCount() - 1;
-//           HistoricosData p = (HistoricosData)m_HistoricosData.getPosicaoAt(intPosicao);
-           //----------------------------------------------
-           String strCodHist = "";
+        int codHist;
+        try {
+            codHist = Integer.parseInt(jtxfCodigoHistorico.getText().trim());
+        } catch (NumberFormatException ex) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Código do Histórico inválido.",
+                    "Validação",
+                    JOptionPane.ERROR_MESSAGE
+            );
+            return;
+        }
 
-//           jtxfCodigoHistorico.setText(strCodHist.valueOf(p.getCodigo()));
-//           jtxfTextoDoHistorico.setText(p.getTexto());
+        String texto = jtxfTextoDoHistorico.getText().trim();
+        boolean inclusao = (statusOperacao == STATUS_INCLUINDO);
 
-           //...............................................
-           setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-           //String strNovoCodigo = "";
-           intStatus = 0; //0=inativo, 1=incluir, 2=alterar
-           bloquearCampos();
-  }  //Fim gravar
-  //------------------------------------------------------------------
-  //  jbtnIncluir             F5
-  public void incluir()
-  {
-     UHistoricos historicos = new UHistoricos();
-     int intErro = 0;
-     int intCodigoHistoricoSeguinte = 0;
-
-     // ------------ ver se h� opera��o em curso ----------------
-     if(intStatus > 0)
-     {
-        JOptionPane.showMessageDialog(HistoricosGui.this,"Uma opera��o est� em curso. Termine-a antes ou cancele a opera��o ", "Display",JOptionPane.PLAIN_MESSAGE);
-        return;
-     }
-          //-------------- Achar o Codigo do Historico Seguinte -----------
-     // Ver se tabela Firebird Est� vazia
-
-     intErro = historicos.verSeTabelaVazia(); // conn);
-
-     //     if(intErro == 103) vazio
-
-     // Se vazia, codigo Historico = 1
-     // senao codigo Historico = Maior Codigo + 1
-
-
-     //------------- retrieve
-     intPosicaoAnt = intPosicao;
-     //-----------------------------------------
-     switch(intErro)
-     {
-       case 103:
-          intCodigoHistoricoSeguinte = 1;
-          break;
-       case 0:
-          // ----------  Achar pr�ximo codigo reduzido ------
-          intErro = historicos.buscarMaiorCodigoDeHistorico(); ////conn);
-          if(intErro < 0)
-          {
-             JOptionPane.showMessageDialog(HistoricosGui.this, "Erro ao determinar o C�digo Contabil Maximo", "Erro", JOptionPane.ERROR_MESSAGE);   
-             return;
-          }
-          intCodigoHistoricoSeguinte = intErro + 1;
-          break;
-       default:
-          JOptionPane.showMessageDialog(HistoricosGui.this, "Erro cadav�rico ao determinar o C�digo Contabil Maximo", "Erro", JOptionPane.ERROR_MESSAGE);       
-          return;
-    } //Fim switch intErro
-
-    jtxfCodigoHistorico.setText(Integer.toString(intCodigoHistoricoSeguinte ));     
-    jtxfTextoDoHistorico.setText("");
-
-    jpnlStatus.setBackground(Color.green); 
-    jlblStatus.setBackground(Color.green);
-    jlblStatus.setText("Incluindo");
-
-    intStatus = 1; //0=inativo, 1=incluir, 2=alterar
-    desBloquearCampos();
-
-  }  //Fim incluir
-
-  //--------------------------------------------------------
-  //  jbtnAlterar             F6
-  public void alterar()
-  {
-             // ------------ ver se h� opera��o em curso ----------------
-             if(intStatus > 0)
-             {
-                JOptionPane.showMessageDialog(null,"Uma opera��o est� em curso. Termine-a antes ou cancele a opera��o ", "Display",JOptionPane.PLAIN_MESSAGE);
+        // Revalida trava de lançamentos antes de efetivar alteração
+        if (!inclusao) {
+            String bloqueio = uHistoricos.verificarBloqueioAlteracao(codHist);
+            if (bloqueio != null) {
+                JOptionPane.showMessageDialog(
+                        this,
+                        bloqueio,
+                        "Alteração Bloqueada",
+                        JOptionPane.WARNING_MESSAGE
+                );
                 return;
-             }
-             jpnlStatus.setBackground(new Color(255,255,0)); //Color.cyan);
-             jlblStatus.setBackground(new Color(255,255,0)); //Color.green);
-             jlblStatus.setText("Alterando");
-             String strNovoCodigo = "";
-             intStatus = 2; //0=inativo, 1=incluir, 2=alterar
-             desBloquearCampos(); 
-  }
-  //------------------------------------------------------------
-  //  jbtnExcluir             F9
-  public void excluir()
-  {
-    UHistoricos historicos = new UHistoricos();
-    UCalamGeral calamgeral = new UCalamGeral();
-
-           // ------------ ver se h� opera��o em curso ----------------
-           if(intStatus > 0)
-           {
-              JOptionPane.showMessageDialog(null,"Uma opera��o est� em curso. Termine-a antes ou cancele a opera��o ", "Display",JOptionPane.PLAIN_MESSAGE);
-              return;
-           }
-           //----------------------------------------------
-           if(JOptionPane.showConfirmDialog(null, //DialogBoxes.this,
-                  "Deseja mesmo excluir?",
-                  null, //BOX_TITLE,
-                  JOptionPane.YES_NO_OPTION) == JOptionPane.NO_OPTION)
-           {
-             return;
-           }
-           //-------------------------------------------------------
-          setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-          //---------------- Excluir a conta ----------------------------------
-          if(historicos.contarLinhasTabelaHistoricos(conn) < 1)    
-          {
-            JOptionPane.showMessageDialog(null,"A tabela Historicos est� vazia");
-            //return;
-          }
-          else
-          {
-
-            int intErro = 0;
-            //intErro = historicos.excluirUmHistorico(conn, jtxfCodigoHistorico.getText().trim());
-            intErro = historicos.excluirUmHistorico(jtxfCodigoHistorico.getText().trim());
-            if(intErro > 0)
-            {
-               JOptionPane.showMessageDialog(HistoricosGui.this,calamgeral.textoDeErro(intErro));               
             }
-            //-------------------------------------------------------------------
-             //.....................................
-             strConsultaSQL = "SELECT * from Historicos order by codigoHistorico";
-             setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-             try
-             {          
-               m_HistoricosData.retrieveDataHistoricosLTD(strConsultaSQL, conn);
-             }
-             catch(Exception ex)
-             {
-               JOptionPane.showMessageDialog(HistoricosGui.this, "2 Erro recuperando dados: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-             }
-             //-----------------------------------------------
-
-             intPosicao = m_HistoricosData.getRowCount() - 1;
-             if(intPosicao < 0) {intPosicao = 0;}
-//             HistoricosData p = (HistoricosData)m_HistoricosData.getPosicaoAt(intPosicao);
-             //----------------------------------------------
-             String strCodHist = "";
-//             jtxfCodigoHistorico.setText(strCodHist.valueOf(p.getCodigo()));
-//             jtxfTextoDoHistorico.setText(p.getTexto());
-           }
-           //...............................................
-           setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-           intStatus = 0; //0=inativo, 1=incluir, 2=alterar
-           bloquearCampos();
-
- } //Fim excluir
-
-  public void  mostarHistoricos()
-  {
-    if(intStatus > 0)
-    {
-      JOptionPane.showMessageDialog(null,"Uma opera��o est� em curso. Termine-a antes ou cancele a opera��o ", "Display",JOptionPane.PLAIN_MESSAGE);
-      return;
-    }
-    //new MostrarHistoricosGui(conn);   
-     new MostrarHistoricosGui(HistoricosGui.this, "Mostrar Historicos", "Versao JDialog", conn);      
-  }
-
-  //====================== Alt + Tecla ==============
-/*
-
-//  .jbtnMostrarPlanoContas  Alt+M
-//  jbtnInicio              Home
-//  jbtnFim                 End
-//  jbtnAcharCodigoReduzido F2 
-//  jbtnAcharCodigoContabil F3
-//  jbtnVoltar              F4
-//  jbtnExcluir             F9
-//  jbtnAlterar             F6
-//  jbtnCancelar            F7
-//  jbtnGravar              F8
-//  jbtnIncluir             F5
-//  jbtnAnterior            Page Down
-//  jbtnSeguinte            Page Up
-
-
-  //------------------------------------------------
-  //  jbtnMostrarPlanoContas  Alt+M
-/*
-  public class MostrarPlanoContas extends AbstractAction 
-  {
-    public MostrarPlanoContas() 
-    {
-      putValue(NAME, "Mostrar Plano de Contas");
-      putValue(MNEMONIC_KEY, new Integer(KeyEvent.VK_M));
-    }
-    public void actionPerformed(ActionEvent ae) 
-    {    
-      mostrarPlanoDeContas(); 
-      
-      //if(intStatus > 0)
-      //{
-      //  JOptionPane.showMessageDialog(null,"Uma opera��o est� em curso. Termine-a antes ou cancele a opera��o ", "Display",JOptionPane.PLAIN_MESSAGE);
-      //  return;
-      //}
-      //JOptionPane.showMessageDialog(null, "Apertou Alt+M");
-    }
-  }
-  //=================================================
-  public void mostrarPlanoDeContas()
-  {
-        //JOptionPane.showMessageDialog(null, "Apertou Alt+M");
-        if(intStatus > 0)
-        {
-          JOptionPane.showMessageDialog(null,"Uma opera��o est� em curso. Termine-a antes ou cancele a opera��o ", "Display",JOptionPane.PLAIN_MESSAGE);
-          return;
         }
-        //.............................
-        new MostrarPlanoDeContasGui(conn);  
- 
-  }
-  //====================================================
 
-*/
- //============================================================
+        List<String> erros = uHistoricos.validarHistorico(codHist, texto, inclusao);
+        if (!erros.isEmpty()) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Corrija os seguintes erros antes de gravar:\n\n• " + String.join("\n• ", erros),
+                    "Validação - Históricos",
+                    JOptionPane.ERROR_MESSAGE
+            );
+            return;
+        }
 
+        int resultado = inclusao
+                ? uHistoricos.incluirHistorico(codHist, texto)
+                : uHistoricos.alterarHistorico(codHist, texto);
+
+        if (resultado != 0) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Não foi possível gravar o histórico no banco H2:\n" + uHistoricos.textoDeErro(resultado),
+                    "Erro ao Gravar",
+                    JOptionPane.ERROR_MESSAGE
+            );
+            return;
+        }
+
+        carregarHistoricos(codHist);
+        JOptionPane.showMessageDialog(
+                this,
+                inclusao ? "Histórico incluído com sucesso!" : "Histórico alterado com sucesso!",
+                "Históricos",
+                JOptionPane.INFORMATION_MESSAGE
+        );
+    }
+
+    public void voltar() {
+        if (statusOperacao != STATUS_INATIVO) {
+            exibirPopupOperacaoEmCurso();
+            return;
+        }
+        dispose();
+    }
+
+    // ==================== Navegação e Pesquisa ====================
+
+    public void inicio() {
+        if (statusOperacao != STATUS_INATIVO) {
+            exibirPopupOperacaoEmCurso();
+            return;
+        }
+        if (m_HistoricosData.getRowCount() == 0) {
+            return;
+        }
+        intPosicao = 0;
+        preencherCamposComPosicao(intPosicao);
+    }
+
+    public void anterior() {
+        if (statusOperacao != STATUS_INATIVO) {
+            exibirPopupOperacaoEmCurso();
+            return;
+        }
+        if (m_HistoricosData.getRowCount() == 0) {
+            return;
+        }
+        if (intPosicao > 0) {
+            intPosicao--;
+        }
+        preencherCamposComPosicao(intPosicao);
+    }
+
+    public void seguinte() {
+        if (statusOperacao != STATUS_INATIVO) {
+            exibirPopupOperacaoEmCurso();
+            return;
+        }
+        int total = m_HistoricosData.getRowCount();
+        if (total == 0) {
+            return;
+        }
+        if (intPosicao < total - 1) {
+            intPosicao++;
+        }
+        preencherCamposComPosicao(intPosicao);
+    }
+
+    public void fim() {
+        if (statusOperacao != STATUS_INATIVO) {
+            exibirPopupOperacaoEmCurso();
+            return;
+        }
+        int total = m_HistoricosData.getRowCount();
+        if (total == 0) {
+            return;
+        }
+        intPosicao = total - 1;
+        preencherCamposComPosicao(intPosicao);
+    }
+
+    public void acharPorCodigo() {
+        if (statusOperacao != STATUS_INATIVO) {
+            exibirPopupOperacaoEmCurso();
+            return;
+        }
+        String texto = jtxfProcurarCodigo.getText().trim();
+        if (texto.isEmpty()) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Informe um Código do Histórico para pesquisar.",
+                    "Pesquisa",
+                    JOptionPane.WARNING_MESSAGE
+            );
+            return;
+        }
+        int idx = m_HistoricosData.acharCodigoHistorico(texto);
+        if (idx < 0) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Histórico com código '" + texto + "' não encontrado.",
+                    "Pesquisa",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+            return;
+        }
+        intPosicao = idx;
+        preencherCamposComPosicao(intPosicao);
+    }
+
+    public void acharPorTexto() {
+        if (statusOperacao != STATUS_INATIVO) {
+            exibirPopupOperacaoEmCurso();
+            return;
+        }
+        String termo = jtxfProcurarTexto.getText().trim();
+        if (termo.isEmpty()) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Informe um trecho do Texto do Histórico para pesquisar.",
+                    "Pesquisa",
+                    JOptionPane.WARNING_MESSAGE
+            );
+            return;
+        }
+        int total = m_HistoricosData.getRowCount();
+        int proximoInicio = (total > 0) ? ((intPosicao + 1) % total) : 0;
+        int idx = m_HistoricosData.acharTextoHistorico(termo, proximoInicio);
+        if (idx < 0) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Nenhum histórico encontrado contendo '" + termo + "'.",
+                    "Pesquisa",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+            return;
+        }
+        intPosicao = idx;
+        preencherCamposComPosicao(intPosicao);
+    }
+
+    public void mostrarHistoricos() {
+        if (statusOperacao != STATUS_INATIVO) {
+            exibirPopupOperacaoEmCurso();
+            return;
+        }
+        new MostrarHistoricosGui(HistoricosGui.this, "Mostrar Históricos", "Versao JDialog");
+    }
+
+    // ==================== Controle Visual da Máquina de Estados ====================
+
+    private void aplicarEstado(int novoStatus) {
+        this.statusOperacao = novoStatus;
+        boolean emOperacao = (novoStatus != STATUS_INATIVO);
+        boolean temRegistros = m_HistoricosData.getRowCount() > 0;
+
+        switch (novoStatus) {
+            case STATUS_INCLUINDO -> {
+                jpnlStatus.setBackground(COR_INCLUINDO);
+                jlblStatus.setText("INCLUINDO");
+            }
+            case STATUS_ALTERANDO -> {
+                jpnlStatus.setBackground(COR_ALTERANDO);
+                jlblStatus.setText("ALTERANDO");
+            }
+            default -> {
+                jpnlStatus.setBackground(COR_INATIVO);
+                jlblStatus.setText("INATIVO");
+            }
+        }
+
+        jtxfTextoDoHistorico.setEditable(emOperacao);
+        jtxfTextoDoHistorico.setBackground(emOperacao ? COR_EDITAVEL : COR_INATIVO);
+
+        jtxfProcurarCodigo.setEditable(!emOperacao);
+        jtxfProcurarTexto.setEditable(!emOperacao);
+
+        boolean navegarAtivo = !emOperacao && temRegistros;
+        jbtnInicio.setEnabled(navegarAtivo);
+        jbtnAnterior.setEnabled(navegarAtivo);
+        jbtnSeguinte.setEnabled(navegarAtivo);
+        jbtnFim.setEnabled(navegarAtivo);
+        jbtnAcharCodigo.setEnabled(navegarAtivo);
+        jbtnAcharTexto.setEnabled(navegarAtivo);
+        jbtnMostrarHistoricos.setEnabled(!emOperacao);
+
+        jbtnIncluir.setEnabled(!emOperacao);
+        jbtnAlterar.setEnabled(!emOperacao && temRegistros);
+        jbtnExcluir.setEnabled(!emOperacao && temRegistros);
+        jbtnGravar.setEnabled(emOperacao);
+        jbtnCancelar.setEnabled(emOperacao);
+        jbtnVoltar.setEnabled(!emOperacao);
+
+        if (!temRegistros && !emOperacao) {
+            jlblPosicao.setText("0 registros");
+        }
+    }
+
+    private String[] capturarCampos() {
+        return new String[] {
+            jtxfCodigoHistorico.getText(),
+            jtxfTextoDoHistorico.getText()
+        };
+    }
+
+    private void restaurarCampos(String[] valores) {
+        if (valores == null || valores.length < 2) {
+            return;
+        }
+        jtxfCodigoHistorico.setText(valores[0]);
+        jtxfTextoDoHistorico.setText(valores[1]);
+    }
+
+    private void limparCamposCadastro() {
+        jtxfCodigoHistorico.setText("");
+        jtxfTextoDoHistorico.setText("");
+    }
+
+    private void exibirPopupOperacaoEmCurso() {
+        JOptionPane.showMessageDialog(
+                this,
+                "Há uma operação em curso.\nÉ necessário Gravar ou Cancelar antes de continuar ou sair.",
+                "Operação em Curso",
+                JOptionPane.WARNING_MESSAGE
+        );
+    }
+
+    private void exibirPopupNenhumaOperacao() {
+        JOptionPane.showMessageDialog(
+                this,
+                "Nenhuma operação está em curso.\nClique em Incluir ou Alterar antes de gravar.",
+                "Aviso",
+                JOptionPane.INFORMATION_MESSAGE
+        );
+    }
+
+    public static void main(String[] args) {
+        try {
+            UIManager.setLookAndFeel("javax.swing.plaf.metal.MetalLookAndFeel");
+        } catch (Exception ignored) {
+        }
+        SwingUtilities.invokeLater(() -> {
+            JFrame owner = new JFrame("Teste Históricos");
+            owner.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+            new HistoricosGui(owner, "Históricos", "Java 17 + H2");
+            owner.dispose();
+            System.exit(0);
+        });
+    }
 }
-
-//+=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=
-

@@ -1006,14 +1006,13 @@ public class RelatorioHistoricosGui extends JDialog //JFrame
           );
 
         break;
-      case 2:       
-         PrinterMatrixImpressora  printerMatrixImpressora = new PrinterMatrixImpressora();
-         intErro = printerMatrixImpressora.processarImpressaoMatricial(
-           conn,              //Connection  con              ,
-           intTipoImpressao,  //int         intTipoImpressora,
-           intMaxLinhas    ,
-           intCriterio
-         );
+      case 2: // Impressora matricial removida na migração para Java 17 + H2
+         JOptionPane.showMessageDialog(
+                 this,
+                 "O suporte a impressora matricial foi removido na versão Java 17.\n"
+                         + "Utilize a opção de Impressão em Arquivo ou Impressora Gráfica.",
+                 "Impressão Matricial Descontinuada",
+                 JOptionPane.INFORMATION_MESSAGE);
          break;
       case 3: //Impressora Grafica
          //--------------------------------------------------------------RelatorioHistoricosGui
