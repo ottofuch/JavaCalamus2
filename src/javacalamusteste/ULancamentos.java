@@ -1,4696 +1,1263 @@
 package javacalamusteste;
 
-//ULancamentos 22-03-2005
-
-import java.text.*;
-import java.util.*;
-import java.util.Date;
-
-import java.io.*;
-import java.sql.*;
-
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.FileReader;
+import java.io.FileWriter;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
-import java.time.LocalDate;
-
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
 
 /**
- * <p>Title: </p>
- * <p>Description: </p>
- * <p>Copyright: Copyright (c) </p>
- * <p>Company: </p>
- * @author not attributable
- * @version 1.0
- public class Ulancamentos
+ * Regras de negócio, validações contábeis e persistência da tabela lancamentos
+ * no banco H2 (Calamus), em Java 17 LTS.
+ *
+ * Todas as consultas e gravações utilizam SelectApp.connect(), PreparedStatement,
+ * try-with-resources, datas VARCHAR(8) AAAAMMDD via ValidadorData e valores BigDecimal(15,2).
+ */
+public class ULancamentos {
 
-  private void   abrirTabelaLancamentos(Connection conn, String strConsultaSQL) 
-  public  int    alterarUmRegistroEmLancamentos(Connection con,
-       String strClave                   , //long
-       String strDataLamcam              , //String
-       String strDebitoReduzido          , //long
-       String strDebitoLongo             , //String
-       String strCreditoReduzido         , //long
-       String strCreditoLongo            , //String
-       String strValorDebito             , //double
-       String strValorCredito            , //double
-       String strCodigoHistorico         , //int
-       String strComplemento             , //String
-       String strNaoPrimeira             , //long
-       String strNomeContaDebito         , //String
-       String strNomeContaCredito        , //String
-       String strTextoCodHistorico       , //String
-       String strValorPartida            ,
-       String strInicioDoPeriodoContabil ,
-       String strFimDoPeriodoContabil  
-        )      
-   public  int    alterarUmCampoDeUmRegistro(Connection con, //falta testar
-              String   strClave, 
-              String   strCampo, 
-              String   strNovoConteudo,
-              boolean  bolComAspasSimples)
-   public  int  alterarUmCampoDeTodosRegistros(Connection con, 
-              String   strCampoWhere, 
-              String   strConteudoCampoWhere, 
-              String   strCampoQueSeraAlterado, 
-              String   strNovoConteudo,
-              boolean  bolComAspasSimplesConteudoWhere,
-              boolean  bolComAspasSimplesNovoConteudo)
+    private static final BigDecimal VALOR_MAXIMO = new BigDecimal("9999999999999.99");
+    private static final Set<String> COLUNAS_PERMITIDAS = Set.of(
+            "CLAVE", "DATALANCAM", "DEBITOREDUZIDO", "DEBITOLONGO",
+            "CREDITOREDUZIDO", "CREDITOLONGO", "VALORDEBITO", "VALORCREDITO",
+            "CODIGOHISTORICO", "COMPLEMENTO", "NAOPRIMEIRAFORMULA",
+            "NOMECONTADEBITO", "NOMECONTACREDITO", "TEXTOCODIGOHISTORIO", "VALORPARTIDA"
+    );
 
-  public  void   ativarConexaoFirebirdLancamentos() //Connection con)
-
-  public  String batimentoValorPartidaContraDebOuCred(Connection conn)
-
-  public  long   contarLinhasTabelaLancamentos(Connection conn) 
-  public  long   contarLinhasTabelaLancamainentos(Connection conn, String strConsultaSQL) 
-  public  int    excluirUmRegistroDaTabelaLancamentos(Connection con, String strClave)
-  public  int    excluirVariosRegistrosDaTabelaLancamentosSQL(Connection con, String strSQLConsulta)   
-
-  public  int    excluirUmLancamentoMultiploDeLancamentos(Connection con, String strNPF)
-  public  int    excluirUmLancamentoMultiploDeLancamentos(Connection con, lngCodigoInicial, lngCodigoFinal)
-
-//copiarRegistrosDaTabelaDeLancamentosParaTabelaAuxiliar(conn, lngCodigoInicial, lngCodigoFinal );
-  public  int    exportarLancamentosDeUmPeriodo(Connection con, String strDataInicial,String strDataFinal)
-  public  int    exportarTodaTabelaDeLancamentos(Connection con);
-  public  int    exportarLancamentoMultiplo(Connection con, String strCodigoNPF)
-  public  int    importarLancamentos(Connection con)
-  public  int    incluirRegistroLancamentos(Connection con,
-       String strClave            , //long
-       String strDataLamcam       , //String
-       String strDebitoReduzido   , //long
-       String strDebitoLongo      , //String
-       String strCreditoReduzido  , //long
-       String strCreditoLongo     , //String
-       String strValorDebito      , //double
-       String strValorCredito     , //double
-       String strCodigoHistorico  , //int
-       String strComplemento      , //String
-       String strNaoPrimeira      , //long
-       String strNomeContaDebito  , //String
-       String strNomeContaCredito , //String
-       String strTextoCodHistorico, //String
-       String strValorPartida     , //String
-       String strInicioDoPeriodoContabil ,
-       String strFimDoPeriodoContabil)  
-
-  public long    obterClaveMaximaDaTabelaLancamentos(Connection con)
-  public long    obterClaveMinimaDaTabelaLancamentos(Connection con)  
-  public double  somarColunaTabelaLancamentos(Connection conn, String strConsultaSQL) 
-  public String  VerificarCorrespondenciaCodReduzidoCodContabil()
-  public boolean verificarSeClaveExiste(Connection con, String strClave)
-  public boolean verificarSeTemLancamentoComDadaConta(Connection con, String strCodigoContabil)
-
-  //function  ExportarParaImportarEmPlanilha(strNomeDoArquivo: AnsiString; strConsultaSQL: AnsiString): Integer;
-
-
-
-
-
-*/
-
-public class ULancamentos
-{
-   static String etiqueta = "ULancamentos.java 22-03-2005";
-
-   Connection conn = null;
-   String strConsultaSQL = "";
-
-/*
-  public Long    m_CLAVE              ;
-  public Date    m_DATALANCAM         ;
-  public Long    m_DEBITOREDUZIDO     ;
-  public String  m_DEBITOLONGO        ;
-  public Long    m_CREDITOREDUZIDO    ;
-  public String  m_CREDITOLONGO       ;
-  public Double  m_VALORDEBITO        ;
-  public Double  m_VALORCREDITO       ;
-  public Integer m_CODIGOHISTORICO    ;
-  public String  m_COMPLEMENTO        ;
-  public Long    m_NAOPRIMEIRAFORMULA ;
-  public String  m_NOMECONTADEBITO    ;
-  public String  m_NOMECONTACREDITO   ;
-  public String  m_TEXTOCODIGOHISTORIO;
-  public String  m_VALORPARTIDA       ;
-*/
-
-
-   //.........................................
-
-  private long    lngCLAVE              ; //Integer
-  private String  strDATALANCAM         ; //Date
-  private int     intDEBITOREDUZIDO     ; //Integer
-  private String  strDEBITOLONGO        ; //Char(20)
-  private int     intCREDITOREDUZIDO    ; //Integer
-  private String  strCREDITOLONGO       ; //Char(20)
-  private double  dblVALORDEBITO        ; //Numeric(12,2) 
-  private double  dblVALORCREDITO       ; //Numeric(12,2)
-  private int     intCODIGOHISTORICO    ; //Integer
-  private String  strCOMPLEMENTO        ; //Char(70)
-  private int     intNAOPRIMEIRAFORMULA ; //Integer
-  private String  strNOMECONTADEBITO    ; //Char(40)
-  private String  strNOMECONTACREDITO   ; //Char(40)
-  private String  strTEXTOCODIGOHISTORIO; //Char(40)
-  private String  strVALORPARTIDA       ; //Char(40)
-
-   //.........................................
-   public ULancamentos(Connection con )
-   {
-      conn = con;
-      String strConsultaSQL;
-      strConsultaSQL = "SELECT * FROM Lancamentos;";
-
-      if(conn == null)
-      {
-        System.out.println("2a. ULancamentos conn igual null");
-      }
-      else
-      {
-        System.out.println("2b. ULancamentos conn NOT igual null");
-      }
-   }
-
-/**/
-   public ULancamentos(Connection con, int first )
-   {
-      conn = con;
-      Integer intFirst = new Integer(first); 
-      String strFirst = "";
-      strFirst = intFirst.toString();
-
-      String strConsultaSQL;
-      //strConsultaSQL = "SELECT first(" + strFirst + ") * FROM Lancamentos;";
-      strConsultaSQL = "SELECT 8 FROM Lancamentos limit "+ strFirst + ")" ;
-      
-      if(conn == null)
-      {
-        System.out.println("2a. ULancamentos conn igual null");
-      }
-      else
-      {
-        System.out.println("2b. ULancamentos conn NOT igual null");
-      }
-
-      abrirTabelaLancamentos(conn,strConsultaSQL);
-   }
-/**/
-
-   public ULancamentos()
-   {
-     lngCLAVE              = 0; 
-     strDATALANCAM         = ""; 
-     intDEBITOREDUZIDO     = 0; 
-     strDEBITOLONGO        = ""; 
-     intCREDITOREDUZIDO    = 0; 
-     strCREDITOLONGO       = ""; 
-     dblVALORDEBITO        = 0; 
-     dblVALORCREDITO       = 0; 
-     intCODIGOHISTORICO    = 0; 
-     strCOMPLEMENTO        = ""; 
-     intNAOPRIMEIRAFORMULA = 0; 
-     strNOMECONTADEBITO    = ""; 
-     strNOMECONTACREDITO   = ""; 
-     strTEXTOCODIGOHISTORIO= ""; 
-     strVALORPARTIDA       = ""; 
-   }
-
-   public ULancamentos(
-      long    clngCLAVE              ,
-      String  cstrDATALANCAM         ,
-      int     cintDEBITOREDUZIDO     ,
-      String  cstrDEBITOLONGO        ,
-      int     cintCREDITOREDUZIDO    ,
-      String  cstrCREDITOLONGO       ,
-      double  cdblVALORDEBITO        ,
-      double  cdblVALORCREDITO       ,
-      int     cintCODIGOHISTORICO    ,
-      String  cstrCOMPLEMENTO        ,
-      int     cintNAOPRIMEIRAFORMULA ,
-      String  cstrNOMECONTADEBITO    ,
-      String  cstrNOMECONTACREDITO   ,
-      String  cstrTEXTOCODIGOHISTORIO,
-      String  cstrVALORPARTIDA       )
-   {
-     lngCLAVE               = clngCLAVE              ;
-     strDATALANCAM          = cstrDATALANCAM         ;
-     intDEBITOREDUZIDO      = cintDEBITOREDUZIDO     ;
-     strDEBITOLONGO         = cstrDEBITOLONGO        ;
-     intCREDITOREDUZIDO     = cintCREDITOREDUZIDO    ;
-     strCREDITOLONGO        = cstrCREDITOLONGO       ;
-     dblVALORDEBITO         = cdblVALORDEBITO        ;
-     dblVALORCREDITO        = cdblVALORCREDITO       ;
-     intCODIGOHISTORICO     = cintCODIGOHISTORICO    ;
-     strCOMPLEMENTO         = cstrCOMPLEMENTO        ;
-     intNAOPRIMEIRAFORMULA  = cintNAOPRIMEIRAFORMULA ;
-     strNOMECONTADEBITO     = cstrNOMECONTADEBITO    ;
-     strNOMECONTACREDITO    = cstrNOMECONTACREDITO   ;
-     strTEXTOCODIGOHISTORIO = cstrTEXTOCODIGOHISTORIO;
-     strVALORPARTIDA        = cstrVALORPARTIDA       ; 
-   }
-
-   //==================================================
-   private void abrirTabelaLancamentos(Connection con, String strConsultaSQL) 
-   {
-
-      System.out.println("ULancamentos - Entrando em abrirTabelaLancamentos()");
-      System.out.println("strConsultaSQL: " + strConsultaSQL);
-      
-      Connection conn = null; //SelectApp.connect();
-      Statement stmt  = null; //conn.createStatement();
-      ResultSet rs    = null;
-
-      try
-      {
-    	 conn = con; //SelectApp.connect();
-         stmt  = conn.createStatement();
-         rs    = stmt.executeQuery(strConsultaSQL);	
-          
-          
-        //Statement stm = conn.createStatement();
-        //ResultSet rs = stm.executeQuery(strConsultaSQL); 
-        while (rs.next())
-        {
-          lngCLAVE               = rs.getLong("CLAVE"); 
-          strDATALANCAM          = rs.getString("DATALANCAM"); 
-          intDEBITOREDUZIDO      = rs.getInt("DEBITOREDUZIDO"); 
-          strDEBITOLONGO         = rs.getString("DEBITOLONGO"); 
-          intCREDITOREDUZIDO     = rs.getInt("CREDITOREDUZIDO"); 
-          strCREDITOLONGO        = rs.getString("CREDITOLONGO"); 
-          dblVALORDEBITO         = rs.getDouble("VALORDEBITO"); 
-          dblVALORCREDITO        = rs.getDouble("VALORCREDITO"); 
-          intCODIGOHISTORICO     = rs.getInt("CODIGOHISTORICO"); 
-          strCOMPLEMENTO         = rs.getString("COMPLEMENTO"); 
-          intNAOPRIMEIRAFORMULA  = rs.getInt("NAOPRIMEIRAFORMULA"); 
-          strNOMECONTADEBITO     = rs.getString("NOMECONTADEBITO"); 
-          strNOMECONTACREDITO    = rs.getString("NOMECONTACREDITO"); 
-          strTEXTOCODIGOHISTORIO = rs.getString("TEXTOCODIGOHISTORIO"); 
-          strVALORPARTIDA        = rs.getString("VALORPARTIDA"); 
-
-          String linha = "Linha: " +
-                         rs.getString("CLAVE")               + "  " +
-                         rs.getString("DATALANCAM")          + "  " +
-                         rs.getString("DEBITOREDUZIDO")      + "  " +
-                         rs.getString("DEBITOLONGO")         + "  " +
-                         rs.getString("CREDITOREDUZIDO")     + "  " +
-                         rs.getString("CREDITOLONGO")        + "  " +
-                         rs.getString("VALORDEBITO")         + "  " +
-                         rs.getString("VALORCREDITO")        + "  " +
-                         rs.getString("CODIGOHISTORICO")     + "  " +
-                         rs.getString("COMPLEMENTO")         + "  " +
-                         rs.getString("NAOPRIMEIRAFORMULA")  + "  " +
-                         rs.getString("NOMECONTADEBITO")     + "  " +
-                         rs.getString("NOMECONTACREDITO")    + "  " +
-                         rs.getString("TEXTOCODIGOHISTORIO") + "  " +
-                         rs.getString("VALORPARTIDA");
-
-          System.out.println(linha);
-        }
-
-        System.out.println("select realizado\n");
-      }
-      catch(SQLException e)
-      {
-        System.out.println("1. SQL Exception... Erro dos Bravos no PlanoDeContas");
-        e.printStackTrace();
-      }    finally {
-        if(rs != null){
-             try{
-                  rs.close();
-             } catch(Exception e){
-                 e.printStackTrace();
-             }
-        }
-        
-    }
-   }
-
-   //contarLinhasTabelaLancamentos contarLinhasTabelaLancamentos com con=================
-   public long contarLinhasTabelaLancamentos(Connection con) 
-   {
-      String strConsultaSQL = "";
-      strConsultaSQL = "Select count(clave) from lancamentos";
-      
-      //Connection conn = null; //SelectApp.connect();
-      Statement stmt  = null; //conn.createStatement();
-      ResultSet rs    = null;
-      
-      con = null;
-
-   
-      //conn =con;
-      
-
-//      if(conn == null)
-//      { 
-//          System.out.println("###### conn = null #####");
-//      }else 
-//      {
-//          System.out.println(">>>> conn diferente de null <<<");
-//      }
-      //---------------------- Acessando o Firebird -----------------------
-      
-//      if(conn == null)
-//      try 
-//      {
-//        conn = SelectApp.connect();
-//        //ativarConexaoFirebirdLancamentos();
-//      }  //Fim Try
-//      catch(Exception ex)  //SQLException ex) //
-//      {
-//        System.out.println("(2) SQL Exception... 6. Erro dos Bravos");
-//        ex.printStackTrace();
-//      }
-
-      //--------------------------------------------------------
-      //if(conn == null) {System.out.println("###### 2 conn = null #####");} else{System.out.println(">>>> 2 conn NOT null <<<<");}
-/**/
-      long lngContagem = 0;
-      
-//System.out.println("U1 " + strConsultaSQL);
-        //-------------- oficial ------------------------
-        Connection conn =null;
-        try
-        {
-            conn = SelectApp.connect();
-        }
-        catch(Exception ex)
-        {
-             ex.printStackTrace();
-        }
-		//------------------------------------
-	if(conn == null)
-	{
-             System.out.println("1.(:-( Conexao conn igual null");
-	}
-	else
-	{
-             System.out.println("2. (:-)= Conrexao conn NOT null");
-	}
-	//----------------------------------------------------
-
-      try
-      {
-    	 //conn = con;//SelectApp.connect();
-         stmt  = conn.createStatement();
-         rs    = stmt.executeQuery(strConsultaSQL);	
-        //System.out.println("Salada" );          
-        //Statement stm = conn.createStatement();//  .createStatement();
-        //ResultSet rs = stm.executeQuery(strConsultaSQL); //  .executeQuery(strConsultaSQL); 
-        rs.next(); 
-        lngContagem = rs.getLong(1);
-        System.out.println("select realizado - Contagem: " + lngContagem  + "\n");
-        return lngContagem;
-
-      }
-      catch(SQLException e)
-      {
-        System.out.println("2. SQL Exception... Erro dos Bravos no PlanoDeContas");
-        e.printStackTrace();
-      } finally {
-        if(rs != null){
-             try{
-                  rs.close();
-             } catch(Exception e){
-                 e.printStackTrace();
-             }
-        }
-    }
-      return lngContagem;
-   } //Fim contarLinhasTabelaLancamentos com con
-   //======================================================
-   //contarLinhasTabelaLancamentos contarLinhasTabelaLancamentos sem con=================
-   public long contarLinhasTabelaLancamentos() 
-   {
-      String strConsultaSQL = "";
-      strConsultaSQL = "Select count(clave) from lancamentos";
-      
-      Statement stmt  = null; //conn.createStatement();
-      ResultSet rs    = null;
-
-      //-------------- oficial ------------------------
-        Connection conn =null;
-        try
-        {
-            conn = SelectApp.connect();
-        }
-        catch(Exception ex)
-        {
-             ex.printStackTrace();
-        }
-		//------------------------------------
-		if(conn == null)
-		{
-             System.out.println("1.(:-( Conexao conn igual null");
-		}
-		else
-		{
-             System.out.println("2. (:-)= Conrexao conn NOT null");
-		}
-		//----------------------------------------------------
-      
-      long lngContagem = 0;
-      try
-      {
-         stmt  = conn.createStatement();
-         rs    = stmt.executeQuery(strConsultaSQL);	
-        //Statement stm = conn.createStatement();//  .createStatement();
-        //ResultSet rs = stm.executeQuery(strConsultaSQL); //  .executeQuery(strConsultaSQL); 
-        rs.next(); 
-        lngContagem = rs.getLong(1);
-        System.out.println("select realizado - Contagem: " + lngContagem  + "\n");
-        return lngContagem;
-
-      }
-      catch(SQLException e)
-      {
-        System.out.println("2. SQL Exception... Erro dos Bravos no PlanoDeContas");
-        e.printStackTrace();
-      } finally {
-        if(rs != null){
-             try{
-                  rs.close();
-             } catch(Exception e){
-                 e.printStackTrace();
-             }
-        }
-    }
-      return lngContagem;
-   } //Fim contarLinhasTabelaLancamentos sem con
-   //======================================================
-  //============================ contarLinhasTabelaLancamentos com con ===================
-   public long contarLinhasTabelaLancamentos(Connection con, String strConsultaSQL) 
-   {
-
-      //if(conn == null){ System.out.println("###### conn = null #####");}
-      //---------------------- Acessando o Firebird -----------------------
-      //if(conn == null)
-      //try 
-      //{
-      //  ativarConexaoFirebirdLancamentos();
-      //}  //Fim Try
-      //catch(Exception ex)  //SQLException ex) //
-      //{
-      //  System.out.println("(2) SQL Exception... 6. Erro dos Bravos");
-      //  ex.printStackTrace();
-      //}
-      //--------------------------------------------------------
-
-      //System.out.println("ULancamentos - Entrando em somarColunaTabelaLancamentos()");
-      //System.out.println("strConsultaSQL: " + strConsultaSQL);
-      long lngContagem = 0;
-
-       Connection conn = null;  
-        Statement stm = null;
-        ResultSet rs = null; 
-       
-      
-      try
-      {
-        conn = con;//SelectApp.connect();  
-        stm = conn.createStatement();
-        rs = stm.executeQuery(strConsultaSQL); 
-    
-        rs.next(); 
-        lngContagem = rs.getLong(1);
-        //System.out.println("<*> select realizado - Contagem: " + lngContagem  + "\n");
-        return lngContagem;
-
-      }
-      catch(SQLException e)
-      {
-        System.out.println("4. SQL Exception... Erro dos Bravos no PlanoDeContas");
-        e.printStackTrace();
-      } finally {
-        if(rs != null){
-             try{
-                  rs.close();
-             } catch(Exception e){
-                 e.printStackTrace();
-             }
-        }
-        
-    }
-      return lngContagem;
-   } //Fim contarLinhasTabelaLancamentos com con
-   //===============================================================
-   //============================ contarLinhasTabelaLancamentos sem con ===================
-   public long contarLinhasTabelaLancamentos(String strConsultaSQL) 
-   {
-      long lngContagem = 0;
-       Connection conn = null;  
-        Statement stm = null;
-        ResultSet rs = null; 
-        
-        //-------------- oficial ------------------------
-         try
-        {
-            conn = SelectApp.connect();
-        }
-        catch(Exception ex)
-        {
-             ex.printStackTrace();
-        }
-		//------------------------------------
-		if(conn == null)
-		{
-             System.out.println("1.(:-( Conexao conn igual null");
-		}
-		else
-		{
-             System.out.println("2. (:-)= Conrexao conn NOT null");
-		}
-		//----------------------------------------------------
-      try
-      {
-        stm = conn.createStatement();
-        rs = stm.executeQuery(strConsultaSQL); 
-    
-        rs.next(); 
-        lngContagem = rs.getLong(1);
-        //System.out.println("<*> select realizado - Contagem: " + lngContagem  + "\n");
-        return lngContagem;
-
-      }
-      catch(SQLException e)
-      {
-        System.out.println("4. SQL Exception... Erro dos Bravos no PlanoDeContas");
-        e.printStackTrace();
-      } finally {
-        if(rs != null){
-             try{
-                  rs.close();
-             } catch(Exception e){
-                 e.printStackTrace();
-             }
-        }
-        
-    }
-      return lngContagem;
-   } //Fim contarLinhasTabelaLancamentos sem con
-   //===============================================================
-
-   //========================= somarColunaTabelaLancamentos( com con ======================
-   public double somarColunaTabelaLancamentos(Connection con, String strConsultaSQL) 
-   {
-
-      //if(conn == null){ System.out.println("###### conn = null #####");}
-       System.out.println(strConsultaSQL);
-      //....................................................
-      con = null;
-//-------------- oficial ------------------------------
-        Connection konn = null;
-        try{konn = SelectApp.connect();}
-        catch(Exception ex){}
-	//------------------------------------
-	if(konn == null){System.out.println("1.(:-( Conexao conn igual null");}
-	else{System.out.println("2. (:-)= Conrexao conn NOT null <X><X><X><X><X><X>");}
-	//----------------------------------------------------
-      //....................................................
-
-      //System.out.println("ULancamentos - Entrando em somarColunaTabelaLancamentos()");
-      //System.out.println("strConsultaSQL: " + strConsultaSQL);
-      double dblSoma = 0;      
-
-      Connection conn = null;  
-      Statement stm = null;
-      ResultSet rs = null; 
-      
-      try
-      {
-        conn = konn; //con;//SelectApp.connect();  
-        if(conn == null){System.out.println("conn = NULL - NÃO ESTÁ CONECTADO");}
-        stm = conn.createStatement();
-        rs = stm.executeQuery(strConsultaSQL); 
-    
-        rs.next(); 
-        dblSoma       = rs.getDouble(1);
-        //System.out.println("select realizado - Contagem: " + dblSoma  + "\n");
-        return dblSoma;
-      }
-      catch(SQLException e)
-      {
-        System.out.println("5. SQL Exception... Erro dos Bravos no PlanoDeContas");
-        e.printStackTrace();
-      }finally {
-        if(rs != null){
-             try{
-                  rs.close();
-             } catch(Exception e){
-                 e.printStackTrace();
-             }
-        }
-        
-    }
-      return dblSoma;
-
-   } //Fim somarColunaTabelaLancamentos( com con
-   //=====================================================================
-   //========================= somarColunaTabelaLancamentos( sem con ======================
-   public double somarColunaTabelaLancamentos(String strConsultaSQL) 
-   {
-      double dblSoma = 0;      
-      Statement stm = null;
-      ResultSet rs = null; 
-      
-      //-------------- oficial ------------------------
-        Connection conn =null;
-        try
-        {
-            conn = SelectApp.connect();
-        }
-        catch(Exception ex)
-        {
-             ex.printStackTrace();
-        }
-		//------------------------------------
-		if(conn == null)
-		{
-             System.out.println("1.(:-( Conexao conn igual null");
-		}
-		else
-		{
-             System.out.println("2. (:-)= Conrexao conn NOT null");
-		}
-		//----------------------------------------------------
-      
-      try
-      {
-        stm = conn.createStatement();
-        rs = stm.executeQuery(strConsultaSQL); 
-    
-        rs.next(); 
-        dblSoma       = rs.getDouble(1);
-        //System.out.println("select realizado - Contagem: " + dblSoma  + "\n");
-        return dblSoma;
-      }
-      catch(SQLException e)
-      {
-        System.out.println("5. SQL Exception... Erro dos Bravos no PlanoDeContas");
-        e.printStackTrace();
-      }finally {
-        if(rs != null){
-             try{
-                  rs.close();
-             } catch(Exception e){
-                 e.printStackTrace();
-             }
-        }
-        
-    }
-      return dblSoma;
-
-   } //Fim somarColunaTabelaLancamentos( sem con
-   //=====================================================================
-  //================== importarLancamentos com con ================
-//     // TRANSEFERIR PARA ULANCAMAUX............................<<
-  public int importarLancamentos(Connection con)
-  {
-    int intErro     = 0; 
-    String strLinha = "";
-    String strLinhaTokens = ""; 
-    String strToken = "";
-    int intI        = 0;
-    StringTokenizer stTokenizer;
-
-    int intContaTokens = 0;
-    //------------------------------
-    String strCLAVE               = "";
-    String strDataLancamWin       = "";
-    String strDEBITOREDUZIDO      = "";
-    String strDEBITOLONGO         = "";
-    String strCREDITOREDUZIDO     = "";
-    String strCREDITOLONGO        = "";
-    String strValorDebitoVg       = "";
-    String strValorCreditoVg      = "";
-    String strCODIGOHISTORICO     = "";
-    String strCOMPLEMENTO         = "";
-    String strNAOPRIMEIRAFORMULA  = "";
-    String strNOMECONTADEBITO     = "";
-    String strNOMECONTACREDITO    = "";
-    String strTEXTOCODIGOHISTORIO = "";
-    String strVALORPARTIDA        = "";
-    //------------------------------
-    String strSQL = "";
-    UCalamGeral calamgeral = new UCalamGeral();
-
-    //------------------------------
-    byte buff[] = new byte[1];
-    try 
-    {
-      InputStream fileIn = new FileInputStream("Lancamen.txt");
-      while(( fileIn.read(buff)) != -1)
-      {
-        String strCaractere = new String(buff);
-        if(strCaractere.equals("\n") == true)
-        {
-//          System.out.println(strLinha);
-          //..........................................
-          // Inserir aqui o mecanismo de importação na tabela Lancamaux <==<<
-          // a) PREPARAR DADOS 
-          //    1. Decompor strLinha em tokens
-          //    2. Fazer as modifica��es em formatos n�o assinalados com ok
-          // rs.getString("CLAVE").trim()               + "^" + ok
-          // strDataLancamWin + "^" +                           data dd.mm.ssaa 
-          // rs.getString("DEBITOREDUZIDO").trim()      + "^" + ok
-          // rs.getString("DEBITOLONGO").trim()         + "^" + ok
-          // rs.getString("CREDITOREDUZIDO").trim()     + "^" + ok
-          // rs.getString("CREDITOLONGO").trim()        + "^" + ok
-          // strValorDebitoVg                           + "^" + substituir , por .
-          // strValorCreditoVg                          + "^" + susbtituir , por .
-          // rs.getString("CODIGOHISTORICO").trim()     + "^" + ok
-          // rs.getString("COMPLEMENTO").trim()         + "^" + ok
-          // rs.getString("NAOPRIMEIRAFORMULA").trim()  + "^" + ok
-          // rs.getString("NOMECONTADEBITO").trim()     + "^" + ok
-          // rs.getString("NOMECONTACREDITO").trim()    + "^" + ok
-          // rs.getString("TEXTOCODIGOHISTORIO").trim() + "^" + ok
-          // rs.getString("VALORPARTIDA").trim()        +       ok
-          // b) MONTAR LINHA SQL
-          // c) IMPORTAR EM LANCAMAUX
-          //..........................................
-
-          intContaTokens = 0;
-          strLinhaTokens = "";
-          stTokenizer = new StringTokenizer(strLinha,"^");
-          //----------------------------------------------
-          while(stTokenizer.hasMoreElements())
-          {
-            strToken = "";
-            strToken += stTokenizer.nextElement();
-            intContaTokens += 1;
-            //------------------------------
-
-            switch(intContaTokens)
-            {
-              case  1:
-               strCLAVE               = strToken; 
-               break;
-              case  2:
-               strDataLancamWin       = strToken; 
-               strDataLancamWin = calamgeral.ajeitarData(strDataLancamWin);
-               break;
-              case  3:
-               strDEBITOREDUZIDO      = strToken; 
-               break;
-              case  4:
-               strDEBITOLONGO         = strToken;
-               break;
-              case  5:
-               strCREDITOREDUZIDO     = strToken; 
-               break;
-              case  6:
-               strCREDITOLONGO        = strToken; 
-               break;
-              case  7:
-               strValorDebitoVg       = strToken; 
-               strValorDebitoVg = calamgeral.converterVirgulaParaPontoEmValorMonetario(strValorDebitoVg);
-               break;
-              case  8:
-               strValorCreditoVg      = strToken; 
-               strValorCreditoVg = calamgeral.converterVirgulaParaPontoEmValorMonetario(strValorCreditoVg);
-               break;
-              case  9:
-               strCODIGOHISTORICO     = strToken; 
-               break;
-              case 10:
-               strCOMPLEMENTO         = strToken; 
-               break;
-              case 11:
-               strNAOPRIMEIRAFORMULA  = strToken; 
-               break;
-              case 12:
-               strNOMECONTADEBITO     = strToken; 
-               break;
-              case 13:
-               strNOMECONTACREDITO    = strToken; 
-               break;
-              case 14:
-               strTEXTOCODIGOHISTORIO = strToken; 
-               break;
-              case 15:
-               strVALORPARTIDA        = strToken; 
-               break;
-          } //Fim switch
-          //------------------------------
-
-         } //Fim while
-     
-          //----------------------------------------
-          strLinhaTokens = "{"     +
-            strCLAVE.trim()               + "}\n{" +
-            strDataLancamWin.trim()       + "}\n{" +
-            strDEBITOREDUZIDO.trim()      + "}\n{" +
-            strDEBITOLONGO.trim()         + "}\n{" +
-            strCREDITOREDUZIDO.trim()     + "}\n{" +
-            strCREDITOLONGO.trim()        + "}\n{" +
-            strValorDebitoVg.trim()       + "}\n{" +
-            strValorCreditoVg.trim()      + "}\n{" +
-            strCODIGOHISTORICO.trim()     + "}\n{" +
-            strCOMPLEMENTO.trim()         + "}\n{" +
-            strNAOPRIMEIRAFORMULA.trim()  + "}\n{" +
-            strNOMECONTADEBITO.trim()     + "}\n{" +
-            strNOMECONTACREDITO.trim()    + "}\n{" +
-            strTEXTOCODIGOHISTORIO.trim() + "}\n{" +
-            strVALORPARTIDA.trim()        + "}";
-          //----------------------------------------
-
-//          System.out.println(strLinhaTokens);   
-//          System.out.println("------------------------------------------");
-          //.......................................... 2020
-strSQL = "INSERT INTO Lancamaux( clave, datalancam, debitoreduzido, debitolongo, creditoreduzido, creditolongo, valordebito, valorcredito, codigohistorico, complemento, naoprimeiraformula, nomecontadebito, nomecontacredito, textocodigohistorio, valorpartida) VALUES (" +
-strCLAVE.trim()               + ",'"   +
-strDataLancamWin.trim()       + "',"   +
-strDEBITOREDUZIDO.trim()      + ",'"  +
-strDEBITOLONGO.trim()         + "',"  +
-strCREDITOREDUZIDO.trim()     + ",'"  +
-strCREDITOLONGO.trim()        + "',"  +
-strValorDebitoVg.trim()       + ","   +
-strValorCreditoVg.trim()      + ","   +
-strCODIGOHISTORICO.trim()     + ",'"  +
-strCOMPLEMENTO.trim()         + "',"  +
-strNAOPRIMEIRAFORMULA.trim()  + ",'"  +
-strNOMECONTADEBITO.trim()     + "','" +
-strNOMECONTACREDITO.trim()    + "','" +
-strTEXTOCODIGOHISTORIO.trim() + "','" +
-strVALORPARTIDA.trim()        + "'"   +
-")";  
-        System.out.println(strSQL);
-          //..........................................
-          strLinha = "";
-        }
-        else
-        {
-          if(strCaractere.equals("\"") == true)
-          {
-          }
-          else
-          { 
-             strLinha += strCaractere;
-          }
-        }
-      }
-    }
-    catch(FileNotFoundException e) 
-    {
-    }
-    catch(IOException e) 
-    {
+    public ULancamentos() {
     }
 
-    //------------------------------
+    public ULancamentos(Connection con) {
+    }
 
+    // ==================== Regras de Negócio e Validações (Etapa 6) ====================
 
+    /**
+     * Retorna a maior clave considerando simultaneamente as tabelas lancamentos e Lancamaux
+     * (ou 0 se ambas estiverem vazias).
+     */
+    public long obterClaveMaximaEntreTabelas() {
+        long maxLanc = obterClaveMaximaDaTabela("lancamentos");
+        long maxAux  = obterClaveMaximaDaTabela("Lancamaux");
+        return Math.max(maxLanc, maxAux);
+    }
 
-    return intErro;
-  }  //Fim importarLancamentos com con 
-  //====================================================================
-    //================== importarLancamentos sem con ================
-    // TRANSEFERIR PARA ULANCAMAUX............................<<
-  public int importarLancamentos()
-  {
-    int intErro     = 0; 
-    String strLinha = "";
-    String strLinhaTokens = ""; 
-    String strToken = "";
-    int intI        = 0;
-    StringTokenizer stTokenizer;
-//          System.out.println(strLinha);
-          //..........................................
-          // Inserir aqui o mecanismo de importação na tabela Lancamaux <==<<
-          // a) PREPARAR DADOS 
-          //    1. Decompor strLinha em tokens
-          //    2. Fazer as modifica��es em formatos n�o assinalados com ok
-          // rs.getString("CLAVE").trim()               + "^" + ok
-          // strDataLancamWin + "^" +                           data dd.mm.ssaa 
-          // rs.getString("DEBITOREDUZIDO").trim()      + "^" + ok
-          // rs.getString("DEBITOLONGO").trim()         + "^" + ok
-          // rs.getString("CREDITOREDUZIDO").trim()     + "^" + ok
-          // rs.getString("CREDITOLONGO").trim()        + "^" + ok
-          // strValorDebitoVg                           + "^" + substituir , por .
-          // strValorCreditoVg                          + "^" + susbtituir , por .
-          // rs.getString("CODIGOHISTORICO").trim()     + "^" + ok
-          // rs.getString("COMPLEMENTO").trim()         + "^" + ok
-          // rs.getString("NAOPRIMEIRAFORMULA").trim()  + "^" + ok
-          // rs.getString("NOMECONTADEBITO").trim()     + "^" + ok
-          // rs.getString("NOMECONTACREDITO").trim()    + "^" + ok
-          // rs.getString("TEXTOCODIGOHISTORIO").trim() + "^" + ok
-          // rs.getString("VALORPARTIDA").trim()        +       ok
-          // b) MONTAR LINHA SQL
-          // c) IMPORTAR EM LANCAMAUX
-          //..........................................
+    /**
+     * Calcula a próxima clave livre ao acionar Incluir:
+     * MAX(clave) + 1 considerando o maior valor entre lancamentos e Lancamaux (ou 1 se ambas vazias).
+     */
+    public long calcularProximaClave() {
+        return obterClaveMaximaEntreTabelas() + 1L;
+    }
 
-    int intContaTokens = 0;
-    //------------------------------
-    String strCLAVE               = "";
-    String strDataLancamWin       = "";
-    String strDEBITOREDUZIDO      = "";
-    String strDEBITOLONGO         = "";
-    String strCREDITOREDUZIDO     = "";
-    String strCREDITOLONGO        = "";
-    String strValorDebitoVg       = "";
-    String strValorCreditoVg      = "";
-    String strCODIGOHISTORICO     = "";
-    String strCOMPLEMENTO         = "";
-    String strNAOPRIMEIRAFORMULA  = "";
-    String strNOMECONTADEBITO     = "";
-    String strNOMECONTACREDITO    = "";
-    String strTEXTOCODIGOHISTORIO = "";
-    String strVALORPARTIDA        = "";
-    //------------------------------
-    String strSQL = "";
-    UCalamGeral calamgeral = new UCalamGeral();
-
-    //------------------------------
-    byte buff[] = new byte[1];
-    try 
-    {
-      InputStream fileIn = new FileInputStream("Lancamen.txt");
-      while(( fileIn.read(buff)) != -1)
-      {
-        String strCaractere = new String(buff);
-        if(strCaractere.equals("\n") == true)
-        {
-
-          intContaTokens = 0;
-          strLinhaTokens = "";
-          stTokenizer = new StringTokenizer(strLinha,"^");
-          //----------------------------------------------
-          while(stTokenizer.hasMoreElements())
-          {
-            strToken = "";
-            strToken += stTokenizer.nextElement();
-            intContaTokens += 1;
-            //------------------------------
-
-            switch(intContaTokens)
-            {
-              case  1:
-               strCLAVE               = strToken; 
-               break;
-              case  2:
-               strDataLancamWin       = strToken; 
-               strDataLancamWin = calamgeral.ajeitarData(strDataLancamWin);
-               break;
-              case  3:
-               strDEBITOREDUZIDO      = strToken; 
-               break;
-              case  4:
-               strDEBITOLONGO         = strToken;
-               break;
-              case  5:
-               strCREDITOREDUZIDO     = strToken; 
-               break;
-              case  6:
-               strCREDITOLONGO        = strToken; 
-               break;
-              case  7:
-               strValorDebitoVg       = strToken; 
-               strValorDebitoVg = calamgeral.converterVirgulaParaPontoEmValorMonetario(strValorDebitoVg);
-               break;
-              case  8:
-               strValorCreditoVg      = strToken; 
-               strValorCreditoVg = calamgeral.converterVirgulaParaPontoEmValorMonetario(strValorCreditoVg);
-               break;
-              case  9:
-               strCODIGOHISTORICO     = strToken; 
-               break;
-              case 10:
-               strCOMPLEMENTO         = strToken; 
-               break;
-              case 11:
-               strNAOPRIMEIRAFORMULA  = strToken; 
-               break;
-              case 12:
-               strNOMECONTADEBITO     = strToken; 
-               break;
-              case 13:
-               strNOMECONTACREDITO    = strToken; 
-               break;
-              case 14:
-               strTEXTOCODIGOHISTORIO = strToken; 
-               break;
-              case 15:
-               strVALORPARTIDA        = strToken; 
-               break;
-          } //Fim switch
-          //------------------------------
-
-         } //Fim while
-     
-          //----------------------------------------
-          strLinhaTokens = "{"     +
-            strCLAVE.trim()               + "}\n{" +
-            strDataLancamWin.trim()       + "}\n{" +
-            strDEBITOREDUZIDO.trim()      + "}\n{" +
-            strDEBITOLONGO.trim()         + "}\n{" +
-            strCREDITOREDUZIDO.trim()     + "}\n{" +
-            strCREDITOLONGO.trim()        + "}\n{" +
-            strValorDebitoVg.trim()       + "}\n{" +
-            strValorCreditoVg.trim()      + "}\n{" +
-            strCODIGOHISTORICO.trim()     + "}\n{" +
-            strCOMPLEMENTO.trim()         + "}\n{" +
-            strNAOPRIMEIRAFORMULA.trim()  + "}\n{" +
-            strNOMECONTADEBITO.trim()     + "}\n{" +
-            strNOMECONTACREDITO.trim()    + "}\n{" +
-            strTEXTOCODIGOHISTORIO.trim() + "}\n{" +
-            strVALORPARTIDA.trim()        + "}";
-          //----------------------------------------
-
-//          System.out.println(strLinhaTokens);   
-//          System.out.println("------------------------------------------");
-          //.......................................... 2020
-strSQL = "INSERT INTO lancamentos( clave, datalancam, debitoreduzido, debitolongo, creditoreduzido, creditolongo, valordebito, valorcredito, codigohistorico, complemento, naoprimeiraformula, nomecontadebito, nomecontacredito, textocodigohistorio, valorpartida) VALUES (" +
-strCLAVE.trim()               + ",'"   +
-strDataLancamWin.trim()       + "',"   +
-strDEBITOREDUZIDO.trim()      + ",'"  +
-strDEBITOLONGO.trim()         + "',"  +
-strCREDITOREDUZIDO.trim()     + ",'"  +
-strCREDITOLONGO.trim()        + "',"  +
-strValorDebitoVg.trim()       + ","   +
-strValorCreditoVg.trim()      + ","   +
-strCODIGOHISTORICO.trim()     + ",'"  +
-strCOMPLEMENTO.trim()         + "',"  +
-strNAOPRIMEIRAFORMULA.trim()  + ",'"  +
-strNOMECONTADEBITO.trim()     + "','" +
-strNOMECONTACREDITO.trim()    + "','" +
-strTEXTOCODIGOHISTORIO.trim() + "','" +
-strVALORPARTIDA.trim()        + "'"   +
-")";  
-        System.out.println(strSQL);
-          //..........................................
-          strLinha = "";
+    private long obterClaveMaximaDaTabela(String tabela) {
+        String tabelaSegura = "Lancamaux".equalsIgnoreCase(tabela) ? "Lancamaux" : "lancamentos";
+        String sql = "SELECT COALESCE(MAX(clave), 0) FROM " + tabelaSegura;
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return 0L;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql);
+                 ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getLong(1) : 0L;
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao obter clave máxima de " + tabelaSegura + ": " + e.getMessage());
+            return 0L;
         }
-        else
-        {
-          if(strCaractere.equals("\"") == true)
-          {
-          }
-          else
-          { 
-             strLinha += strCaractere;
-          }
+    }
+
+    /**
+     * Converte o valor textual digitado em valorpartida (sem separador de milhares,
+     * aceitando vírgula ou ponto decimal com até 2 casas decimais) para BigDecimal > 0
+     * com escala fixa de 2 casas decimais.
+     *
+     * @throws IllegalArgumentException se o formato for inválido, contiver separador de milhares ou <= 0
+     */
+    public static BigDecimal parseValorPartida(String textoValor) {
+        String bruto = limpar(textoValor);
+        if (bruto.isEmpty()) {
+            throw new IllegalArgumentException("O Valor é obrigatório e não pode ficar em branco.");
         }
-      }
+        if (bruto.contains(",") && bruto.contains(".")) {
+            throw new IllegalArgumentException(
+                    "Não utilize separador de milhares no Valor (ex.: informe 1500,50 ou 1500.50).");
+        }
+        if (!bruto.matches("\\d+([.,]\\d{1,2})?")) {
+            throw new IllegalArgumentException(
+                    "Valor inválido ('" + bruto + "'). Informe apenas números sem separador de milhares, "
+                    + "com vírgula ou ponto decimal e até 2 casas decimais (ex.: 1250,50).");
+        }
+
+        String normalizado = bruto.replace(',', '.');
+        BigDecimal valor = new BigDecimal(normalizado).setScale(2, RoundingMode.HALF_UP);
+        if (valor.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("O Valor do lançamento deve ser maior que zero.");
+        }
+        if (valor.compareTo(VALOR_MAXIMO) > 0) {
+            throw new IllegalArgumentException("O Valor informado excede o limite suportado (DECIMAL(15,2)).");
+        }
+        return valor;
     }
-    catch(FileNotFoundException e) 
-    {
+
+    /**
+     * Formata BigDecimal no padrão textual brasileiro sem separador de milhares (ex.: "1500,50").
+     */
+    public static String formatarValorPartida(BigDecimal valor) {
+        BigDecimal bd = (valor == null ? BigDecimal.ZERO : valor).setScale(2, RoundingMode.HALF_UP);
+        return bd.toPlainString().replace('.', ',');
     }
-    catch(IOException e) 
-    {
-    }
-    finally {
-			if (conn != null) {
-				try {
-					conn.close(); // <-- This is important
-				} catch (SQLException e) {
-					// handle exception 
-				}
-			}
-		}
-    //------------------------------
-    return intErro;
-  }  //Fim importarLancamentos sem con 
-  //====================================================================
- 
-  //====================================================================
 
-
-
-  //========================================================
-public int exportarTodaTabelaDeLancamentos(Connection con) {
-    int intErro = 0;
-    String strLinhaExportar = "";
-    int intCaractereExportar = 0;
-    FileOutputStream fout = null;
-    //Connection conn = con; // Usa a conexão que veio por parâmetro
-    con = null;
-     //-------------- oficial ------------------------------
-        Connection konn = null;
-        try{konn = SelectApp.connect();}
-        catch(Exception ex){}
-		//------------------------------------
-		if(konn == null){System.out.println("1.(:-( Conexao conn igual null");}
-		else{System.out.println("2. (:-)= Conrexao conn NOT null");}
-		//----------------------------------------------------
-
-    
-    // 1. DEFINIR O CAMINHO DO ARQUIVO NA PASTA DO PROGRAMA
-    String localDoPrograma = System.getProperty("user.dir");
-    File arquivoSaida = new File(localDoPrograma, "Lancamen.txt");
-    
-    System.out.println("Diretório de trabalho atual: " + localDoPrograma);
-    System.out.println("Arquivo será criado em: " + arquivoSaida.getAbsolutePath());
-
-    // 2. ABRIR ARQUIVO DE SAÍDA
-    try {
-        fout = new FileOutputStream(arquivoSaida);
-    } catch (FileNotFoundException e) {
-        System.out.println("Erro ao abrir arquivo de saida: " + arquivoSaida.getAbsolutePath());
-        return 428; 
-    }
-    Connection conn = konn;
-    // 3. VERIFICAR CONEXÃO
-    if (conn == null) {
-        System.out.println("Erro: A conexão recebida é NULL.");
-        try { fout.close(); } catch (Exception ex) {}
-        return 1; // Ou outro código de erro de conexão
-    }
-    
-    Statement stm = null;
-    ResultSet rs = null;
-
-    try {
-        UCalamGeral calamgeral = new UCalamGeral();
-        strConsultaSQL = "Select * From lancamentos order by clave";
-
-        // Criar o Statement e ResultSet
-        stm = conn.createStatement(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);
-        rs = stm.executeQuery(strConsultaSQL);
-
-        while (rs.next()) {
-            // Tratamento de Dados
-            String strDataLancamJava = rs.getString("DATALANCAM") != null ? rs.getString("DATALANCAM").trim() : "";
-            String strDataLancamWin = calamgeral.converterDataJavaParaDDMMAAAA(strDataLancamJava, "/");
-
-            String strValorDebitoVg = rs.getString("VALORDEBITO") != null ? rs.getString("VALORDEBITO").trim() : "0";
-            strValorDebitoVg = calamgeral.convertPontoParaVirgulaEmValorMonetario(strValorDebitoVg);
-
-            String strValorCreditoVg = rs.getString("VALORCREDITO") != null ? rs.getString("VALORCREDITO").trim() : "0";
-            strValorCreditoVg = calamgeral.convertPontoParaVirgulaEmValorMonetario(strValorCreditoVg);
-
-            // Montagem da Linha (usando campos com tratamento para nulos)
-            strLinhaExportar = "\" " +
-                    rs.getString("CLAVE").trim() + "^" +
-                    strDataLancamWin + "^" +
-                    rs.getString("DEBITOREDUZIDO").trim() + "^" +
-                    rs.getString("DEBITOLONGO").trim() + "^" +
-                    rs.getString("CREDITOREDUZIDO").trim() + "^" +
-                    rs.getString("CREDITOLONGO").trim() + "^" +
-                    strValorDebitoVg + "^" +
-                    strValorCreditoVg + "^" +
-                    rs.getString("CODIGOHISTORICO").trim() + "^" +
-                    rs.getString("COMPLEMENTO").trim() + "^" +
-                    rs.getString("NAOPRIMEIRAFORMULA").trim() + "^" +
-                    rs.getString("NOMECONTADEBITO").trim() + "^" +
-                    rs.getString("NOMECONTACREDITO").trim() + "^" +
-                    rs.getString("TEXTOCODIGOHISTORIO").trim() + "^" +
-                    rs.getString("VALORPARTIDA").trim() +
-                    "\"" + "\n";
-
-            // 4. GRAVAÇÃO CARACTERE POR CARACTERE
-            try {
-                for (int intK = 0; intK < strLinhaExportar.length(); intK++) {
-                    intCaractereExportar = strLinhaExportar.charAt(intK);
-                    fout.write(intCaractereExportar);
+    /**
+     * Busca uma conta completa em planodecontas pelo código reduzido.
+     */
+    public PlanoContasDados buscarContaPorCodigoReduzido(int codigoReduzido) {
+        if (codigoReduzido <= 0) {
+            return null;
+        }
+        String sql = """
+                SELECT codigoreduzido, TIPODECONTA, CODIGODECLASSIFICACAO, NOMEDACONTA,
+                       SALDOINICIACAO, GRAU, DATAINIC, DATAFIN,
+                       SALDINICDEB, SALDINICCRED, MOVDEB, MOVCRED, SALDFINDEB, SALDFINCRED
+                FROM planodecontas
+                WHERE codigoreduzido = ?
+                """;
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return null;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setInt(1, codigoReduzido);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        return mapearConta(rs);
+                    }
                 }
-            } catch (IOException e) {
-                System.out.println("Erro ao escrever no arquivo de saída");
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao buscar conta por código reduzido: " + e.getMessage());
+        }
+        return null;
+    }
+
+    /**
+     * Busca uma conta completa em planodecontas pelo código de classificação (código longo).
+     */
+    public PlanoContasDados buscarContaPorCodigoClassificacao(String codigoClassificacao) {
+        String cod = limpar(codigoClassificacao);
+        if (cod.isEmpty() || "*".equals(cod) || "0".equals(cod)) {
+            return null;
+        }
+        String sql = """
+                SELECT codigoreduzido, TIPODECONTA, CODIGODECLASSIFICACAO, NOMEDACONTA,
+                       SALDOINICIACAO, GRAU, DATAINIC, DATAFIN,
+                       SALDINICDEB, SALDINICCRED, MOVDEB, MOVCRED, SALDFINDEB, SALDFINCRED
+                FROM planodecontas
+                WHERE TRIM(CODIGODECLASSIFICACAO) = ?
+                """;
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return null;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, cod);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        return mapearConta(rs);
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao buscar conta por classificação: " + e.getMessage());
+        }
+        return null;
+    }
+
+    private static PlanoContasDados mapearConta(ResultSet rs) throws SQLException {
+        return new PlanoContasDados(
+                rs.getLong("codigoreduzido"),
+                limpar(rs.getString("TIPODECONTA")),
+                limpar(rs.getString("CODIGODECLASSIFICACAO")),
+                limpar(rs.getString("NOMEDACONTA")),
+                rs.getDouble("SALDOINICIACAO"),
+                rs.getLong("GRAU"),
+                limpar(rs.getString("DATAINIC")),
+                limpar(rs.getString("DATAFIN")),
+                rs.getDouble("SALDINICDEB"),
+                rs.getDouble("SALDINICCRED"),
+                rs.getDouble("MOVDEB"),
+                rs.getDouble("MOVCRED"),
+                rs.getDouble("SALDFINDEB"),
+                rs.getDouble("SALDFINCRED")
+        );
+    }
+
+    /**
+     * Valida integralmente um lançamento (simples ou gatilho de múltiplo) antes da gravação
+     * ou transferência para o módulo de Lançamentos Múltiplos.
+     *
+     * @return lista de erros encontrados (vazia se válido)
+     */
+    public List<String> validarLancamento(
+            LancamentosDados dados,
+            boolean inclusao,
+            String periodoInicio,
+            String periodoFim) {
+
+        List<String> erros = new ArrayList<>();
+        if (dados == null) {
+            erros.add("Dados do lançamento não informados.");
+            return erros;
+        }
+
+        // 1. Clave
+        if (dados.getClave() <= 0) {
+            erros.add("Clave deve ser um número inteiro maior que zero.");
+        } else if (inclusao && verificarSeClaveExiste(dados.getClave())) {
+            erros.add("A Clave " + dados.getClave() + " já está cadastrada em 'lancamentos'.");
+        }
+
+        // 2. Data + período contábil
+        String erroData = ValidadorData.obterMensagemErroData(dados.getDatalancam(), "Data do Lançamento");
+        if (erroData != null) {
+            erros.add(erroData);
+        } else {
+            String dataAAAAMMDD = ValidadorData.paraAAAAMMDD(dados.getDatalancam());
+            String ini = limpar(periodoInicio);
+            String fim = limpar(periodoFim);
+            if (ini.isEmpty() || fim.isEmpty()) {
+                UParamVar paramVar = new UParamVar();
+                ini = paramVar.obterDataInicial();
+                fim = paramVar.obterDataFinal();
+            }
+            if (!ValidadorData.isDataDentroDoPeriodo(dataAAAAMMDD, ini, fim)) {
+                erros.add("A Data do Lançamento (" + ValidadorData.formatarParaExibicao(dataAAAAMMDD)
+                        + ") está fora do Período Contábil vigente ("
+                        + ValidadorData.formatarParaExibicao(ini) + " a "
+                        + ValidadorData.formatarParaExibicao(fim) + ").");
             }
         }
-    } catch (SQLException e) {
-        System.out.println("SQL Exception durante a exportação");
-        e.printStackTrace();
-        intErro = 1;
-    } finally {
-        // 5. FECHAR RECURSOS DO BANCO (Evita o erro "this.db is null")
+
+        // 3. Contas Débito e Crédito (existência e exigência de conta Analítica 'A')
+        int deb = dados.getDebitoreduzido();
+        int cred = dados.getCreditoreduzido();
+
+        if (deb < 0) {
+            erros.add("Código Reduzido de Débito não pode ser negativo.");
+        }
+        if (cred < 0) {
+            erros.add("Código Reduzido de Crédito não pode ser negativo.");
+        }
+        if (deb == 0 && cred == 0) {
+            erros.add("Informe ao menos uma conta (Débito ou Crédito). Ambas não podem ser zero.");
+        }
+        if (deb > 0 && cred > 0 && deb == cred) {
+            erros.add("Em lançamento simples, a conta de Débito e a conta de Crédito não podem ser iguais.");
+        }
+
+        if (deb > 0) {
+            PlanoContasDados contaDeb = buscarContaPorCodigoReduzido(deb);
+            if (contaDeb == null) {
+                erros.add("Conta de Débito (código reduzido " + deb + ") não encontrada no Plano de Contas.");
+            } else if (!"A".equalsIgnoreCase(contaDeb.getTIPODECONTA())) {
+                erros.add("A conta de Débito " + deb + " (" + contaDeb.getNOMEDACONTA()
+                        + ") é do tipo '" + contaDeb.getTIPODECONTA()
+                        + "'. Somente contas Analíticas ('A') podem receber lançamentos.");
+            }
+        }
+
+        if (cred > 0) {
+            PlanoContasDados contaCred = buscarContaPorCodigoReduzido(cred);
+            if (contaCred == null) {
+                erros.add("Conta de Crédito (código reduzido " + cred + ") não encontrada no Plano de Contas.");
+            } else if (!"A".equalsIgnoreCase(contaCred.getTIPODECONTA())) {
+                erros.add("A conta de Crédito " + cred + " (" + contaCred.getNOMEDACONTA()
+                        + ") é do tipo '" + contaCred.getTIPODECONTA()
+                        + "'. Somente contas Analíticas ('A') podem receber lançamentos.");
+            }
+        }
+
+        // 4. Valor da partida
         try {
-            if (rs != null) rs.close();
-            if (stm != null) stm.close();
-            if (fout != null) fout.close();
-        } catch (Exception e) {
-            System.out.println("Erro ao fechar recursos");
+            parseValorPartida(dados.getValorpartida());
+        } catch (IllegalArgumentException ex) {
+            erros.add(ex.getMessage());
+        }
+
+        // 5. Histórico e Complemento
+        int codHist = dados.getCodigohistorico();
+        if (codHist < 0) {
+            erros.add("Código do Histórico não pode ser negativo.");
+        } else if (codHist > 0) {
+            UHistoricos uHist = new UHistoricos();
+            if (uHist.verificarSeCodHistExiste(codHist) != 0) {
+                erros.add("Código do Histórico " + codHist + " não encontrado na tabela de Históricos.");
+            }
+        }
+
+        String compl = limpar(dados.getComplemento());
+        if (compl.length() > 70) {
+            erros.add("Complemento deve ter no máximo 70 caracteres (atual: " + compl.length() + ").");
+        }
+
+        // 6. Proteção contra conversão indevida de lançamento múltiplo em simples na alteração
+        if (!inclusao && deb > 0 && cred > 0 && dados.getNaoprimeiraformula() > 0) {
+            erros.add("Não é permitido transformar um Lançamento Múltiplo em Lançamento Simples.");
+        }
+
+        return erros;
+    }
+
+    // ==================== CRUD Principal no H2 ====================
+
+    /**
+     * Grava um novo lançamento na tabela lancamentos do H2 via PreparedStatement.
+     *
+     * @return 0 em sucesso, ou código de erro (>0)
+     */
+    public int incluirLancamento(LancamentosDados dados) {
+        if (dados == null) {
+            return 304;
+        }
+        String dataBanco = ValidadorData.paraAAAAMMDD(dados.getDatalancam());
+        if (dataBanco == null) {
+            return 306;
+        }
+
+        String sql = """
+                INSERT INTO lancamentos (
+                    clave, datalancam, debitoreduzido, debitolongo, creditoreduzido, creditolongo,
+                    valordebito, valorcredito, codigohistorico, complemento, naoprimeiraformula,
+                    nomecontadebito, nomecontacredito, textocodigohistorio, valorpartida
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """;
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return 304;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setLong(1, dados.getClave());
+                ps.setString(2, dataBanco);
+                ps.setInt(3, dados.getDebitoreduzido());
+                ps.setString(4, truncar(dados.getDebitolongo(), 20));
+                ps.setInt(5, dados.getCreditoreduzido());
+                ps.setString(6, truncar(dados.getCreditolongo(), 20));
+                ps.setBigDecimal(7, dados.getValordebito());
+                ps.setBigDecimal(8, dados.getValorcredito());
+                ps.setInt(9, dados.getCodigohistorico());
+                ps.setString(10, truncar(dados.getComplemento(), 70));
+                ps.setLong(11, dados.getNaoprimeiraformula());
+                ps.setString(12, truncar(dados.getNomecontadebito(), 40));
+                ps.setString(13, truncar(dados.getNomecontacredito(), 40));
+                ps.setString(14, truncar(dados.getTextocodigohistorio(), 60));
+                ps.setString(15, truncar(dados.getValorpartida(), 20));
+                ps.executeUpdate();
+                return 0;
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao incluir lançamento no H2: " + e.getMessage());
+            return 304;
         }
     }
 
-    return intErro;
+    /**
+     * Atualiza um lançamento existente em lancamentos mantendo a clave imutável.
+     *
+     * @return 0 em sucesso, 300 se não encontrado, 304/306 em erro
+     */
+    public int alterarLancamento(LancamentosDados dados) {
+        if (dados == null || dados.getClave() <= 0) {
+            return 304;
+        }
+        String dataBanco = ValidadorData.paraAAAAMMDD(dados.getDatalancam());
+        if (dataBanco == null) {
+            return 306;
+        }
+
+        String sql = """
+                UPDATE lancamentos SET
+                    datalancam = ?, debitoreduzido = ?, debitolongo = ?,
+                    creditoreduzido = ?, creditolongo = ?,
+                    valordebito = ?, valorcredito = ?,
+                    codigohistorico = ?, complemento = ?, naoprimeiraformula = ?,
+                    nomecontadebito = ?, nomecontacredito = ?,
+                    textocodigohistorio = ?, valorpartida = ?
+                WHERE clave = ?
+                """;
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return 304;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, dataBanco);
+                ps.setInt(2, dados.getDebitoreduzido());
+                ps.setString(3, truncar(dados.getDebitolongo(), 20));
+                ps.setInt(4, dados.getCreditoreduzido());
+                ps.setString(5, truncar(dados.getCreditolongo(), 20));
+                ps.setBigDecimal(6, dados.getValordebito());
+                ps.setBigDecimal(7, dados.getValorcredito());
+                ps.setInt(8, dados.getCodigohistorico());
+                ps.setString(9, truncar(dados.getComplemento(), 70));
+                ps.setLong(10, dados.getNaoprimeiraformula());
+                ps.setString(11, truncar(dados.getNomecontadebito(), 40));
+                ps.setString(12, truncar(dados.getNomecontacredito(), 40));
+                ps.setString(13, truncar(dados.getTextocodigohistorio(), 60));
+                ps.setString(14, truncar(dados.getValorpartida(), 20));
+                ps.setLong(15, dados.getClave());
+                int afetados = ps.executeUpdate();
+                return afetados > 0 ? 0 : 300;
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao alterar lançamento no H2: " + e.getMessage());
+            return 304;
+        }
+    }
+
+    /**
+     * Exclui um lançamento simples pela clave.
+     */
+    public int excluirLancamento(long clave) {
+        if (clave <= 0) {
+            return 300;
+        }
+        String sql = "DELETE FROM lancamentos WHERE clave = ?";
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return 304;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setLong(1, clave);
+                int afetados = ps.executeUpdate();
+                return afetados > 0 ? 0 : 300;
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao excluir lançamento no H2: " + e.getMessage());
+            return 304;
+        }
+    }
+
+    /**
+     * Busca um lançamento completo pela clave no banco H2.
+     */
+    public LancamentosDados buscarPorClave(long clave) {
+        if (clave <= 0) {
+            return null;
+        }
+        String sql = """
+                SELECT clave, datalancam, debitoreduzido, debitolongo, creditoreduzido, creditolongo,
+                       valordebito, valorcredito, codigohistorico, complemento, naoprimeiraformula,
+                       nomecontadebito, nomecontacredito, textocodigohistorio, valorpartida
+                FROM lancamentos
+                WHERE clave = ?
+                """;
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return null;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setLong(1, clave);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        return mapearLancamento(rs);
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao buscar lançamento por clave: " + e.getMessage());
+        }
+        return null;
+    }
+
+    private static LancamentosDados mapearLancamento(ResultSet rs) throws SQLException {
+        return new LancamentosDados(
+                rs.getLong("clave"),
+                limpar(rs.getString("datalancam")),
+                rs.getInt("debitoreduzido"),
+                limpar(rs.getString("debitolongo")),
+                rs.getInt("creditoreduzido"),
+                limpar(rs.getString("creditolongo")),
+                rs.getBigDecimal("valordebito"),
+                rs.getBigDecimal("valorcredito"),
+                rs.getInt("codigohistorico"),
+                limpar(rs.getString("complemento")),
+                rs.getLong("naoprimeiraformula"),
+                limpar(rs.getString("nomecontadebito")),
+                limpar(rs.getString("nomecontacredito")),
+                limpar(rs.getString("textocodigohistorio")),
+                limpar(rs.getString("valorpartida"))
+        );
+    }
+
+    // ==================== Consultas e Métodos de Compatibilidade ====================
+
+    public long contarLinhasTabelaLancamentos() {
+        return contarLinhasTabelaLancamentos((Connection) null);
+    }
+
+    public long contarLinhasTabelaLancamentos(Connection con) {
+        String sql = "SELECT COUNT(clave) FROM lancamentos";
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return 0L;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql);
+                 ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getLong(1) : 0L;
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao contar registros em lancamentos: " + e.getMessage());
+            return 0L;
+        }
+    }
+
+    public long contarLinhasTabelaLancamentos(String strConsultaSQL) {
+        return contarLinhasTabelaLancamentos(null, strConsultaSQL);
+    }
+
+    public long contarLinhasTabelaLancamentos(Connection con, String strConsultaSQL) {
+        if (strConsultaSQL == null || strConsultaSQL.isBlank()) {
+            return contarLinhasTabelaLancamentos();
+        }
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return 0L;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(strConsultaSQL);
+                 ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getLong(1) : 0L;
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao contar lançamentos com filtro: " + e.getMessage());
+            return 0L;
+        }
+    }
+
+    public double somarColunaTabelaLancamentos(String strConsultaSQL) {
+        return somarColunaTabelaLancamentos(null, strConsultaSQL);
+    }
+
+    public double somarColunaTabelaLancamentos(Connection con, String strConsultaSQL) {
+        if (strConsultaSQL == null || strConsultaSQL.isBlank()) {
+            return 0.0;
+        }
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return 0.0;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(strConsultaSQL);
+                 ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    BigDecimal soma = rs.getBigDecimal(1);
+                    return soma == null ? 0.0 : soma.doubleValue();
+                }
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao somar coluna em lancamentos: " + e.getMessage());
+        }
+        return 0.0;
+    }
+
+    public long obterClaveMaximaDaTabelaLancamentos() {
+        return obterClaveMaximaDaTabela("lancamentos");
+    }
+
+    public long obterClaveMaximaDaTabelaLancamentos(Connection con) {
+        return obterClaveMaximaDaTabela("lancamentos");
+    }
+
+    public long obterClaveMinimaDaTabelaLancamentos() {
+        return obterClaveMinimaDaTabelaLancamentos(null);
+    }
+
+    public long obterClaveMinimaDaTabelaLancamentos(Connection con) {
+        String sql = "SELECT COALESCE(MIN(clave), 0) FROM lancamentos";
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return 0L;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql);
+                 ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getLong(1) : 0L;
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao obter clave mínima de lancamentos: " + e.getMessage());
+            return 0L;
+        }
+    }
+
+    public boolean verificarSeClaveExiste(long clave) {
+        if (clave <= 0) {
+            return false;
+        }
+        String sql = "SELECT COUNT(*) FROM lancamentos WHERE clave = ?";
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return false;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setLong(1, clave);
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() && rs.getInt(1) > 0;
+                }
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao verificar existência de clave: " + e.getMessage());
+            return false;
+        }
+    }
+
+    public boolean verificarSeClaveExiste(Connection con, String strClave) {
+        long clave = parseLongSeguro(strClave);
+        return verificarSeClaveExiste(clave);
+    }
+
+    public boolean verificarSeTemLancamentoComDadaConta(String strCodigoContabil) {
+        String cod = limpar(strCodigoContabil);
+        if (cod.isEmpty()) {
+            return false;
+        }
+        String sql = "SELECT COUNT(*) FROM lancamentos WHERE TRIM(debitolongo) = ? OR TRIM(creditolongo) = ?";
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return false;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, cod);
+                ps.setString(2, cod);
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() && rs.getInt(1) > 0;
+                }
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao verificar uso da conta em lancamentos: " + e.getMessage());
+            return false;
+        }
+    }
+
+    // ==================== Assinaturas Legadas de CRUD e Utilitários ====================
+
+    public int incluirRegistroLancamentos(
+            Connection con,
+            String strClave,
+            String strDataLancam,
+            String strDebitoReduzido,
+            String strDebitoLongo,
+            String strCreditoReduzido,
+            String strCreditoLongo,
+            String strValorDebito,
+            String strValorCredito,
+            String strCodigoHistorico,
+            String strComplemento,
+            String strNaoPrimeira,
+            String strNomeContaDebito,
+            String strNomeContaCredito,
+            String strTextoCodHistorico,
+            String strValorPartida,
+            String strInicioDoPeriodoContabil,
+            String strFimDoPeriodoContabil) {
+
+        LancamentosDados dados = montarDadosDeStrings(
+                strClave, strDataLancam, strDebitoReduzido, strDebitoLongo,
+                strCreditoReduzido, strCreditoLongo, strValorDebito, strValorCredito,
+                strCodigoHistorico, strComplemento, strNaoPrimeira,
+                strNomeContaDebito, strNomeContaCredito, strTextoCodHistorico, strValorPartida);
+
+        List<String> erros = validarLancamento(dados, true, strInicioDoPeriodoContabil, strFimDoPeriodoContabil);
+        if (!erros.isEmpty()) {
+            System.err.println("Validação falhou ao incluir lançamento: " + String.join(" | ", erros));
+            return 304;
+        }
+        return incluirLancamento(dados);
+    }
+
+    public int alterarUmRegistroEmLancamentos(
+            Connection con,
+            String strClave,
+            String strDataLancam,
+            String strDebitoReduzido,
+            String strDebitoLongo,
+            String strCreditoReduzido,
+            String strCreditoLongo,
+            String strValorDebito,
+            String strValorCredito,
+            String strCodigoHistorico,
+            String strComplemento,
+            String strNaoPrimeira,
+            String strNomeContaDebito,
+            String strNomeContaCredito,
+            String strTextoCodHistorico,
+            String strValorPartida,
+            String strInicioDoPeriodoContabil,
+            String strFimDoPeriodoContabil) {
+
+        LancamentosDados dados = montarDadosDeStrings(
+                strClave, strDataLancam, strDebitoReduzido, strDebitoLongo,
+                strCreditoReduzido, strCreditoLongo, strValorDebito, strValorCredito,
+                strCodigoHistorico, strComplemento, strNaoPrimeira,
+                strNomeContaDebito, strNomeContaCredito, strTextoCodHistorico, strValorPartida);
+
+        List<String> erros = validarLancamento(dados, false, strInicioDoPeriodoContabil, strFimDoPeriodoContabil);
+        if (!erros.isEmpty()) {
+            System.err.println("Validação falhou ao alterar lançamento: " + String.join(" | ", erros));
+            return 304;
+        }
+        return alterarLancamento(dados);
+    }
+
+    public int excluirUmRegistroDaTabelaLancamentos(Connection con, String strClave) {
+        return excluirLancamento(parseLongSeguro(strClave));
+    }
+
+    public int excluirVariosRegistrosDaTabelaLancamentosSQL(Connection con, String strSQLConsulta) {
+        if (strSQLConsulta == null || strSQLConsulta.isBlank()) {
+            return 304;
+        }
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return 304;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(strSQLConsulta)) {
+                ps.executeUpdate();
+                return 0;
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao excluir registros de lancamentos via SQL: " + e.getMessage());
+            return 304;
+        }
+    }
+
+    public int excluirUmLancamentoMultiploDeLancamentos(Connection con, String strNPF) {
+        long npf = parseLongSeguro(strNPF);
+        if (npf <= 0) {
+            return 300;
+        }
+        String sql = "DELETE FROM lancamentos WHERE naoprimeiraformula = ?";
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return 304;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setLong(1, npf);
+                ps.executeUpdate();
+                return 0;
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao excluir lançamento múltiplo (NPF=" + npf + "): " + e.getMessage());
+            return 304;
+        }
+    }
+
+    public int excluirUmLancamentoMultiploDeLancamentos(
+            Connection con, long lngCodigoInicial, long lngCodigoFinal) {
+        String sql = "DELETE FROM lancamentos WHERE clave >= ? AND clave <= ?";
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return 304;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setLong(1, lngCodigoInicial);
+                ps.setLong(2, lngCodigoFinal);
+                ps.executeUpdate();
+                return 0;
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao excluir faixa de claves em lancamentos: " + e.getMessage());
+            return 304;
+        }
+    }
+
+    public int alterarUmCampoDeUmRegistro(
+            Connection con,
+            String strClave,
+            String strCampo,
+            String strNovoConteudo,
+            boolean bolComAspasSimples) {
+
+        String coluna = validarColuna(strCampo);
+        long clave = parseLongSeguro(strClave);
+        if (coluna == null || clave <= 0) {
+            return 304;
+        }
+        String valor = normalizarValorColuna(coluna, strNovoConteudo);
+        if (valor == null) {
+            return 306;
+        }
+
+        String sql = "UPDATE lancamentos SET " + coluna + " = ? WHERE clave = ?";
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return 304;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                definirParametroColuna(ps, 1, coluna, valor);
+                ps.setLong(2, clave);
+                return ps.executeUpdate() > 0 ? 0 : 300;
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao alterar campo " + coluna + " da clave " + clave + ": " + e.getMessage());
+            return 304;
+        }
+    }
+
+    public int alterarUmCampoDeTodosRegistros(
+            Connection con,
+            String strCampoWhere,
+            String strConteudoCampoWhere,
+            String strCampoQueSeraAlterado,
+            String strNovoConteudo,
+            boolean bolComAspasSimplesConteudoWhere,
+            boolean bolComAspasSimplesNovoConteudo) {
+
+        String colWhere = validarColuna(strCampoWhere);
+        String colSet   = validarColuna(strCampoQueSeraAlterado);
+        if (colWhere == null || colSet == null) {
+            return 304;
+        }
+
+        String novoValor = normalizarValorColuna(colSet, strNovoConteudo);
+        String whereValor = normalizarValorColuna(colWhere, strConteudoCampoWhere);
+        if (novoValor == null || whereValor == null) {
+            return 306;
+        }
+
+        String sql = "UPDATE lancamentos SET " + colSet + " = ? WHERE " + colWhere + " = ?";
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return 304;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                definirParametroColuna(ps, 1, colSet, novoValor);
+                definirParametroColuna(ps, 2, colWhere, whereValor);
+                ps.executeUpdate();
+                return 0;
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao alterar campo em lote em lancamentos: " + e.getMessage());
+            return 304;
+        }
+    }
+
+    public int esvaziarTodaTabelaDeLancamentos(Connection con) {
+        String sql = "DELETE FROM lancamentos";
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return 304;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.executeUpdate();
+                return 0;
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao esvaziar tabela lancamentos: " + e.getMessage());
+            return 304;
+        }
+    }
+
+    // ==================== Exportação / Importação / Conferências ====================
+
+    public int exportarTodaTabelaDeLancamentos(Connection con) {
+        String sql = LancamentosTableData.SQL_PADRAO;
+        return exportarConsultaParaArquivo(sql, null, null, null);
+    }
+
+    public int exportarLancamentosDeUmPeriodo(
+            Connection con, String strDataInicial, String strDataFinal) {
+        String ini = ValidadorData.paraAAAAMMDD(strDataInicial);
+        String fim = ValidadorData.paraAAAAMMDD(strDataFinal);
+        if (ini == null || fim == null || !ValidadorData.isPeriodoValido(ini, fim)) {
+            return 306;
+        }
+        String sql = """
+                SELECT clave, datalancam, debitoreduzido, debitolongo, creditoreduzido, creditolongo,
+                       valordebito, valorcredito, codigohistorico, complemento, naoprimeiraformula,
+                       nomecontadebito, nomecontacredito, textocodigohistorio, valorpartida
+                FROM lancamentos
+                WHERE datalancam >= ? AND datalancam <= ?
+                ORDER BY clave
+                """;
+        return exportarConsultaParaArquivo(sql, ini, fim, null);
+    }
+
+    public int exportarLancamentoMultiplo(Connection con, String strCodigoNPF) {
+        long npf = parseLongSeguro(strCodigoNPF);
+        if (npf <= 0) {
+            return 300;
+        }
+        String sql = """
+                SELECT clave, datalancam, debitoreduzido, debitolongo, creditoreduzido, creditolongo,
+                       valordebito, valorcredito, codigohistorico, complemento, naoprimeiraformula,
+                       nomecontadebito, nomecontacredito, textocodigohistorio, valorpartida
+                FROM lancamentos
+                WHERE naoprimeiraformula = ?
+                ORDER BY clave
+                """;
+        return exportarConsultaParaArquivo(sql, null, null, npf);
+    }
+
+    private int exportarConsultaParaArquivo(
+            String sql, String dataIni, String dataFim, Long npf) {
+        try (Connection conn = SelectApp.connect();
+             BufferedWriter writer = new BufferedWriter(
+                     new FileWriter("Lancamen.txt", StandardCharsets.UTF_8))) {
+            if (conn == null) {
+                return 304;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                if (dataIni != null && dataFim != null) {
+                    ps.setString(1, dataIni);
+                    ps.setString(2, dataFim);
+                } else if (npf != null) {
+                    ps.setLong(1, npf);
+                }
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        String dataExib = ValidadorData.formatarParaExibicao(rs.getString("datalancam"));
+                        String vDeb = formatarValorPartida(rs.getBigDecimal("valordebito"));
+                        String vCred = formatarValorPartida(rs.getBigDecimal("valorcredito"));
+                        writer.write(rs.getLong("clave") + "^"
+                                + dataExib + "^"
+                                + rs.getInt("debitoreduzido") + "^"
+                                + limpar(rs.getString("debitolongo")) + "^"
+                                + rs.getInt("creditoreduzido") + "^"
+                                + limpar(rs.getString("creditolongo")) + "^"
+                                + vDeb + "^"
+                                + vCred + "^"
+                                + rs.getInt("codigohistorico") + "^"
+                                + limpar(rs.getString("complemento")) + "^"
+                                + rs.getLong("naoprimeiraformula") + "^"
+                                + limpar(rs.getString("nomecontadebito")) + "^"
+                                + limpar(rs.getString("nomecontacredito")) + "^"
+                                + limpar(rs.getString("textocodigohistorio")) + "^"
+                                + limpar(rs.getString("valorpartida")) + "\n");
+                    }
+                }
+            }
+            return 0;
+        } catch (IOException | SQLException e) {
+            System.err.println("Erro ao exportar Lancamen.txt: " + e.getMessage());
+            return 304;
+        }
+    }
+
+    public int importarLancamentos() {
+        return importarLancamentos(null);
+    }
+
+    public int importarLancamentos(Connection con) {
+        String sql = """
+                INSERT INTO Lancamaux (
+                    clave, datalancam, debitoreduzido, debitolongo, creditoreduzido, creditolongo,
+                    valordebito, valorcredito, codigohistorico, complemento, naoprimeiraformula,
+                    nomecontadebito, nomecontacredito, textocodigohistorio, valorpartida
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """;
+        try (BufferedReader reader = new BufferedReader(
+                     new FileReader("Lancamen.txt", StandardCharsets.UTF_8));
+             Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return 304;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                String linha;
+                while ((linha = reader.readLine()) != null) {
+                    String limpa = linha.replace("\"", "").trim();
+                    if (limpa.isEmpty()) {
+                        continue;
+                    }
+                    String[] p = limpa.split("\\^", -1);
+                    if (p.length < 15) {
+                        continue;
+                    }
+                    String dataBanco = ValidadorData.paraAAAAMMDD(p[1]);
+                    if (dataBanco == null) {
+                        continue;
+                    }
+                    ps.setLong(1, parseLongSeguro(p[0]));
+                    ps.setString(2, dataBanco);
+                    ps.setInt(3, parseIntSeguro(p[2]));
+                    ps.setString(4, truncar(limpar(p[3]), 20));
+                    ps.setInt(5, parseIntSeguro(p[4]));
+                    ps.setString(6, truncar(limpar(p[5]), 20));
+                    ps.setBigDecimal(7, parseBigDecimalSeguro(p[6]));
+                    ps.setBigDecimal(8, parseBigDecimalSeguro(p[7]));
+                    ps.setInt(9, parseIntSeguro(p[8]));
+                    ps.setString(10, truncar(limpar(p[9]), 70));
+                    ps.setLong(11, parseLongSeguro(p[10]));
+                    ps.setString(12, truncar(limpar(p[11]), 40));
+                    ps.setString(13, truncar(limpar(p[12]), 40));
+                    ps.setString(14, truncar(limpar(p[13]), 60));
+                    ps.setString(15, truncar(limpar(p[14]), 20));
+                    ps.executeUpdate();
+                }
+            }
+            return 0;
+        } catch (IOException | SQLException e) {
+            System.err.println("Erro ao importar Lancamen.txt: " + e.getMessage());
+            return 304;
+        }
+    }
+
+    public int importarTodaTabelaLancamAuxParaTabelaLancamentos(long lngNovaClave) {
+        return importarTodaTabelaLancamAuxParaTabelaLancamentos(null, lngNovaClave);
+    }
+
+    public int importarTodaTabelaLancamAuxParaTabelaLancamentos(Connection con, long lngNovaClave) {
+        String sqlSelect = """
+                SELECT clave, datalancam, debitoreduzido, debitolongo, creditoreduzido, creditolongo,
+                       valordebito, valorcredito, codigohistorico, complemento, naoprimeiraformula,
+                       nomecontadebito, nomecontacredito, textocodigohistorio, valorpartida
+                FROM Lancamaux ORDER BY clave
+                """;
+        String sqlInsert = """
+                INSERT INTO lancamentos (
+                    clave, datalancam, debitoreduzido, debitolongo, creditoreduzido, creditolongo,
+                    valordebito, valorcredito, codigohistorico, complemento, naoprimeiraformula,
+                    nomecontadebito, nomecontacredito, textocodigohistorio, valorpartida
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """;
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return 304;
+            }
+            long proximaClave = lngNovaClave > 0 ? lngNovaClave : calcularProximaClave();
+            try (PreparedStatement psSel = conn.prepareStatement(sqlSelect);
+                 ResultSet rs = psSel.executeQuery();
+                 PreparedStatement psIns = conn.prepareStatement(sqlInsert)) {
+                while (rs.next()) {
+                    String dataBanco = ValidadorData.paraAAAAMMDD(rs.getString("datalancam"));
+                    if (dataBanco == null) {
+                        dataBanco = limpar(rs.getString("datalancam"));
+                    }
+                    psIns.setLong(1, proximaClave++);
+                    psIns.setString(2, dataBanco);
+                    psIns.setInt(3, rs.getInt("debitoreduzido"));
+                    psIns.setString(4, truncar(limpar(rs.getString("debitolongo")), 20));
+                    psIns.setInt(5, rs.getInt("creditoreduzido"));
+                    psIns.setString(6, truncar(limpar(rs.getString("creditolongo")), 20));
+                    psIns.setBigDecimal(7, rs.getBigDecimal("valordebito"));
+                    psIns.setBigDecimal(8, rs.getBigDecimal("valorcredito"));
+                    psIns.setInt(9, rs.getInt("codigohistorico"));
+                    psIns.setString(10, truncar(limpar(rs.getString("complemento")), 70));
+                    psIns.setLong(11, rs.getLong("naoprimeiraformula"));
+                    psIns.setString(12, truncar(limpar(rs.getString("nomecontadebito")), 40));
+                    psIns.setString(13, truncar(limpar(rs.getString("nomecontacredito")), 40));
+                    psIns.setString(14, truncar(limpar(rs.getString("textocodigohistorio")), 60));
+                    psIns.setString(15, truncar(limpar(rs.getString("valorpartida")), 20));
+                    psIns.executeUpdate();
+                }
+            }
+            return 0;
+        } catch (SQLException e) {
+            System.err.println("Erro ao importar Lancamaux para lancamentos: " + e.getMessage());
+            return 304;
+        }
+    }
+
+    public String batimentoValorPartidaContraDebOuCred(Connection con) {
+        String sql = "SELECT clave, valordebito, valorcredito, valorpartida FROM lancamentos ORDER BY clave";
+        StringBuilder divergencias = new StringBuilder();
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return "Erro de conexão com o banco H2.";
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql);
+                 ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    long clave = rs.getLong("clave");
+                    BigDecimal deb = rs.getBigDecimal("valordebito");
+                    BigDecimal cred = rs.getBigDecimal("valorcredito");
+                    BigDecimal partida = parseBigDecimalSeguro(rs.getString("valorpartida"));
+                    BigDecimal esperado = (deb != null && deb.compareTo(BigDecimal.ZERO) > 0) ? deb : cred;
+                    if (esperado != null && partida.compareTo(esperado.setScale(2, RoundingMode.HALF_UP)) != 0) {
+                        divergencias.append("Clave ").append(clave).append("; ");
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            return "Erro ao verificar batimento: " + e.getMessage();
+        }
+        return divergencias.isEmpty() ? "OK" : divergencias.toString();
+    }
+
+    public String VerificarCorrespondenciaCodReduzidoCodContabil(Connection con) {
+        String sql = "SELECT clave, debitoreduzido, debitolongo, creditoreduzido, creditolongo FROM lancamentos ORDER BY clave";
+        StringBuilder divergencias = new StringBuilder();
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return "Erro de conexão com o banco H2.";
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql);
+                 ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    long clave = rs.getLong("clave");
+                    int debRed = rs.getInt("debitoreduzido");
+                    String debLongo = limpar(rs.getString("debitolongo"));
+                    int credRed = rs.getInt("creditoreduzido");
+                    String credLongo = limpar(rs.getString("creditolongo"));
+
+                    if (debRed > 0) {
+                        PlanoContasDados conta = buscarContaPorCodigoReduzido(debRed);
+                        if (conta == null || !conta.getCODIGODECLASSIFICACAO().equals(debLongo)) {
+                            divergencias.append("Clave ").append(clave).append(" (Débito); ");
+                        }
+                    }
+                    if (credRed > 0) {
+                        PlanoContasDados conta = buscarContaPorCodigoReduzido(credRed);
+                        if (conta == null || !conta.getCODIGODECLASSIFICACAO().equals(credLongo)) {
+                            divergencias.append("Clave ").append(clave).append(" (Crédito); ");
+                        }
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            return "Erro ao conferir correspondência: " + e.getMessage();
+        }
+        return divergencias.isEmpty() ? "OK" : divergencias.toString();
+    }
+
+    /**
+     * Consulta um lançamento no H2 por clave:
+     * intDirecao: 1 = igual, 2 = anterior (<), 3 = seguinte (>).
+     */
+    public LancamentosData consultIdEmUmReg(int idProcurado, int intDirecao) {
+        String sql = switch (intDirecao) {
+            case 2 -> "SELECT * FROM lancamentos WHERE clave < ? ORDER BY clave DESC FETCH FIRST 1 ROW ONLY";
+            case 3 -> "SELECT * FROM lancamentos WHERE clave > ? ORDER BY clave ASC FETCH FIRST 1 ROW ONLY";
+            default -> "SELECT * FROM lancamentos WHERE clave = ?";
+        };
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return null;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setInt(1, idProcurado);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        return LancamentosData.fromDados(mapearLancamento(rs));
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao consultar lançamento por clave: " + e.getMessage());
+        }
+        return null;
+    }
+
+    public String textoDeErro(int intCodErro) {
+        return switch (intCodErro) {
+            case 300 -> "300. Lançamento não encontrado.";
+            case 303 -> "303. A tabela de Lançamentos está vazia.";
+            case 304 -> "304. Erro ao acessar ou gravar na tabela de Lançamentos.";
+            case 306 -> "306. Data inválida ou fora do Período Contábil.";
+            default  -> "Código de erro: " + intCodErro;
+        };
+    }
+
+    // ==================== Auxiliares Privados ====================
+
+    private static LancamentosDados montarDadosDeStrings(
+            String strClave,
+            String strDataLancam,
+            String strDebitoReduzido,
+            String strDebitoLongo,
+            String strCreditoReduzido,
+            String strCreditoLongo,
+            String strValorDebito,
+            String strValorCredito,
+            String strCodigoHistorico,
+            String strComplemento,
+            String strNaoPrimeira,
+            String strNomeContaDebito,
+            String strNomeContaCredito,
+            String strTextoCodHistorico,
+            String strValorPartida) {
+
+        return new LancamentosDados(
+                parseLongSeguro(strClave),
+                limpar(strDataLancam),
+                parseIntSeguro(strDebitoReduzido),
+                limpar(strDebitoLongo),
+                parseIntSeguro(strCreditoReduzido),
+                limpar(strCreditoLongo),
+                parseBigDecimalSeguro(strValorDebito),
+                parseBigDecimalSeguro(strValorCredito),
+                parseIntSeguro(strCodigoHistorico),
+                limpar(strComplemento),
+                parseLongSeguro(strNaoPrimeira),
+                limpar(strNomeContaDebito),
+                limpar(strNomeContaCredito),
+                limpar(strTextoCodHistorico),
+                limpar(strValorPartida)
+        );
+    }
+
+    private static String validarColuna(String campo) {
+        String c = limpar(campo).toUpperCase();
+        return COLUNAS_PERMITIDAS.contains(c) ? c : null;
+    }
+
+    private static String normalizarValorColuna(String coluna, String valor) {
+        String limpo = limpar(valor);
+        if ("DATALANCAM".equals(coluna)) {
+            return ValidadorData.paraAAAAMMDD(limpo);
+        }
+        return limpo;
+    }
+
+    private static void definirParametroColuna(
+            PreparedStatement ps, int index, String coluna, String valor) throws SQLException {
+        switch (coluna) {
+            case "CLAVE", "NAOPRIMEIRAFORMULA" -> ps.setLong(index, parseLongSeguro(valor));
+            case "DEBITOREDUZIDO", "CREDITOREDUZIDO", "CODIGOHISTORICO" -> ps.setInt(index, parseIntSeguro(valor));
+            case "VALORDEBITO", "VALORCREDITO" -> ps.setBigDecimal(index, parseBigDecimalSeguro(valor));
+            default -> ps.setString(index, valor);
+        }
+    }
+
+    private static long parseLongSeguro(String s) {
+        try {
+            String t = limpar(s);
+            return t.isEmpty() ? 0L : Long.parseLong(t);
+        } catch (NumberFormatException e) {
+            return 0L;
+        }
+    }
+
+    private static int parseIntSeguro(String s) {
+        try {
+            String t = limpar(s);
+            return t.isEmpty() ? 0 : Integer.parseInt(t);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    private static BigDecimal parseBigDecimalSeguro(String s) {
+        try {
+            String t = limpar(s).replace(',', '.');
+            return t.isEmpty()
+                    ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+                    : new BigDecimal(t).setScale(2, RoundingMode.HALF_UP);
+        } catch (NumberFormatException e) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+    }
+
+    private static String limpar(String s) {
+        return s == null ? "" : s.trim();
+    }
+
+    private static String truncar(String s, int max) {
+        String limpo = limpar(s);
+        return limpo.length() > max ? limpo.substring(0, max) : limpo;
+    }
 }
-
-   //=================================================================== 
-   //+----------------- exportarLancamentosDeUmPeriodo -------------------
-   public int exportarLancamentosDeUmPeriodo(Connection con, String strDataInicial,String strDataFinal)
-   {
-     int intErro = 0;
-     int    intContagemDeCampos = 0; 
-     int    intI                = 0; 
-     String ansArquivExport     = "";
-     String strLinhaExportar    = "";
-     int intCaractereExportar   = 0;
-     FileOutputStream fout;
-
-     int intExportarHistoricos = 0;
-     ansArquivExport = "";
-
-     String strDatInicial = strDataInicial.trim();
-     String strDatFinal   = strDataFinal.trim();
-
-     UCalamGeral calamgeral = new UCalamGeral();
-     strDatInicial = calamgeral.ajeitarData(strDatInicial);
-     strDatFinal   = calamgeral.ajeitarData(strDatFinal);
-     con = null;
-      //-------------- oficial ------------------------------
-        Connection konn = null;
-        try{konn = SelectApp.connect();}
-        catch(Exception ex){}
-		//------------------------------------
-		if(konn == null){System.out.println("1.(:-( Conexao conn igual null");}
-		else{System.out.println("2. (:-)= Conrexao conn NOT null");}
-		//----------------------------------------------------
-/*
-"Select * From lancamentos where datalancam between'" + strDatInicial + "' and  '" + strDatFinal + "' order by clave"
-*/
-     //strConsultaSQL = "Select * From lancamentos order by clave";
-     strConsultaSQL  = "Select * From lancamentos where datalancam between'" + strDatInicial + "' and  '" + strDatFinal + "' order by clave";
-     //System.out.println(strConsultaSQL);
-
-//     conn = con;
-    Connection conn = konn; //null;
-     //---------------------- Abrir arquivo de saida ---------------------     
-     try
-     {
-       fout = new FileOutputStream("Lancamen.txt");
-     }
-     catch(FileNotFoundException e)
-     {
-       //"428 Erro ao abrir arquivo de saida lancamen.txt"  
-       intErro = 428;
-       return(intErro);
-     }
-
-     //----------------- Acessando o Firebird -------------------------
-     try
-     {
-       //...............................................
-       if(conn == null)
-       {
-         //...............................................................
-         try 
-         {
-             conn = con;//SelectApp.connect();
-            //ConectarFirebird fireBird  = new ConectarFirebird();
-            //conn = fireBird.abrirBD();
-            if(conn == null)
-            {
-              System.out.println("1. LancamentosTableData retrieveDataPCLTD conec igual null");
-            }
-            else
-            {
-              System.out.println("1. LancamentosTableData retrieveDataPCLTD conec NOT igual null");
-            }
-            new UPlanoContas();      //conn);  20220503
-         }
-         catch(Exception ex) 
-         {
-           ex.printStackTrace();
-         }
-       } 
-       else
-       {
-         System.out.println("2 conn diferente de null");
-       }  //fim if..else
-       //++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-       String strDataLancamJava  = "";
-       String strDataLancamWin   = "";
-       String strDataJavaInicio  = "";
-       String strValorDebitoVg   = "";
-       String strValorCreditoVg  = "";
-
-       //......................................................
-       //UCalamGeral calamgeral = new UCalamGeral();
-
-       Statement stm = conn.createStatement(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);//);
-       ResultSet rs = stm.executeQuery(strConsultaSQL); //teste);
-       while (rs.next())
-       {
-          strDataLancamJava = rs.getString("DATALANCAM").trim();  //strDATALANCAM; //datPeriodoContabilInicio;
-          strDataLancamWin  = calamgeral.converterDataJavaParaDDMMAAAA(strDataLancamJava,"/");
-
-          strValorDebitoVg  = rs.getString("VALORDEBITO").trim(); //         + "^" +
-          strValorDebitoVg  = calamgeral.convertPontoParaVirgulaEmValorMonetario(strValorDebitoVg);
- 
-          strValorCreditoVg = rs.getString("VALORCREDITO").trim(); //       + "^" +
-          strValorCreditoVg = calamgeral.convertPontoParaVirgulaEmValorMonetario(strValorCreditoVg);
-
-          strLinhaExportar = "\" " +
-                         rs.getString("CLAVE").trim()               + "^" +
-                         strDataLancamWin + "^" +
-                         rs.getString("DEBITOREDUZIDO").trim()      + "^" +
-                         rs.getString("DEBITOLONGO").trim()         + "^" +
-                         rs.getString("CREDITOREDUZIDO").trim()     + "^" +
-                         rs.getString("CREDITOLONGO").trim()        + "^" +
-                         strValorDebitoVg                           + "^" +
-                         strValorCreditoVg                          + "^" +
-                         rs.getString("CODIGOHISTORICO").trim()     + "^" +
-                         rs.getString("COMPLEMENTO").trim()         + "^" +
-                         rs.getString("NAOPRIMEIRAFORMULA").trim()  + "^" +
-                         rs.getString("NOMECONTADEBITO").trim()     + "^" +
-                         rs.getString("NOMECONTACREDITO").trim()    + "^" +
-                         rs.getString("TEXTOCODIGOHISTORIO").trim() + "^" +
-                         rs.getString("VALORPARTIDA").trim()        +
-                           "\"" + "\n";
-
- 
-         //----------- gravar os caracteres da linha  ---------------------------
-         try
-         {
-           for(int intK = 0; intK < strLinhaExportar.length(); intK++)
-           {
-             intCaractereExportar = strLinhaExportar.charAt(intK); 
-               fout.write(intCaractereExportar);
-           }
-         }         
-         catch(IOException e)
-         {
-            System.out.println("Erro de Arquivo de Saida");
-         }
-         //--------------------------------------
-         //System.out.println(strLinhaExportar);
-       } //Fim while
-       //System.out.println("select realizado\n");
-     }  //Fim Try
-     catch(SQLException e)
-     {
-       System.out.println("(2) SQL Exception... Erro dos Bravos");
-       e.printStackTrace();
-     }
-     //--------------------------------------------------------
-     try
-     {
-       fout.close();
-     }
-     catch(Exception e)
-     {
-       System.out.println("erro ao fechar arquivo lancamentos.txt");
-     }
-
-     return(intErro);
-   } //Fim exportarLancamentosDeUmPeriodo
-   //=======================================================
-   //---------------- exportarLancamentoMultiplo ----------
-   public int exportarLancamentoMultiplo(Connection con, String strCodigoNPF)
-   {  
-     int intErro = 0;
-     int    intContagemDeCampos = 0; 
-     int    intI                = 0; 
-     String ansArquivExport     = "";
-     String strLinhaExportar    = "";
-     int intCaractereExportar   = 0;
-     FileOutputStream fout;
-
-     int intExportarHistoricos = 0;
-     ansArquivExport = "";
-
-     //String strDatInicial = strDataInicial.trim();
-     //String strDatFinal   = strDataFinal.trim();
-
-     UCalamGeral calamgeral = new UCalamGeral();
-
-     String strNPF = strCodigoNPF.trim();
-     intErro = calamgeral.conferirNumeroInteiro(strNPF);
-     if(intErro > 0)
-     {
-       return(intErro);
-     }
-
-
-     //strDatInicial = calamgeral.ajeitarData(strDatInicial);
-     //strDatFinal   = calamgeral.ajeitarData(strDatFinal);
-
-     //Select * From lancamentos where " + strNPF + " = 1 order by clave
-
-     //strConsultaSQL = "Select * From lancamentos order by clave";
-     strConsultaSQL  = "Select * From lancamentos where naoprimeiraformula = " + strNPF + " order by clave";
-     //System.out.println(strConsultaSQL);
-
-     //conn = con;
-     Connection conn = null;
-     //---------------------- Abrir arquivo de saida ---------------------     
-     try
-     {
-       fout = new FileOutputStream("Lancamen.txt");
-     }
-     catch(FileNotFoundException e)
-     {
-       //"428 Erro ao abrir arquivo de saida lancamen.txt"  
-       intErro = 428;
-       return(intErro);
-     }
-
-     //----------------- Acessando o Firebird -------------------------
-     try
-     {
-       //...............................................
-       if(conn == null)
-       {
-         //...............................................................
-         try 
-         {
-             conn = con;//SelectApp.connect();
-            //ConectarFirebird fireBird  = new ConectarFirebird();
-            //conn = fireBird.abrirBD();
-            if(conn == null)
-            {
-              System.out.println("1. LancamentosTableData retrieveDataPCLTD conec igual null");
-            }
-            else
-            {
-              System.out.println("1. LancamentosTableData retrieveDataPCLTD conec NOT igual null");
-            }
-            new UPlanoContas();      //conn);  20220503
-         }
-         catch(Exception ex) 
-         {
-           ex.printStackTrace();
-         }
-       } 
-       else
-       {
-         System.out.println("3 conn diferente de null");
-       }  //fim if..else
-       //++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-       String strDataLancamJava  = "";
-       String strDataLancamWin   = "";
-       String strDataJavaInicio  = "";
-       String strValorDebitoVg   = "";
-       String strValorCreditoVg  = "";
-
-       //......................................................
-       //UCalamGeral calamgeral = new UCalamGeral();
-
-       Statement stm = conn.createStatement(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);//);
-       ResultSet rs = stm.executeQuery(strConsultaSQL); //teste);
-       while (rs.next())
-       {
-          strDataLancamJava = rs.getString("DATALANCAM").trim();  //strDATALANCAM; //datPeriodoContabilInicio;
-          strDataLancamWin  = calamgeral.converterDataJavaParaDDMMAAAA(strDataLancamJava,"/");
-
-          strValorDebitoVg  = rs.getString("VALORDEBITO").trim(); //         + "^" +
-          strValorDebitoVg  = calamgeral.convertPontoParaVirgulaEmValorMonetario(strValorDebitoVg);
- 
-          strValorCreditoVg = rs.getString("VALORCREDITO").trim(); //       + "^" +
-          strValorCreditoVg = calamgeral.convertPontoParaVirgulaEmValorMonetario(strValorCreditoVg);
-
-          strLinhaExportar = "\" " +
-                         rs.getString("CLAVE").trim()               + "^" +
-                         strDataLancamWin + "^" +
-                         rs.getString("DEBITOREDUZIDO").trim()      + "^" +
-                         rs.getString("DEBITOLONGO").trim()         + "^" +
-                         rs.getString("CREDITOREDUZIDO").trim()     + "^" +
-                         rs.getString("CREDITOLONGO").trim()        + "^" +
-                         strValorDebitoVg                           + "^" +
-                         strValorCreditoVg                          + "^" +
-                         rs.getString("CODIGOHISTORICO").trim()     + "^" +
-                         rs.getString("COMPLEMENTO").trim()         + "^" +
-                         rs.getString("NAOPRIMEIRAFORMULA").trim()  + "^" +
-                         rs.getString("NOMECONTADEBITO").trim()     + "^" +
-                         rs.getString("NOMECONTACREDITO").trim()    + "^" +
-                         rs.getString("TEXTOCODIGOHISTORIO").trim() + "^" +
-                         rs.getString("VALORPARTIDA").trim()        +
-                           "\"" + "\n";
-
- 
-         //----------- gravar os caracteres da linha  ---------------------------
-         try
-         {
-           for(int intK = 0; intK < strLinhaExportar.length(); intK++)
-           {
-             intCaractereExportar = strLinhaExportar.charAt(intK); 
-               fout.write(intCaractereExportar);
-           }
-         }         
-         catch(IOException e)
-         {
-            System.out.println("Erro de Arquivo de Saida");
-         }
-         //--------------------------------------
-         //System.out.println(strLinhaExportar);
-       } //Fim while
-       //System.out.println("select realizado\n");
-     }  //Fim Try
-     catch(SQLException e)
-     {
-       System.out.println("(2) SQL Exception... Erro dos Bravos");
-       e.printStackTrace();
-     }
-     //--------------------------------------------------------
-     try
-     {
-       fout.close();
-     }
-     catch(Exception e)
-     {
-       System.out.println("erro ao fechar arquivo lancamentos.txt");
-     }
-
-     return(intErro);
-
-   } //Fim exportarLancamentoMultiplo
-
-   //============= importarTodaTabelaLancamAuxParaTabelaLancamentos com con =========================
-   public int importarTodaTabelaLancamAuxParaTabelaLancamentos(Connection con, long lngNovaClave)
-   {                                                //lngNovaClave = 0 mantem clave;   
-     int intErro = 0;                               //lngNovaClave > 0 gera nova clave a partir de lngNovaClave   
-     String strLinha = "";
-     String strLinhaTokens = ""; 
-     String strToken = "";
-     int intI        = 0;
-     StringTokenizer stTokenizer;
-
-     int intContaTokens = 0;
-     long lngClave  = lngNovaClave;
-     //------------------------------
-     String strCLAVE               = "";
-     String strDataLancamWin       = "";
-     String strDEBITOREDUZIDO      = "";
-     String strDEBITOLONGO         = "";
-     String strCREDITOREDUZIDO     = "";
-     String strCREDITOLONGO        = "";
-     String strValorDebitoVg       = "";
-     String strValorCreditoVg      = "";
-     String strCODIGOHISTORICO     = "";
-     String strCOMPLEMENTO         = "";
-     String strNAOPRIMEIRAFORMULA  = "";
-     String strNOMECONTADEBITO     = "";
-     String strNOMECONTACREDITO    = "";
-     String strTEXTOCODIGOHISTORIO = "";
-     String strVALORPARTIDA        = "";
-     //------------------------------
-     UCalamGeral calamgeral = new UCalamGeral();
-     Connection conn = null;
-     //----------------- Acessando o Firebird -------------------------
-     try
-     {
-       //...............................................
-       if(conn == null)
-       {
-         //...............................................................
-         try 
-         {
-            conn = con;//SelectApp.connect(); 
-            //ConectarFirebird fireBird  = new ConectarFirebird();
-            //conn = fireBird.abrirBD();
-            if(conn == null)
-            {
-              System.out.println("1. LancamentosTableData retrieveDataPCLTD conec igual null");
-            }
-            else
-            {
-              System.out.println("1. LancamentosTableData retrieveDataPCLTD conec NOT igual null");
-            }
-            new UPlanoContas();      //conn);  20220503
-         }
-         catch(Exception ex) 
-         {
-           ex.printStackTrace();
-         }
-       } 
-       else
-       {
-         System.out.println("4 conn diferente de null");
-       }  //fim if..else
-       //++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-       String strDataLancamJava  = "";
-       //String strDataLancamWin   = "";
-       String strDataJavaInicio  = "";
-       //String strValorDebitoVg   = "";
-       //String strValorCreditoVg  = "";
-       //UCalamGeral calamgeral = new UCalamGeral();
-       strConsultaSQL = "Select * from Lancamaux";
-       String strLinhaExportar = "";
-       Statement stm = conn.createStatement(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);//);
-       ResultSet rs = stm.executeQuery(strConsultaSQL); //teste);
-       while (rs.next())
-       {
-          strDataLancamJava = rs.getString("DATALANCAM").trim();  //strDATALANCAM; //datPeriodoContabilInicio;
-          strDataLancamWin  = calamgeral.converterDataJavaParaDDMMAAAA(strDataLancamJava,".");
-          strValorDebitoVg  = rs.getString("VALORDEBITO").trim(); //         + "^" +
-          //strValorDebitoVg  = calamgeral.convertPontoParaVirgulaEmValorMonetario(strValorDebitoVg);
-          strValorCreditoVg = rs.getString("VALORCREDITO").trim(); //       + "^" +
-          //strValorCreditoVg = calamgeral.convertPontoParaVirgulaEmValorMonetario(strValorCreditoVg);
-          if(lngClave > 0)
-          {
-            strCLAVE = "" + lngClave;            
-            lngClave += 1;
-          }
-          else
-          {
-            strCLAVE = rs.getString("CLAVE").trim();  
-          }
-          strVALORPARTIDA = rs.getString("VALORPARTIDA").trim(); 
-          strVALORPARTIDA = calamgeral.convertPontoParaVirgulaEmValorMonetario(strVALORPARTIDA);
-          strCOMPLEMENTO  = "";
-          strCOMPLEMENTO  = rs.getString("COMPLEMENTO").trim();
-          strCOMPLEMENTO  = calamgeral.converterUmaAspaEmDuasAspas(strCOMPLEMENTO);
-          strConsultaSQL = "INSERT INTO LANCAMENTOS VALUES (" 
-                         //+ ""  + rs.getString("CLAVE").trim()               + ","
-                         + ""  + strCLAVE                                   + ","
-                         + "'" + strDataLancamWin                           + "',"
-                         + ""  + rs.getString("DEBITOREDUZIDO").trim()      + ","
-                         + "'" + rs.getString("DEBITOLONGO").trim()         + "',"
-                         + ""  + rs.getString("CREDITOREDUZIDO").trim()     + ","
-                         + "'" + rs.getString("CREDITOLONGO").trim()        + "',"
-                         + ""  + strValorDebitoVg                           + ","
-                         + ""  + strValorCreditoVg                          + ","
-                         + ""  + rs.getString("CODIGOHISTORICO").trim()     + ","
-                         + "'" + strCOMPLEMENTO + "'," // rs.getString("COMPLEMENTO").trim()         + "',"
-                         + ""  + rs.getString("NAOPRIMEIRAFORMULA").trim()  + ","
-                         + "'" + rs.getString("NOMECONTADEBITO").trim()     + "',"
-                         + "'" + rs.getString("NOMECONTACREDITO").trim()    + "',"
-                         + "'" + rs.getString("TEXTOCODIGOHISTORIO").trim() + "',"
-                         //+ "'" + rs.getString("VALORPARTIDA").trim()        + "')";
-                         + "'" + strVALORPARTIDA                            + "')"; 
-                         //  "\"" + "\n";
-                         //System.out.println(strConsultaSQL); //strLinhaExportar);
-         try 
-         {
-           Statement stm2 = conn.createStatement(); 
-           int intUpdateCount = stm2.executeUpdate(strConsultaSQL);
-         }
-         catch(SQLException ex) //Exception ex)  //
-         {
-           System.out.println("(2) SQL Exception... 7. Erro dos Bravos");
-           ex.printStackTrace();
-         }
-         //.............................................
-        } //Fim while
-       //......................................................
-     }  //Fim Try
-     catch(SQLException e) //Exception e) //
-     {
-       System.out.println("(2) SQL Exception... Erro dos Bravos");
-       e.printStackTrace();
-     }
-     //--------------------------------------------------------
-     return intErro;
-   } //Fim importarTodaTabelaLancamAuxParaTabelaLancamentos
-   //=======================================================
-      //======== importarTodaTabelaLancamAuxParaTabelaLancamentos sem con ============
-   public int importarTodaTabelaLancamAuxParaTabelaLancamentos(long lngNovaClave)
-   {                                                //lngNovaClave = 0 mantem clave;   
-     int intErro = 0;                               //lngNovaClave > 0 gera nova clave a partir de lngNovaClave   
-     String strLinha = "";
-     String strLinhaTokens = ""; 
-     String strToken = "";
-     int intI        = 0;
-     StringTokenizer stTokenizer;
-
-     int intContaTokens = 0;
-     long lngClave  = lngNovaClave;
-     //------------------------------
-     String strCLAVE               = "";
-     String strDataLancamWin       = "";
-     String strDEBITOREDUZIDO      = "";
-     String strDEBITOLONGO         = "";
-     String strCREDITOREDUZIDO     = "";
-     String strCREDITOLONGO        = "";
-     String strValorDebitoVg       = "";
-     String strValorCreditoVg      = "";
-     String strCODIGOHISTORICO     = "";
-     String strCOMPLEMENTO         = "";
-     String strNAOPRIMEIRAFORMULA  = "";
-     String strNOMECONTADEBITO     = "";
-     String strNOMECONTACREDITO    = "";
-     String strTEXTOCODIGOHISTORIO = "";
-     String strVALORPARTIDA        = "";
-     //------------------------------
-
-     UCalamGeral calamgeral = new UCalamGeral();
-     Connection conn = null;
-	 //-------------- oficial ------------------------
-        try
-        {
-            conn = SelectApp.connect();
-        }
-        catch(Exception ex)
-        {
-             ex.printStackTrace();
-        }
-		//------------------------------------
-		if(conn == null)
-		{
-             System.out.println("1.(:-( Conexao conn igual null");
-		}
-		else
-		{
-             System.out.println("2. (:-)= Conrexao conn NOT null");
-		}
-		//----------------------------------------------------
-     
-     //----------------- Acessando o Firebird -------------------------
-	 //----------------------------------------------------------------
-     try
-     {
-       //...............................................
-       String strDataLancamJava  = "";
-       //String strDataLancamWin   = "";
-       String strDataJavaInicio  = "";
-       //String strValorDebitoVg   = "";
-       //String strValorCreditoVg  = "";
-       //UCalamGeral calamgeral = new UCalamGeral();
-
-       strConsultaSQL = "select clave, datalancam, debitoreduzido, debitolongo, creditoreduzido, creditolongo, valordebito, valorcredito, codigohistorico, complemento, naoprimeiraformula, nomecontadebito, nomecontacredito, textocodigohistorio, valorpartida from Lancamaux "; //"Select * from Lancamaux";
-       String strLinhaExportar = "";
-
-       Statement stm = conn.createStatement(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);//);
-       ResultSet rs = stm.executeQuery(strConsultaSQL); //teste);
-       while (rs.next())
-       {
-          strDataLancamJava = rs.getString("DATALANCAM").trim();  //strDATALANCAM; //datPeriodoContabilInicio;
-          strDataLancamWin  = calamgeral.converterDataJavaParaAAAAMMDDseparadorHifen(strDataLancamJava, "-");
-          strValorDebitoVg  = rs.getString("VALORDEBITO").trim(); //         + "^" +
-          strValorCreditoVg = rs.getString("VALORCREDITO").trim(); //       + "^" +
-          if(lngClave > 0)
-          {
-            strCLAVE = "" + lngClave;            
-            lngClave += 1;
-          }
-          else
-          {
-            strCLAVE = rs.getString("CLAVE").trim();  
-          }
-          strVALORPARTIDA = rs.getString("VALORPARTIDA").trim(); 
-          strVALORPARTIDA = calamgeral.convertPontoParaVirgulaEmValorMonetario(strVALORPARTIDA);
-          strCOMPLEMENTO  = "";
-          strCOMPLEMENTO  = rs.getString("COMPLEMENTO").trim();
-          strCOMPLEMENTO  = calamgeral.converterUmaAspaEmDuasAspas(strCOMPLEMENTO);
-
-          strConsultaSQL = "INSERT INTO LANCAMENTOS VALUES (" 
-                         + ""  + strCLAVE                                   + ","
-                         + "'" + strDataLancamWin                           + "',"
-                         + ""  + rs.getString("DEBITOREDUZIDO").trim()      + ","
-                         + "'" + rs.getString("DEBITOLONGO").trim()         + "',"
-                         + ""  + rs.getString("CREDITOREDUZIDO").trim()     + ","
-                         + "'" + rs.getString("CREDITOLONGO").trim()        + "',"
-                         + ""  + strValorDebitoVg                           + ","
-                         + ""  + strValorCreditoVg                          + ","
-                         + ""  + rs.getString("CODIGOHISTORICO").trim()     + ","
-                         + "'" + strCOMPLEMENTO + "'," // rs.getString("COMPLEMENTO").trim()         + "',"
-                         + ""  + rs.getString("NAOPRIMEIRAFORMULA").trim()  + ","
-                         + "'" + rs.getString("NOMECONTADEBITO").trim()     + "',"
-                         + "'" + rs.getString("NOMECONTACREDITO").trim()    + "',"
-                         + "'" + rs.getString("TEXTOCODIGOHISTORIO").trim() + "',"
-                         //+ "'" + rs.getString("VALORPARTIDA").trim()        + "')";
-                         + "'" + strVALORPARTIDA                            + "')"; 
-                          System.out.println(strConsultaSQL); //strLinhaExportar);
-         try 
-         {
-           Statement stm2 = conn.createStatement(); 
-           int intUpdateCount = stm2.executeUpdate(strConsultaSQL);
-         }
-         catch(SQLException ex) //Exception ex)  //
-         {
-           System.out.println("(2) SQL Exception... 7. Erro dos Bravos");
-           ex.printStackTrace();
-         }
-         //.............................................
-        } //Fim while
-
-
-       //......................................................
-     }  //Fim Try
-     catch(SQLException e) //Exception e) //
-     {
-       System.out.println("(2) SQL Exception... Erro dos Bravos");
-       e.printStackTrace();
-     }
-	 finally {
-			if (conn != null) {
-				try {
-					conn.close(); // <-- This is important
-				} catch (SQLException e) {
-					// handle exception 
-				}
-			}
-		}
-     //--------------------------------------------------------
-     return intErro;
-   } //Fim importarTodaTabelaLancamAuxParaTabelaLancamentos
-   //=======================================================
-   
-   public int esvaziarTodaTabelaDeLancamentos(Connection con)
-   {
-     int intErro = 0;
-     Connection conn = null;
-     //===================== Acessando o Firebird ==============================
-     try
-     {
-
-       //...............................................
-       if(conn == null)
-       {
-         //...............................................................
-         try 
-         {
-             conn = con;//SelectApp.connect();
-            //ConectarFirebird fireBird  = new ConectarFirebird();
-            //conn = fireBird.abrirBD();
-            if(conn == null)
-            {
-              System.out.println("1. ULancamentos  esvaziarTodaTabelaDeLancamentos con igual null");
-            }
-            else
-            {
-              System.out.println("2. ULancamentos  esvaziarTodaTabelaDeLancamentos con NOT igual null");
-            }
-            new UPlanoContas();      //conn);  20220503
-         }
-         catch(Exception ex) 
-         {
-           ex.printStackTrace();
-         }
-         //.............................................
-         strConsultaSQL = "DELETE FROM Lancamentos";
-         Statement stm = conn.createStatement();
-         int intUpdateCount = stm.executeUpdate(strConsultaSQL);
-         //.............................................
-   
-       } 
-       else
-       {
-         System.out.println("con diferente de null");
-       }  //fim if..else
-       //......................................................
-
-     }  //Fim Try
-
-     catch(SQLException ex) //Exception ex)  //
-     {
-       System.out.println("(3) SQL Exception... 5. Erro dos Bravos -- ULancamentos  esvaziarTodaTabelaDeLancamentos con");
-       ex.printStackTrace();
-     }
-     //--------------------------------------------------------
-
-     return (intErro);
-
-
-   }
-   //=======================================================
-   //===================== obterClaveMaximaDaTabelaLancamentos com con ======================
-   public long obterClaveMaximaDaTabelaLancamentos(Connection con) 
-   {
-      String strConsultaSQL = "";
-      strConsultaSQL = "select max(clave) from lancamentos";
-
-      long lngClaveMaxima = 0;
-      //Connection conn = con;
-      con = null;
-      
-      //-------------- oficial ------------------------
-        Connection conn =null;
-        try
-        {
-            conn = SelectApp.connect();
-        }
-        catch(Exception ex)
-        {
-             ex.printStackTrace();
-        }
-	//------------------------------------
-	if(conn == null)
-	{
-             System.out.println("1.(:-( Conexao conn igual null");
-	}
-	else
-	{
-             System.out.println("2. (:-)= Conrexao conn NOT null");
-	}
-	//----------------------------------------------------
-      
-      //if(conn == null)
-      //{
-         //...............................................................
-         //try 
-         //{
-            //conn = con;//SelectApp.connect(); 
-            //ConectarFirebird fireBird  = new ConectarFirebird();
-            //conn = fireBird.abrirBD();
-            //if(conn == null)
-            //{
-              //System.out.println("1. ULancamentos obterClaveMaximaDaTabelaLancamentos con igual null");
-            //}
-            //else
-            //{
-            //  System.out.println("2. ULancamentos obterClaveMaximaDaTabelaLancamentos con NOT igual null");
-            //}
-       //}  //Fim Try
-       //catch(Exception e) // SQLException e) //
-       //{
-       //  System.out.println("(3) Exception... Erro dos Bravos -- ULancamentos obterClaveMaximaDaTabelaLancamentos");
-       //  e.printStackTrace();
-       //}
-     //} 
-     //else
-     //{
-     //   System.out.println("5 conn diferente de null");
-     //}  //fim if..else
-
-     try
-     {
-        Statement stm = conn.createStatement();
-        ResultSet rs = stm.executeQuery(strConsultaSQL); 
-    
-        rs.next(); 
-        lngClaveMaxima = rs.getLong(1);
-        return lngClaveMaxima;
-
-     }
-     catch(SQLException e)
-     {
-        System.out.println("(4) SQL Exception... Erro dos Bravos no PlanoDeContas -- ULancamentos obterClaveMaximaDaTabelaLancamentos con");
-        e.printStackTrace();
-     }
-     finally {
-			if (conn != null) {
-				try {
-					conn.close(); // <-- This is important
-				} catch (SQLException e) {
-					// handle exception 
-				}
-			}
-		}
-     return lngClaveMaxima;
-
-   } //Fim bterClaveMaximaDaTabelaLancamentos com con 
-   //===================================================================
-      //===================== obterClaveMaximaDaTabelaLancamentos sem con ======================
-   public long obterClaveMaximaDaTabelaLancamentos() 
-   {
-      String strConsultaSQL = "";
-      strConsultaSQL = "select max(clave) from lancamentos";
-
-      long lngClaveMaxima = 0;
-      
-      ///-------------- oficial ------------------------
-        Connection conn =null;
-        try
-        {
-            conn = SelectApp.connect();
-        }
-        catch(Exception ex)
-        {
-             ex.printStackTrace();
-        }
-		//------------------------------------
-		if(conn == null)
-		{
-             System.out.println("1.(:-( Conexao conn igual null");
-		}
-		else
-		{
-             System.out.println("2. (:-)= Conrexao conn NOT null");
-		}
-		//----------------------------------------------------
-     try
-     {
-        Statement stm = conn.createStatement();
-        ResultSet rs = stm.executeQuery(strConsultaSQL); 
-    
-        rs.next(); 
-        lngClaveMaxima = rs.getLong(1);
-        return lngClaveMaxima;
-
-     }
-     catch(SQLException e)
-     {
-        System.out.println("(4) SQL Exception... Erro dos Bravos no PlanoDeContas -- ULancamentos obterClaveMaximaDaTabelaLancamentos con");
-        e.printStackTrace();
-     }
-     finally {
-			if (conn != null) {
-				try {
-					conn.close(); // <-- This is important
-				} catch (SQLException e) {
-					// handle exception 
-				}
-			}
-		}
-     return lngClaveMaxima;
-
-   } //Fim bterClaveMaximaDaTabelaLancamentos sem con 
-   //===================================================================
-
-
-  //====================================================================
-  public long    obterClaveMinimaDaTabelaLancamentos(Connection con)  
-  {
-      String strConsultaSQL = "";
-      strConsultaSQL = "select min(clave) from lancamentos";
-
-      long lngClaveMinima = 0;
-      Connection conn = null;
-
-      if(conn == null)
-      {
-         //...............................................................
-         try 
-         {
-             conn = con;//SelectApp.connect();
-            //ConectarFirebird fireBird  = new ConectarFirebird();
-            //conn = fireBird.abrirBD();
-            if(conn == null)
-            {
-              System.out.println("1. ULancamentos obterClaveMaximaDaTabelaLancamentos con igual null");
-            }
-            else
-            {
-              System.out.println("2. ULancamentos obterClaveMaximaDaTabelaLancamentos con NOT igual null");
-            }
-       }  //Fim Try
-       catch(Exception e) // SQLException e) //
-       {
-         System.out.println("(3) Exception... Erro dos Bravos -- ULancamentos obterClaveMaximaDaTabelaLancamentos");
-         e.printStackTrace();
-       }
-     } 
-     else
-     {
-        System.out.println("6 conn diferente de null");
-     }  //fim if..else
-
-     try
-     {
-        Statement stm = conn.createStatement();
-        ResultSet rs = stm.executeQuery(strConsultaSQL); 
-    
-        rs.next(); 
-        lngClaveMinima = rs.getLong(1);
-        return lngClaveMinima;
-
-     }
-     catch(SQLException e)
-     {
-        System.out.println("(4) SQL Exception... Erro dos Bravos no PlanoDeContas -- ULancamentos obterClaveMaximaDaTabelaLancamentos con");
-        e.printStackTrace();
-     }
-     return lngClaveMinima;
-    
-
-  }
-  //===========================================================
-
-  public void ativarConexaoFirebirdLancamentos(Connection con)
-  {
-     //int intErro = 0;
-     Connection conn = null;
-     try
-     {
-       //...............................................
-       if(conn == null)
-       {
-         //...............................................................
-         try 
-         {
-             conn = con;//SelectApp.connect();
-            //ConectarFirebird fireBird  = new ConectarFirebird();
-            //conn = fireBird.abrirBD();
-            if(conn == null)
-            {
-              System.out.println("1. UParamVar conn igual null");
-            }
-            else
-            {
-              System.out.println("2. UParamVar conn NOT igual null");
-            }
-         }
-         catch(Exception ex) 
-         {
-           ex.printStackTrace();
-         }
-         //.............................................
-       } 
-       else
-       {
-         //System.out.println("3. UParamVar 7 conn diferente de null");
-       }  //fim if..else
-       //......................................................
-     }  //Fim Try
-     catch(Exception ex)  //SQLException ex) //
-     {
-       System.out.println("(4) SQL Exception... 6. Erro dos Bravos -- UParamVar");
-       ex.printStackTrace();
-     }
-     //--------------------------------------------------------
-
-  } //Fim ativarConexaoFirebird
-
-
-  //===================== incluirRegistro ==================================== 
-  //............................................
-  public  int   incluirRegistroLancamentos(Connection con,
-       String strClave            , //long
-       String strDataLamcam       , //String
-       String strDebitoReduzido   , //long
-       String strDebitoLongo      , //String
-       String strCreditoReduzido  , //long
-       String strCreditoLongo     , //String
-       String strValorDebito      , //double
-       String strValorCredito     , //double
-       String strCodigoHistorico  , //int
-       String strComplemento      , //String
-       String strNaoPrimeira      , //long
-       String strNomeContaDebito  , //String
-       String strNomeContaCredito , //String
-       String strTextoCodHistorico, //String
-       String strValorPartida     , //String
-       String strInicioDoPeriodoContabil ,
-       String strFimDoPeriodoContabil)  
-  {
-System.out.println(strNomeContaDebito + " a " + strNomeContaCredito);      
-      
-     int intErro = 0;
-     int intI        = 0;
-     //------------------------------
-     String strCLAVE_inc               = "";
-     String strDataLancamWin_inc       = "";  // formata dd.mm.aaaa
-     String strDEBITOREDUZIDO_inc      = "";
-     String strDEBITOLONGO_inc         = "";
-     String strCREDITOREDUZIDO_inc     = "";
-     String strCREDITOLONGO_inc        = "";
-     String strValorDebito_inc         = ""; // separador decimal ponto
-     String strValorCredito_inc        = ""; // separador decimal ponto
-     String strCODIGOHISTORICO_inc     = "";
-     String strCOMPLEMENTO_inc         = ""; // duplicar aspas simples 
-     String strNAOPRIMEIRAFORMULA_inc  = "";
-     String strNOMECONTADEBITO_inc     = "";
-     String strNOMECONTACREDITO_inc    = "";
-     String strTEXTOCODIGOHISTORIO_inc = "";
-     String strVALORPARTIDA_inc        = ""; // separador decimal virgula
-     //------------------------------
-     UCalamGeral  calamgeral    = new UCalamGeral();
-     UPlanoContas planodecontas = new UPlanoContas();
-     UHistoricos  historicos    = new UHistoricos();
-     
-     //Connection = con;
-     Statement stm = null;
-     con = null;
-     
-     //-------------- oficial ------------------------
-        Connection conn =null;
-        try
-        {
-            conn = SelectApp.connect();
-        }
-        catch(Exception ex)
-        {
-             ex.printStackTrace();
-        }
-	//------------------------------------
-	if(conn == null)
-	{
-             System.out.println("1.(:-( Conexao conn igual null");
-	}
-	else
-	{
-             System.out.println("2. (:-)= Conrexao conn NOT null");
-	}
-	//----------------------------------------------------
-     
-     //---------------------- Acessando o Firebird -----------------------
-     //if(conn == null)
-     //try 
-     //{
-     //    conn = con;//SelectApp.connect();
-     //  //ativarConexaoFirebirdLancamentos();
-     //}  //Fim Try
-     //catch(Exception ex)  //SQLException ex) //
-     //{
-     //  System.out.println("(2) SQL Exception... 6. Erro dos Bravos");
-     //  ex.printStackTrace();
-     //}
-     //--------------------------------------------------------
-     //System.out.println("  >>>> Iniciando <<<<");
-System.out.println("Parada 1");
-     strCLAVE_inc               = strClave.trim();
-     if(strCLAVE_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     intErro                    = calamgeral.conferirNumeroInteiro(strCLAVE_inc);
-     if(intErro > 0)
-     {
-       return intErro;
-     }
-System.out.println("Parada 1.1");     
-     //--------------------------------------------------------
-     strDataLancamWin_inc       = strDataLamcam.trim();  // formata dd.mm.aaaa
-     if(strDataLancamWin_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-System.out.println("Parada 1.2 " + strDataLancamWin_inc);     
-     strDataLancamWin_inc = calamgeral.ajeitarData(strDataLancamWin_inc);
-System.out.println("Parada 1.3 " + strDataLancamWin_inc);     
-///     intErro = calamgeral.conferirFormatoDeData(strDataLancamWin_inc);
-System.out.println("Parada 1.3.1 " + intErro);     
-     if(intErro > 0)
-     {
-       return intErro; //202
-     }
-System.out.println("Parada 2");
-     // verificar se est� no periodo contabil
-     UParamVar paramvar = new UParamVar();
-     if(paramvar.bolVerificarSeDataEmPeriodo(conn, strDataLancamWin_inc) == false)
-     {
-       //"331 A Data est� fora do per�odo cont�bil vigente"
-       intErro = 331;
-       return intErro;
-     }
-System.out.println("Parada 3");
-     //--------------------------------------------------------
-     int intCodigoReduzidoDebito = 0;
-     strDEBITOREDUZIDO_inc = strDebitoReduzido.trim();
-     if(strDEBITOREDUZIDO_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     intErro = calamgeral.conferirNumeroInteiro(strDEBITOREDUZIDO_inc);
-     if(intErro > 0)
-     {
-       return intErro;
-     }
-System.out.println("Parada 4");     
-     // verificar se consta do plano de contas
-     intCodigoReduzidoDebito = Integer.parseInt(strDEBITOREDUZIDO_inc);
-     if(intCodigoReduzidoDebito > 0)
-     {
-       intErro = planodecontas.verificarSeCodigoReduzidoExiste(conn, intCodigoReduzidoDebito);
-       if(intErro > 0)
-       {
-          return intErro; 
-       }
-     }
-System.out.println("Parada 5");     
-     //--------------------------------------------------------
-     if(intCodigoReduzidoDebito > 0)
-     {
-       strDEBITOLONGO_inc = strDebitoLongo.trim();
-       if(strDEBITOLONGO_inc.equals("") == true)
-       {
-         //"17. Campos em branco n�o s�o permitidos"
-         intErro = 17;
-         return intErro;
-       }
-       String strMascaraObtida = "";
-       strMascaraObtida = paramvar.obterMascara(conn);
-       intErro = paramvar.batimentoContraMascara(strDEBITOLONGO_inc, strMascaraObtida);
-       if(intErro > 0)
-       {
-          return intErro; 
-       }
-System.out.println("Parada 6");       
-       intErro = planodecontas.verificarSeCodigoContabilExiste(conn, strDEBITOLONGO_inc, intCodigoReduzidoDebito);     
-       if(intErro > 0)
-       {
-          return intErro; 
-       }
-       //System.out.println("  >>>> Continuando 1 <<<<");
-     }
-     else
-     {
-       strDEBITOLONGO_inc = "*";
-     }
-     //--------------------------------------------------------  
-     int intCodigoReduzidoCredito = 0;
-     strCREDITOREDUZIDO_inc = strCreditoReduzido.trim();
-     if(strCREDITOREDUZIDO_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-System.out.println("Parada 7");     
-     intErro = calamgeral.conferirNumeroInteiro(strCREDITOREDUZIDO_inc);
-     if(intErro > 0)
-     {
-       return intErro;
-     }
-     // verificar se consta do plano de contas
-     intCodigoReduzidoCredito = Integer. parseInt(strCREDITOREDUZIDO_inc);
-     if(intCodigoReduzidoCredito > 0)
-     {
-       intErro = planodecontas.verificarSeCodigoReduzidoExiste(conn, intCodigoReduzidoCredito);
-       if(intErro > 0)
-       {
-          return intErro; 
-       }
-     } 
-System.out.println("Parada 8");     
-    //--------------------------------------------------------
-     if(intCodigoReduzidoCredito > 0)
-     {
-       strCREDITOLONGO_inc        = strCreditoLongo.trim();
-       if(strCREDITOLONGO_inc.equals("") == true)
-       {
-         //"17. Campos em branco n�o s�o permitidos"
-         intErro = 17;
-         return intErro;
-       }
-       String strMascaraObtida = "";
-       strMascaraObtida = paramvar.obterMascara(conn);
-       intErro = paramvar.batimentoContraMascara(strCREDITOLONGO_inc, strMascaraObtida);
-       if(intErro > 0)
-       {
-          return intErro; 
-       }
-       intErro = planodecontas.verificarSeCodigoContabilExiste(conn, strCREDITOLONGO_inc, intCodigoReduzidoCredito);     
-       if(intErro > 0)
-       {
-          return intErro; 
-       }
-     }
-     else
-     {
-        strCREDITOLONGO_inc = "*";
-     }
-System.out.println("Parada 9");     
-     //--------------------------------------------------------
-     strValorDebito_inc = strValorDebito.trim(); // separador decimal ponto
-     if(strValorDebito_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     strValorDebito_inc = calamgeral.converterVirgulaParaPontoEmValorMonetario(strValorDebito_inc);
-     //System.out.println("strValorDebito_inc: |" + strValorDebito_inc + "|");
-     intErro = calamgeral.conferirValorMonetario(strValorDebito_inc);
-     if(intErro > 0)
-     {
-        return intErro; 
-     }
-     //System.out.println("  >>>> Continuando 2 <<<<");
-     //--------------------------------------------------------
-     strValorCredito_inc = strValorCredito.trim(); // separador decimal ponto
-     if(strValorCredito_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     strValorCredito_inc = calamgeral.converterVirgulaParaPontoEmValorMonetario(strValorCredito_inc);
-     intErro = calamgeral.conferirValorMonetario(strValorCredito_inc);
-     if(intErro > 0)
-     {
-        return intErro; 
-     }
-     //--------------------------------------------------------
-     strCODIGOHISTORICO_inc     = strCodigoHistorico.trim();
-     if(strCODIGOHISTORICO_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     intErro = calamgeral.conferirNumeroInteiro(strCODIGOHISTORICO_inc);
-     if(intErro > 0)
-     {
-       return intErro;
-     }
-     //Verificar se c�digo do Hist�rico existe
-     int intCodigoHistorico = 0;
-     intCodigoHistorico = Integer. parseInt(strCODIGOHISTORICO_inc);
-     if(intCodigoHistorico > 0)
-     {
-       intErro = historicos.verificarSeCodHistExiste(conn, intCodigoHistorico);
-       if(intErro > 0)
-       {
-         return intErro;
-       }
-     }
-        //System.out.println("  >>>> Continuando 3 <<<<");
-     //--------------------------------------------------------
-     strCOMPLEMENTO_inc = strComplemento.trim(); // duplicar aspas simples etc
-     if(strCOMPLEMENTO_inc.equals("") == true)
-     {
-       strCOMPLEMENTO_inc = ".";
-     }
-     if(strCOMPLEMENTO_inc.length() > 70)
-     {
-       strCOMPLEMENTO_inc = strCOMPLEMENTO_inc.substring(1,70); 
-
-     }
-     strCOMPLEMENTO_inc = calamgeral.converterUmaAspaEmDuasAspas(strCOMPLEMENTO_inc);
-     //--------------------------------------------------------
-     strNAOPRIMEIRAFORMULA_inc  = strNaoPrimeira.trim();
-     if(strNAOPRIMEIRAFORMULA_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     //--------------------------------------------------------
-     strNOMECONTADEBITO_inc     = strNomeContaDebito.trim();
-     if(strNOMECONTADEBITO_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     if(intCodigoReduzidoDebito <= 0)
-     {
-        strNOMECONTADEBITO_inc = "*";
-     }
-     //--------------------------------------------------------
-     strNOMECONTACREDITO_inc    = strNomeContaCredito.trim();
-     if(strNOMECONTACREDITO_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     if(intCodigoReduzidoCredito <= 0)
-     {
-        strNOMECONTACREDITO_inc = "*";
-     }
-     //--------------------------------------------------------
-     strTEXTOCODIGOHISTORIO_inc = strTextoCodHistorico;
-     if(strTEXTOCODIGOHISTORIO_inc.equals("") == true || intCodigoHistorico <= 0)
-     {
-       strTEXTOCODIGOHISTORIO_inc = "-";
-     }
-     //--------------------------------------------------------
-     strVALORPARTIDA_inc = strValorPartida.trim(); // separador decimal virgula
-     if(strVALORPARTIDA_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     intErro = calamgeral.conferirValorMonetario(strVALORPARTIDA_inc);
-     if(intErro > 0)
-     {
-       return intErro;
-     }
-     strVALORPARTIDA_inc = calamgeral.convertPontoParaVirgulaEmValorMonetario(strVALORPARTIDA_inc);
-     //--------------------------------------------------------
-     strConsultaSQL = "INSERT INTO LANCAMENTOS("  
-            + "clave, datalancam,debitoreduzido, debitolongo,  creditoreduzido, creditolongo,"
-            + "valordebito, valorcredito, codigohistorico, complemento, naoprimeiraformula, nomecontadebito, nomecontacredito,"
-            + "textocodigohistorio, valorpartida)VALUES ("
-           + ""  + strCLAVE_inc               + ","
-           + "'" + strDataLancamWin_inc       + "',"
-           + ""  + strDEBITOREDUZIDO_inc      + ","
-           + "'" + strDEBITOLONGO_inc         + "',"
-           + ""  + strCREDITOREDUZIDO_inc     + ","
-           + "'" + strCREDITOLONGO_inc        + "',"
-           + ""  + strValorDebito_inc         + ","
-           + ""  + strValorCredito_inc        + ","
-           + ""  + strCODIGOHISTORICO_inc     + ","
-           + "'" + strCOMPLEMENTO_inc         + "',"
-           + ""  + strNAOPRIMEIRAFORMULA_inc  + ","
-           + "'" + strNOMECONTADEBITO_inc     + "',"
-           + "'" + strNOMECONTACREDITO_inc    + "',"
-           + "'" + strTEXTOCODIGOHISTORIO_inc + "',"
-           + "'" + strVALORPARTIDA_inc        + "')";
-System.out.println(strConsultaSQL);
-         try 
-         {
-           stm = conn.createStatement(); 
-           int intUpdateCount = stm.executeUpdate(strConsultaSQL);
-//System.out.println(strConsultaSQL);
-         }
-         catch(SQLException ex) //Exception ex)  //
-         {
-           System.out.println("(2 2020) SQL Exception... 7. Erro dos Bravos");
-           System.out.println(strConsultaSQL);
-           ex.printStackTrace();
-         }finally {
-          if(stm != null){
-            try{
-                stm.close();
-            } catch(Exception e){
-                e.printStackTrace();
-            }
-        }
-    }
-         
-         //.............................................
-     return intErro;
-  } //Fim incluirRegistro
-  //=========================================================
-   //=======***================================================================
-   public int alterarUmRegistroEmLancamentos(Connection con,
-       String strClave                   , //long
-       String strDataLamcam              , //String
-       String strDebitoReduzido          , //long
-       String strDebitoLongo             , //String
-       String strCreditoReduzido         , //long
-       String strCreditoLongo            , //String
-       String strValorDebito             , //double
-       String strValorCredito            , //double
-       String strCodigoHistorico         , //int
-       String strComplemento             , //String
-       String strNaoPrimeira             , //long
-       String strNomeContaDebito         , //String
-       String strNomeContaCredito        , //String
-       String strTextoCodHistorico       , //String
-       String strValorPartida            ,
-       String strInicioDoPeriodoContabil ,
-       String strFimDoPeriodoContabil  
-        )      
-  {
-     int intErro = 0;
-     int intI        = 0;
-     //------------------------------
-     String strCLAVE_inc               = "";
-     String strDataLancamWin_inc       = "";  // formata dd.mm.aaaa
-     String strDEBITOREDUZIDO_inc      = "";
-     String strDEBITOLONGO_inc         = "";
-     String strCREDITOREDUZIDO_inc     = "";
-     String strCREDITOLONGO_inc        = "";
-     String strValorDebito_inc         = ""; // separador decimal ponto
-     String strValorCredito_inc        = ""; // separador decimal ponto
-     String strCODIGOHISTORICO_inc     = "";
-     String strCOMPLEMENTO_inc         = ""; // duplicar aspas simples 
-     String strNAOPRIMEIRAFORMULA_inc  = "";
-     String strNOMECONTADEBITO_inc     = "";
-     String strNOMECONTACREDITO_inc    = "";
-     String strTEXTOCODIGOHISTORIO_inc = "";
-     String strVALORPARTIDA_inc        = ""; // separador decimal virgula
-     //------------------------------
-     UCalamGeral  calamgeral    = new UCalamGeral();
-     UPlanoContas planodecontas = new UPlanoContas();
-     UHistoricos  historicos    = new UHistoricos();
-     
-     //---------------------- Acessando o Firebird -----------------------
-     con = null;
-     //-------------- oficial ------------------------------
-        Connection konn = null;
-        try{konn = SelectApp.connect();}
-        catch(Exception ex){}
-		//------------------------------------
-		if(konn == null){System.out.println("1.(:-( Conexao conn igual null");}
-		else{System.out.println("2. (:-)= Conrexao conn NOT null");}
-		//----------------------------------------------------
-     Connection conn = konn; //ull;
-     if(conn == null)
-     try 
-     {
-         conn = con;//SelectApp.connect();
-       //ativarConexaoFirebirdLancamentos();
-     }  //Fim Try
-     catch(Exception ex)  //SQLException ex) //
-     {
-       System.out.println("(2) SQL Exception... 6. Erro dos Bravos");
-       ex.printStackTrace();
-     }
-     //--------------------------------------------------------
-     //System.out.println("  >>>> Iniciando <<<<");
-
-     strCLAVE_inc               = strClave.trim();
-     if(strCLAVE_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     intErro                    = calamgeral.conferirNumeroInteiro(strCLAVE_inc);
-     if(intErro > 0)
-     {
-       return intErro;
-     }
-     //--------------------------------------------------------
-
-     strDataLancamWin_inc       = strDataLamcam.trim();  // formata dd.mm.aaaa
-     if(strDataLancamWin_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-
-     ///strDataLancamWin_inc = calamgeral.ajeitarData(strDataLancamWin_inc);
-     //................................................
-	///	ValidadorData validata = new ValidadorData();
-        ///        String dataInvertida = validata.converterSqlParaBrasil(strDataLancamWin_inc);
-        ///        strDataLancamWin_inc =  dataInvertida;
-	///	if(dataInvertida.equals("Data inválida")){
-	///		return 313;
-	///	}
-		//................................................................
-
-
-		///boolean valida = validata.validarData(strDataLancamWin_inc);
-		///if(valida == false){
-	 	///	//JOptionPane.showMessageDialog(null,"Data Incálida " + strDataLancamWin_inc, "Erro",JOptionPane.PLAIN_MESSAGE);
-                ///        System.out.println("Data Incálida " + strDataLancamWin_inc);
-                ///        intErro = 312;
-                ///        return intErro;
-		///}
-		//................................................... 
-
-     ///intErro = calamgeral.conferirFormatoDeData(strDataLancamWin_inc);
-     ///if(intErro > 0)
-     ///{
-     ///  return intErro;
-     ///}
-     // verificar se est� no periodo contabil
-     UParamVar paramvar = new UParamVar();
-     if(paramvar.bolVerificarSeDataEmPeriodo(conn, strDataLancamWin_inc) == false)
-     {
-       //"331 A Data est� fora do per�odo cont�bil vigente"
-       intErro = 331;
-       return intErro;
-     }
-     //--------------------------------------------------------
-     int intCodigoReduzidoDebito = 0;
-     strDEBITOREDUZIDO_inc = strDebitoReduzido.trim();
-     if(strDEBITOREDUZIDO_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     intErro = calamgeral.conferirNumeroInteiro(strDEBITOREDUZIDO_inc);
-     if(intErro > 0)
-     {
-       return intErro;
-     }
-     // verificar se consta do plano de contas
-     intCodigoReduzidoDebito = Integer.parseInt(strDEBITOREDUZIDO_inc);
-     if(intCodigoReduzidoDebito > 0)
-     {
-       intErro = planodecontas.verificarSeCodigoReduzidoExiste(conn, intCodigoReduzidoDebito);
-       if(intErro > 0)
-       {
-          return intErro; 
-       }
-     }
-     //--------------------------------------------------------
-     if(intCodigoReduzidoDebito > 0)
-     {
-       strDEBITOLONGO_inc = strDebitoLongo.trim();
-       if(strDEBITOLONGO_inc.equals("") == true)
-       {
-         //"17. Campos em branco n�o s�o permitidos"
-         intErro = 17;
-         return intErro;
-       }
-       String strMascaraObtida = "";
-       strMascaraObtida = paramvar.obterMascara(conn);
-       intErro = paramvar.batimentoContraMascara(strDEBITOLONGO_inc, strMascaraObtida);
-       if(intErro > 0)
-       {
-          return intErro; 
-       }
-       intErro = planodecontas.verificarSeCodigoContabilExiste(conn, strDEBITOLONGO_inc, intCodigoReduzidoDebito);     
-       if(intErro > 0)
-       {
-          return intErro; 
-       }
-       //System.out.println("  >>>> Continuando 1 <<<<");
-     }
-     else
-     {
-       strDEBITOLONGO_inc = "*";
-     }
-     //--------------------------------------------------------  
-     int intCodigoReduzidoCredito = 0;
-     strCREDITOREDUZIDO_inc = strCreditoReduzido.trim();
-     if(strCREDITOREDUZIDO_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     intErro = calamgeral.conferirNumeroInteiro(strCREDITOREDUZIDO_inc);
-     if(intErro > 0)
-     {
-       return intErro;
-     }
-     // verificar se consta do plano de contas
-     intCodigoReduzidoCredito = Integer. parseInt(strCREDITOREDUZIDO_inc);
-     if(intCodigoReduzidoCredito > 0)
-     {
-       intErro = planodecontas.verificarSeCodigoReduzidoExiste(conn, intCodigoReduzidoCredito);
-       if(intErro > 0)
-       {
-          return intErro; 
-       }
-     } 
-    //--------------------------------------------------------
-     if(intCodigoReduzidoCredito > 0)
-     {
-       strCREDITOLONGO_inc        = strCreditoLongo.trim();
-       if(strCREDITOLONGO_inc.equals("") == true)
-       {
-         //"17. Campos em branco n�o s�o permitidos"
-         intErro = 17;
-         return intErro;
-       }
-       String strMascaraObtida = "";
-       strMascaraObtida = paramvar.obterMascara(conn);
-       intErro = paramvar.batimentoContraMascara(strCREDITOLONGO_inc, strMascaraObtida);
-       if(intErro > 0)
-       {
-          return intErro; 
-       }
-       intErro = planodecontas.verificarSeCodigoContabilExiste(conn, strCREDITOLONGO_inc, intCodigoReduzidoCredito);     
-       if(intErro > 0)
-       {
-          return intErro; 
-       }
-     }
-     else
-     {
-        strCREDITOLONGO_inc = "*";
-     }
-     //--------------------------------------------------------
-     strValorDebito_inc = strValorDebito.trim(); // separador decimal ponto
-     if(strValorDebito_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     strValorDebito_inc = calamgeral.converterVirgulaParaPontoEmValorMonetario(strValorDebito_inc);
-     //System.out.println("strValorDebito_inc: |" + strValorDebito_inc + "|");
-     intErro = calamgeral.conferirValorMonetario(strValorDebito_inc);
-     if(intErro > 0)
-     {
-        return intErro; 
-     }
-     //System.out.println("  >>>> Continuando 2 <<<<");
-     //--------------------------------------------------------
-     strValorCredito_inc = strValorCredito.trim(); // separador decimal ponto
-     if(strValorCredito_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     strValorCredito_inc = calamgeral.converterVirgulaParaPontoEmValorMonetario(strValorCredito_inc);
-     intErro = calamgeral.conferirValorMonetario(strValorCredito_inc);
-     if(intErro > 0)
-     {
-        return intErro; 
-     }
-     //--------------------------------------------------------
-     strCODIGOHISTORICO_inc     = strCodigoHistorico.trim();
-     if(strCODIGOHISTORICO_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     intErro = calamgeral.conferirNumeroInteiro(strCODIGOHISTORICO_inc);
-     if(intErro > 0)
-     {
-       return intErro;
-     }
-     //Verificar se c�digo do Hist�rico existe
-     int intCodigoHistorico = 0;
-     intCodigoHistorico = Integer. parseInt(strCODIGOHISTORICO_inc);
-     if(intCodigoHistorico > 0)
-     {
-       intErro = historicos.verificarSeCodHistExiste(conn, intCodigoHistorico);
-       if(intErro > 0)
-       {
-         return intErro;
-       }
-     }
-     //System.out.println("  >>>> Continuando 3 <<<<");
-     //--------------------------------------------------------
-     strCOMPLEMENTO_inc = strComplemento.trim(); // duplicar aspas simples etc
-     if(strCOMPLEMENTO_inc.equals("") == true)
-     {
-       strCOMPLEMENTO_inc = ".";
-     }
-     if(strCOMPLEMENTO_inc.length() > 70)
-     {
-       strCOMPLEMENTO_inc = strCOMPLEMENTO_inc.substring(1,70); 
-
-     }
-     strCOMPLEMENTO_inc = calamgeral.converterUmaAspaEmDuasAspas(strCOMPLEMENTO_inc);
-     //--------------------------------------------------------
-     strNAOPRIMEIRAFORMULA_inc  = strNaoPrimeira.trim();
-     if(strNAOPRIMEIRAFORMULA_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     //--------------------------------------------------------
-     strNOMECONTADEBITO_inc     = strNomeContaDebito.trim();
-     if(strNOMECONTADEBITO_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     if(intCodigoReduzidoDebito <= 0)
-     {
-        strNOMECONTADEBITO_inc = "*";
-     }
-     //--------------------------------------------------------
-     strNOMECONTACREDITO_inc    = strNomeContaCredito.trim();
-     if(strNOMECONTACREDITO_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     if(intCodigoReduzidoCredito <= 0)
-     {
-        strNOMECONTACREDITO_inc = "*";
-     }
-     //--------------------------------------------------------
-     strTEXTOCODIGOHISTORIO_inc = strTextoCodHistorico;
-     if(strTEXTOCODIGOHISTORIO_inc.equals("") == true || intCodigoHistorico <= 0)
-     {
-       strTEXTOCODIGOHISTORIO_inc = "-";
-     }
-     //--------------------------------------------------------
-     strVALORPARTIDA_inc = strValorPartida.trim(); // separador decimal virgula
-     if(strVALORPARTIDA_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     intErro = calamgeral.conferirValorMonetario(strVALORPARTIDA_inc);
-     if(intErro > 0)
-     {
-       return intErro;
-     }
-     strVALORPARTIDA_inc = calamgeral.convertPontoParaVirgulaEmValorMonetario(strVALORPARTIDA_inc);
-     //--------------------------------------------------------
-     strConsultaSQL = "UPDATE LANCAMENTOS SET "              
-           //+ " CLAVE               = "  + strCLAVE_inc           + ","
-           + " DATALANCAM          = '" + strDataLancamWin_inc       + "',"
-           + " DEBITOREDUZIDO      = "  + strDEBITOREDUZIDO_inc      + ","
-           + " DEBITOLONGO         = '" + strDEBITOLONGO_inc         + "',"
-           + " CREDITOREDUZIDO     = "  + strCREDITOREDUZIDO_inc     + ","
-           + " CREDITOLONGO        = '" + strCREDITOLONGO_inc        + "',"
-           + " VALORDEBITO         = "  + strValorDebito_inc         + ","
-           + " VALORCREDITO        = "  + strValorCredito_inc        + ","
-           + " CODIGOHISTORICO     = "  + strCODIGOHISTORICO_inc     + ","
-           + " COMPLEMENTO         = '" + strCOMPLEMENTO_inc         + "',"
-           + " NAOPRIMEIRAFORMULA  = "  + strNAOPRIMEIRAFORMULA_inc  + ","
-           + " NOMECONTADEBITO     = '" + strNOMECONTADEBITO_inc     + "',"
-           + " NOMECONTACREDITO    = '" + strNOMECONTACREDITO_inc    + "',"
-           + " TEXTOCODIGOHISTORIO = '" + strTEXTOCODIGOHISTORIO_inc + "',"
-           + " VALORPARTIDA        = '" + strVALORPARTIDA_inc        + "'" 
-           + " WHERE CLAVE = " + strCLAVE_inc;
-
-
-         //System.out.println(strConsultaSQL);
-         try 
-         {
-           Statement stm = conn.createStatement(); 
-           int intUpdateCount = stm.executeUpdate(strConsultaSQL);
-         }
-         catch(SQLException ex) //Exception ex)  //
-         {
-           System.out.println("(2) SQL Exception... 7. Erro dos Bravos");
-           System.out.println(strConsultaSQL);
-           ex.printStackTrace();
-         }
-         //.............................................
-     return intErro;
-  } //Fim alterarUmRegistroEmLancamentos
-  //=========================================================
-  //------------------- excluir um Registro da Tabela Auxiliar ------------
-   public int excluirUmRegistroDaTabelaLancamentos(Connection con, String strClave)
-   {
-     int intErro = 0;
-     Connection conn = null;
-     //===================== Acessando o Firebird ==============================
-     try
-     {
-
-       //...............................................
-       if(conn == null)
-       {
-         //...............................................................
-         try 
-         {
-             conn = con;//SelectApp.connect();
-            //ConectarFirebird fireBird  = new ConectarFirebird();
-            //conn = fireBird.abrirBD();
-            if(conn == null)
-            {
-              System.out.println("1. PlanoDeContasTableData retrieveDataPCLTD conec igual null");
-            }
-            else
-            {
-              System.out.println("1. PlanoDeContasTableData retrieveDataPCLTD conec NOT igual null");
-            }
-            new UPlanoContas();      //conn);   20220503
-         }
-         catch(Exception ex) 
-         {
-           ex.printStackTrace();
-         }
-   
-       } 
-       else
-       {
-         //System.out.println("8 conn diferente de null");
-       }  //fim if..else
-       //......................................................
-       strConsultaSQL = "DELETE FROM Lancamentos WHERE CLAVE = " + strClave;
-       Statement stm = conn.createStatement(); //ResultSet.TYPE_SCROLL_INSENSITIVE, ResultSet.CONCUR_READ_ONLY);//);
-       int intUpdateCount = stm.executeUpdate(strConsultaSQL);
-
-       System.out.println(" >>>>>>>>>>> Executou DELETE de um Registro FROM LancamAux >>>>>>>>>>>");
-       //.............................................
-
-     }  //Fim Try
-
-     catch(SQLException ex) //Exception ex)  //
-     {
-       System.out.println("(2) SQL Exception... 5. Erro dos Bravos");
-       ex.printStackTrace();
-     }
-     //--------------------------------------------------------
-
-     return (intErro);
-
-
-   }  //Fim excluirUmRegistro 
-
-   //----------------------- excluirVariosRegistros SQL------------------------------
-   public int  excluirVariosRegistrosDaTabelaLancamentosSQL(Connection con, String strSQLConsulta)   
-   {
-     int intErro = 0;
-     Connection conn = null;
-     //===================== Acessando o Firebird ==============================
-     try
-     {
-
-       //...............................................
-       if(conn == null)
-       {
-         //...............................................................
-         try 
-         {
-            conn = con;//SelectApp.connect();
-            //ConectarFirebird fireBird  = new ConectarFirebird();
-            //conn = fireBird.abrirBD();
-            if(conn == null)
-            {
-              System.out.println("1. PlanoDeContasTableData retrieveDataPCLTD conec igual null");
-            }
-            else
-            {
-              System.out.println("1. PlanoDeContasTableData retrieveDataPCLTD conec NOT igual null");
-            }
-            new UPlanoContas();      //conn);   20220503
-         }
-         catch(Exception ex) 
-         {
-           ex.printStackTrace();
-         }
-   
-       } 
-       else
-       {
-         //System.out.println("9 conn diferente de null");
-       }  //fim if..else
-       //......................................................
-       strConsultaSQL = strSQLConsulta; //"DELETE FROM Lancamentos WHERE CLAVE = " + strClave;
-       Statement stm = conn.createStatement(); //ResultSet.TYPE_SCROLL_INSENSITIVE, ResultSet.CONCUR_READ_ONLY);//);
-       int intUpdateCount = stm.executeUpdate(strConsultaSQL);
-
-       System.out.println(" >>>>>>>>>>> Executou DELETE de um Registro FROM Lancamentos >>>>>>>>>>>");
-       //.............................................
-
-     }  //Fim Try
-
-     catch(SQLException ex) //Exception ex)  //
-     {
-       System.out.println("(2) SQL Exception... 5. Erro dos Bravos");
-       ex.printStackTrace();
-     }
-     //--------------------------------------------------------
-
-     return (intErro);
-
-   } //Fim excluirVariosRegistros
-   //------------------------------------------------------------------------------
-
-   //======= 1 =========== Por CNPF ===============================================
-   public  int    excluirUmLancamentoMultiploDeLancamentos(Connection con, String strNPF)
-   {
-     int intErro = 0;
-
-     //===================== Acessando o Firebird ==============================
-     try
-     {
-
-       //...............................................
-       if(conn == null)
-       {
-         //...............................................................
-         try 
-         {
- //           ConectarFirebird fireBird  = new ConectarFirebird();
-            conn = con;//fireBird.abrirBD();
-            if(conn == null)
-            {
-              System.out.println("1. PlanoDeContasTableData retrieveDataPCLTD conec igual null");
-            }
-            else
-            {
-              System.out.println("1. PlanoDeContasTableData retrieveDataPCLTD conec NOT igual null");
-            }
-            new UPlanoContas();      //conn); 20220503
-         }
-         catch(Exception ex) 
-         {
-           ex.printStackTrace();
-         }
-   
-       } 
-       else
-       {
-         //System.out.println("10 conn diferente de null");
-       }  //fim if..else
-       //......................................................
-       strConsultaSQL = "DELETE FROM Lancamentos WHERE NAOPRIMEIRAFORMULA = " + strNPF;
-       Statement stm = conn.createStatement(); //ResultSet.TYPE_SCROLL_INSENSITIVE, ResultSet.CONCUR_READ_ONLY);//);
-       int intUpdateCount = stm.executeUpdate(strConsultaSQL);
-
-       System.out.println(" >>>>>>>>>>> Executou DELETE FROM Lancamentos WHERE NAOPRIMEIRAFORMULA = >>>>>>>>>>>");
-       //.............................................
-
-     }  //Fim Try
-
-     catch(SQLException ex) //Exception ex)  //
-     {
-       System.out.println("(2) SQL Exception... 5. Erro dos Bravos");
-       ex.printStackTrace();
-     }
-     //--------------------------------------------------------
-
-     return (intErro);
-
-   }  //Fim 1 excluirUmLancamentoMultiploDeLancamentos
-
-   //---- 2 ----------- excluirUmLancamentoMultiploDeLancamentos --------------
-   public  int    excluirUmLancamentoMultiploDeLancamentos(Connection con, long lngCodigoInicial, long lngCodigoFinal) 
-   {
-     int intErro = 0;
-     Connection conn = null;
-     //===================== Acessando o Firebird ==============================
-     try
-     {
-
-       //...............................................
-       if(conn == null)
-       {
-         //...............................................................
-         try 
-         {
-             conn = con;//SelectApp.connect();
-            //ConectarFirebird fireBird  = new ConectarFirebird();
-            //conn = fireBird.abrirBD();
-            if(conn == null)
-            {
-              System.out.println("1. PlanoDeContasTableData retrieveDataPCLTD conec igual null");
-            }
-            else
-            {
-              System.out.println("1. PlanoDeContasTableData retrieveDataPCLTD conec NOT igual null");
-            }
-            new UPlanoContas();      //conn);    220503
-         }
-         catch(Exception ex) 
-         {
-           ex.printStackTrace();
-         }
-   
-       } 
-       else
-       {
-         //System.out.println("11 conn diferente de null");
-       }  //fim if..else
-       //......................................................
-       strConsultaSQL = "DELETE FROM Lancamentos WHERE NAOPRIMEIRAFORMULA = 0  and clave >= " + Long.toString(lngCodigoInicial) + " and clave <= " + Long.toString(lngCodigoFinal);  
-
-       Statement stm = conn.createStatement(); 
-       int intUpdateCount = stm.executeUpdate(strConsultaSQL);
-
-       System.out.println(" >>>>>>>>>>> Executou DELETE FROM Lancamentos WHERE NAOPRIMEIRAFORMULA = 0 and >>>>>>>>>>>");
-       //.............................................
-
-     }  //Fim Try
-
-     catch(SQLException ex) //Exception ex)  //
-     {
-       System.out.println("(2) SQL Exception... 5. Erro dos Bravos");
-       ex.printStackTrace();
-     }
-     //--------------------------------------------------------
-
-     return (intErro);
-
-   } //Fim 2 ExcluirUmLancamentoMultiplo
-   //====================================================================================
-
-   //------------------------------ alterarUmCampoDeUmRegistro -------------------------
-   public  int    alterarUmCampoDeUmRegistro(Connection con, 
-              String   strClave, 
-              String   strCampo, 
-              String   strNovoConteudo,
-              boolean  bolComAspasSimples)
-   {
-     int intErro = 0;
-     int intI        = 0;
-     //------------------------------
-     String strCLAVE_inc               = "";
-     String strDataLancamWin_inc       = "";  // formata dd.mm.aaaa
-     String strDEBITOREDUZIDO_inc      = "";
-     String strDEBITOLONGO_inc         = "";
-     String strCREDITOREDUZIDO_inc     = "";
-     String strCREDITOLONGO_inc        = "";
-     String strValorDebito_inc         = ""; // separador decimal ponto
-     String strValorCredito_inc        = ""; // separador decimal ponto
-     String strCODIGOHISTORICO_inc     = "";
-     String strCOMPLEMENTO_inc         = ""; // duplicar aspas simples 
-     String strNAOPRIMEIRAFORMULA_inc  = "";
-     String strNOMECONTADEBITO_inc     = "";
-     String strNOMECONTACREDITO_inc    = "";
-     String strTEXTOCODIGOHISTORIO_inc = "";
-     String strVALORPARTIDA_inc        = ""; // separador decimal virgula
-     //------------------------------
-     UCalamGeral  calamgeral    = new UCalamGeral();
-     UPlanoContas planodecontas = new UPlanoContas();
-     UHistoricos  historicos    = new UHistoricos();
-     //---------------------- Acessando o Firebird -----------------------
-     if(conn == null)
-     try 
-     {
-//       ativarConexaoFirebirdLancamentos();
-     }  //Fim Try
-     catch(Exception ex)  //SQLException ex) //
-     {
-       System.out.println("(2) SQL Exception... 6. Erro dos Bravos");
-       ex.printStackTrace();
-     }
-     //--------------------------------------------------------
-/*
-     strCLAVE_inc               = strClave.trim();
-     if(strCLAVE_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     intErro                    = calamgeral.conferirNumeroInteiro(strCLAVE_inc);
-     if(intErro > 0)
-     {
-       return intErro;
-     }
-/*     //--------------------------------------------------------
-     strDataLancamWin_inc       = strDataLamcam.trim();  // formata dd.mm.aaaa
-     if(strDataLancamWin_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     strDataLancamWin_inc = calamgeral.ajeitarData(strDataLancamWin_inc);
-     intErro = calamgeral.conferirFormatoDeData(strDataLancamWin_inc);
-     if(intErro > 0)
-     {
-       return intErro;
-     }
-     // verificar se est� no periodo contabil
-     UParamVar paramvar = new UParamVar();
-     if(paramvar.bolVerificarSeDataEmPeriodo(conn, strDataLancamWin_inc) == false)
-     {
-       //"331 A Data est� fora do per�odo cont�bil vigente"
-       intErro = 331;
-       return intErro;
-     }
-     //--------------------------------------------------------
-     int intCodigoReduzidoDebito = 0;
-     strDEBITOREDUZIDO_inc = strDebitoReduzido.trim();
-     if(strDEBITOREDUZIDO_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     intErro = calamgeral.conferirNumeroInteiro(strDEBITOREDUZIDO_inc);
-     if(intErro > 0)
-     {
-       return intErro;
-     }
-     // verificar se consta do plano de contas
-     intCodigoReduzidoDebito = Integer.parseInt(strDEBITOREDUZIDO_inc);
-     if(intCodigoReduzidoDebito > 0)
-     {
-       intErro = planodecontas.verificarSeCodigoReduzidoExiste(conn, intCodigoReduzidoDebito);
-       if(intErro > 0)
-       {
-          return intErro; 
-       }
-     }
-     //--------------------------------------------------------
-     if(intCodigoReduzidoDebito > 0)
-     {
-       strDEBITOLONGO_inc = strDebitoLongo.trim();
-       if(strDEBITOLONGO_inc.equals("") == true)
-       {
-         //"17. Campos em branco n�o s�o permitidos"
-         intErro = 17;
-         return intErro;
-       }
-       String strMascaraObtida = "";
-       strMascaraObtida = paramvar.obterMascara(conn);
-       intErro = paramvar.batimentoContraMascara(strDEBITOLONGO_inc, strMascaraObtida);
-       if(intErro > 0)
-       {
-          return intErro; 
-       }
-       intErro = planodecontas.verificarSeCodigoContabilExiste(conn, strDEBITOLONGO_inc, intCodigoReduzidoDebito);     
-       if(intErro > 0)
-       {
-          return intErro; 
-       }
-       //System.out.println("  >>>> Continuando 1 <<<<");
-     }
-     else
-     {
-       strDEBITOLONGO_inc = "*";
-     }
-     //--------------------------------------------------------  
-     int intCodigoReduzidoCredito = 0;
-     strCREDITOREDUZIDO_inc = strCreditoReduzido.trim();
-     if(strCREDITOREDUZIDO_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     intErro = calamgeral.conferirNumeroInteiro(strCREDITOREDUZIDO_inc);
-     if(intErro > 0)
-     {
-       return intErro;
-     }
-     // verificar se consta do plano de contas
-     intCodigoReduzidoCredito = Integer. parseInt(strCREDITOREDUZIDO_inc);
-     if(intCodigoReduzidoCredito > 0)
-     {
-       intErro = planodecontas.verificarSeCodigoReduzidoExiste(conn, intCodigoReduzidoCredito);
-       if(intErro > 0)
-       {
-          return intErro; 
-       }
-     } 
-    //--------------------------------------------------------
-     if(intCodigoReduzidoCredito > 0)
-     {
-       strCREDITOLONGO_inc        = strCreditoLongo.trim();
-       if(strCREDITOLONGO_inc.equals("") == true)
-       {
-         //"17. Campos em branco n�o s�o permitidos"
-         intErro = 17;
-         return intErro;
-       }
-       String strMascaraObtida = "";
-       strMascaraObtida = paramvar.obterMascara(conn);
-       intErro = paramvar.batimentoContraMascara(strCREDITOLONGO_inc, strMascaraObtida);
-       if(intErro > 0)
-       {
-          return intErro; 
-       }
-       intErro = planodecontas.verificarSeCodigoContabilExiste(conn, strCREDITOLONGO_inc, intCodigoReduzidoCredito);     
-       if(intErro > 0)
-       {
-          return intErro; 
-       }
-     }
-     else
-     {
-        strCREDITOLONGO_inc = "*";
-     }
-     //--------------------------------------------------------
-     strValorDebito_inc = strValorDebito.trim(); // separador decimal ponto
-     if(strValorDebito_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     strValorDebito_inc = calamgeral.converterVirgulaParaPontoEmValorMonetario(strValorDebito_inc);
-     //System.out.println("strValorDebito_inc: |" + strValorDebito_inc + "|");
-     intErro = calamgeral.conferirValorMonetario(strValorDebito_inc);
-     if(intErro > 0)
-     {
-        return intErro; 
-     }
-     //System.out.println("  >>>> Continuando 2 <<<<");
-     //--------------------------------------------------------
-     strValorCredito_inc = strValorCredito.trim(); // separador decimal ponto
-     if(strValorCredito_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     strValorCredito_inc = calamgeral.converterVirgulaParaPontoEmValorMonetario(strValorCredito_inc);
-     intErro = calamgeral.conferirValorMonetario(strValorCredito_inc);
-     if(intErro > 0)
-     {
-        return intErro; 
-     }
-     //--------------------------------------------------------
-     strCODIGOHISTORICO_inc     = strCodigoHistorico.trim();
-     if(strCODIGOHISTORICO_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     intErro = calamgeral.conferirNumeroInteiro(strCODIGOHISTORICO_inc);
-     if(intErro > 0)
-     {
-       return intErro;
-     }
-     //Verificar se c�digo do Hist�rico existe
-     int intCodigoHistorico = 0;
-     intCodigoHistorico = Integer. parseInt(strCODIGOHISTORICO_inc);
-     if(intCodigoHistorico > 0)
-     {
-       intErro = historicos.verificarSeCodHistExiste(conn, intCodigoHistorico);
-       if(intErro > 0)
-       {
-         return intErro;
-       }
-     }
-     //System.out.println("  >>>> Continuando 3 <<<<");
-     //--------------------------------------------------------
-     strCOMPLEMENTO_inc = strComplemento.trim(); // duplicar aspas simples etc
-     if(strCOMPLEMENTO_inc.equals("") == true)
-     {
-       strCOMPLEMENTO_inc = ".";
-     }
-     if(strCOMPLEMENTO_inc.length() > 70)
-     {
-       strCOMPLEMENTO_inc = strCOMPLEMENTO_inc.substring(1,70); 
-
-     }
-     strCOMPLEMENTO_inc = calamgeral.converterUmaAspaEmDuasAspas(strCOMPLEMENTO_inc);
-     //--------------------------------------------------------
-     strNAOPRIMEIRAFORMULA_inc  = strNaoPrimeira.trim();
-     if(strNAOPRIMEIRAFORMULA_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     //--------------------------------------------------------
-     strNOMECONTADEBITO_inc     = strNomeContaDebito.trim();
-     if(strNOMECONTADEBITO_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     if(intCodigoReduzidoDebito <= 0)
-     {
-        strNOMECONTADEBITO_inc = "*";
-     }
-     //--------------------------------------------------------
-     strNOMECONTACREDITO_inc    = strNomeContaCredito.trim();
-     if(strNOMECONTACREDITO_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     if(intCodigoReduzidoCredito <= 0)
-     {
-        strNOMECONTACREDITO_inc = "*";
-     }
-     //--------------------------------------------------------
-     strTEXTOCODIGOHISTORIO_inc = strTextoCodHistorico;
-     if(strTEXTOCODIGOHISTORIO_inc.equals("") == true || intCodigoHistorico <= 0)
-     {
-       strTEXTOCODIGOHISTORIO_inc = "-";
-     }
-     //--------------------------------------------------------
-     strVALORPARTIDA_inc = strValorPartida.trim(); // separador decimal virgula
-     if(strVALORPARTIDA_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     intErro = calamgeral.conferirValorMonetario(strVALORPARTIDA_inc);
-     if(intErro > 0)
-     {
-       return intErro;
-     }
-     strVALORPARTIDA_inc = calamgeral.convertPontoParaVirgulaEmValorMonetario(strVALORPARTIDA_inc);
-
-     //--------------------------------------------------------
-     strConsultaSQL = "INSERT INTO LANCAMAUX VALUES ("
-           + ""  + strCLAVE_inc               + ","
-           + "'" + strDataLancamWin_inc       + "',"
-           + ""  + strDEBITOREDUZIDO_inc      + ","
-           + "'" + strDEBITOLONGO_inc         + "',"
-           + ""  + strCREDITOREDUZIDO_inc     + ","
-           + "'" + strCREDITOLONGO_inc        + "',"
-           + ""  + strValorDebito_inc         + ","
-           + ""  + strValorCredito_inc        + ","
-           + ""  + strCODIGOHISTORICO_inc     + ","
-           + "'" + strCOMPLEMENTO_inc         + "',"
-           + ""  + strNAOPRIMEIRAFORMULA_inc  + ","
-           + "'" + strNOMECONTADEBITO_inc     + "',"
-           + "'" + strNOMECONTACREDITO_inc    + "',"
-           + "'" + strTEXTOCODIGOHISTORIO_inc + "',"
-           + "'" + strVALORPARTIDA_inc        + "')";
-         //System.out.println(strConsultaSQL);
-
-
-*/
-
-    if(bolComAspasSimples == true)
-    {
-      strConsultaSQL = "UPDATE LANCAMENTOS SET " + strCampo + " = '" + strNovoConteudo + "' WHERE CLAVE = " + strClave; 
-    }
-    else
-    { 
-      strConsultaSQL = "UPDATE LANCAMAMENTOS SET " + strCampo + " = " + strNovoConteudo + " WHERE CLAVE = " + strClave; 
-    }
-         try 
-         {
-           Statement stm = conn.createStatement(); 
-           int intUpdateCount = stm.executeUpdate(strConsultaSQL);
-
-         }
-         catch(SQLException ex) //Exception ex)  //
-         {
-           System.out.println("(2) SQL Exception... 7. Erro dos Bravos");
-           System.out.println(strConsultaSQL);
-           ex.printStackTrace();
-         }
-         //.............................................
-      return intErro;
-   }  //Fim alterarUmCampoDeUmRegistro
-   //=======================================================
-   //alterarUmCampoDeTodosRegistros
-   public  int  alterarUmCampoDeTodosRegistros(Connection con, 
-              String   strCampoWhere, 
-              String   strConteudoCampoWhere, 
-              String   strCampoQueSeraAlterado, 
-              String   strNovoConteudo,
-              boolean  bolComAspasSimplesConteudoWhere,
-              boolean  bolComAspasSimplesNovoConteudo)
-   {
-     int intErro = 0;
-     int intI        = 0;
-     //------------------------------
-     String strCLAVE_inc               = "";
-     String strDataLancamWin_inc       = "";  // formata dd.mm.aaaa
-     String strDEBITOREDUZIDO_inc      = "";
-     String strDEBITOLONGO_inc         = "";
-     String strCREDITOREDUZIDO_inc     = "";
-     String strCREDITOLONGO_inc        = "";
-     String strValorDebito_inc         = ""; // separador decimal ponto
-     String strValorCredito_inc        = ""; // separador decimal ponto
-     String strCODIGOHISTORICO_inc     = "";
-     String strCOMPLEMENTO_inc         = ""; // duplicar aspas simples 
-     String strNAOPRIMEIRAFORMULA_inc  = "";
-     String strNOMECONTADEBITO_inc     = "";
-     String strNOMECONTACREDITO_inc    = "";
-     String strTEXTOCODIGOHISTORIO_inc = "";
-     String strVALORPARTIDA_inc        = ""; // separador decimal virgula
-     //------------------------------
-     UCalamGeral  calamgeral    = new UCalamGeral();
-     UPlanoContas planodecontas = new UPlanoContas();
-     UHistoricos  historicos    = new UHistoricos();
-     //---------------------- Acessando o Firebird -----------------------
-     if(conn == null)
-     try 
-     {
-//       ativarConexaoFirebirdLancamentos();
-     }  //Fim Try
-     catch(Exception ex)  //SQLException ex) //
-     {
-       System.out.println("(2) SQL Exception... 6. Erro dos Bravos");
-       ex.printStackTrace();
-     }
-     //--------------------------------------------------------
-/*
-     strCLAVE_inc               = strClave.trim();
-     if(strCLAVE_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     intErro                    = calamgeral.conferirNumeroInteiro(strCLAVE_inc);
-     if(intErro > 0)
-     {
-       return intErro;
-     }
-     //--------------------------------------------------------
-     strDataLancamWin_inc       = strDataLamcam.trim();  // formata dd.mm.aaaa
-     if(strDataLancamWin_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     strDataLancamWin_inc = calamgeral.ajeitarData(strDataLancamWin_inc);
-     intErro = calamgeral.conferirFormatoDeData(strDataLancamWin_inc);
-     if(intErro > 0)
-     {
-       return intErro;
-     }
-     // verificar se est� no periodo contabil
-     UParamVar paramvar = new UParamVar();
-     if(paramvar.bolVerificarSeDataEmPeriodo(conn, strDataLancamWin_inc) == false)
-     {
-       //"331 A Data est� fora do per�odo cont�bil vigente"
-       intErro = 331;
-       return intErro;
-     }
-     //--------------------------------------------------------
-     int intCodigoReduzidoDebito = 0;
-     strDEBITOREDUZIDO_inc = strDebitoReduzido.trim();
-     if(strDEBITOREDUZIDO_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     intErro = calamgeral.conferirNumeroInteiro(strDEBITOREDUZIDO_inc);
-     if(intErro > 0)
-     {
-       return intErro;
-     }
-     // verificar se consta do plano de contas
-     intCodigoReduzidoDebito = Integer.parseInt(strDEBITOREDUZIDO_inc);
-     if(intCodigoReduzidoDebito > 0)
-     {
-       intErro = planodecontas.verificarSeCodigoReduzidoExiste(conn, intCodigoReduzidoDebito);
-       if(intErro > 0)
-       {
-          return intErro; 
-       }
-     }
-     //--------------------------------------------------------
-     if(intCodigoReduzidoDebito > 0)
-     {
-       strDEBITOLONGO_inc = strDebitoLongo.trim();
-       if(strDEBITOLONGO_inc.equals("") == true)
-       {
-         //"17. Campos em branco n�o s�o permitidos"
-         intErro = 17;
-         return intErro;
-       }
-       String strMascaraObtida = "";
-       strMascaraObtida = paramvar.obterMascara(conn);
-       intErro = paramvar.batimentoContraMascara(strDEBITOLONGO_inc, strMascaraObtida);
-       if(intErro > 0)
-       {
-          return intErro; 
-       }
-       intErro = planodecontas.verificarSeCodigoContabilExiste(conn, strDEBITOLONGO_inc, intCodigoReduzidoDebito);     
-       if(intErro > 0)
-       {
-          return intErro; 
-       }
-       //System.out.println("  >>>> Continuando 1 <<<<");
-     }
-     else
-     {
-       strDEBITOLONGO_inc = "*";
-     }
-     //--------------------------------------------------------  
-     int intCodigoReduzidoCredito = 0;
-     strCREDITOREDUZIDO_inc = strCreditoReduzido.trim();
-     if(strCREDITOREDUZIDO_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     intErro = calamgeral.conferirNumeroInteiro(strCREDITOREDUZIDO_inc);
-     if(intErro > 0)
-     {
-       return intErro;
-     }
-     // verificar se consta do plano de contas
-     intCodigoReduzidoCredito = Integer. parseInt(strCREDITOREDUZIDO_inc);
-     if(intCodigoReduzidoCredito > 0)
-     {
-       intErro = planodecontas.verificarSeCodigoReduzidoExiste(conn, intCodigoReduzidoCredito);
-       if(intErro > 0)
-       {
-          return intErro; 
-       }
-     } 
-    //--------------------------------------------------------
-     if(intCodigoReduzidoCredito > 0)
-     {
-       strCREDITOLONGO_inc        = strCreditoLongo.trim();
-       if(strCREDITOLONGO_inc.equals("") == true)
-       {
-         //"17. Campos em branco n�o s�o permitidos"
-         intErro = 17;
-         return intErro;
-       }
-       String strMascaraObtida = "";
-       strMascaraObtida = paramvar.obterMascara(conn);
-       intErro = paramvar.batimentoContraMascara(strCREDITOLONGO_inc, strMascaraObtida);
-       if(intErro > 0)
-       {
-          return intErro; 
-       }
-       intErro = planodecontas.verificarSeCodigoContabilExiste(conn, strCREDITOLONGO_inc, intCodigoReduzidoCredito);     
-       if(intErro > 0)
-       {
-          return intErro; 
-       }
-     }
-     else
-     {
-        strCREDITOLONGO_inc = "*";
-     }
-     //--------------------------------------------------------
-     strValorDebito_inc = strValorDebito.trim(); // separador decimal ponto
-     if(strValorDebito_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     strValorDebito_inc = calamgeral.converterVirgulaParaPontoEmValorMonetario(strValorDebito_inc);
-     //System.out.println("strValorDebito_inc: |" + strValorDebito_inc + "|");
-     intErro = calamgeral.conferirValorMonetario(strValorDebito_inc);
-     if(intErro > 0)
-     {
-        return intErro; 
-     }
-     //System.out.println("  >>>> Continuando 2 <<<<");
-     //--------------------------------------------------------
-     strValorCredito_inc = strValorCredito.trim(); // separador decimal ponto
-     if(strValorCredito_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     strValorCredito_inc = calamgeral.converterVirgulaParaPontoEmValorMonetario(strValorCredito_inc);
-     intErro = calamgeral.conferirValorMonetario(strValorCredito_inc);
-     if(intErro > 0)
-     {
-        return intErro; 
-     }
-     //--------------------------------------------------------
-     strCODIGOHISTORICO_inc     = strCodigoHistorico.trim();
-     if(strCODIGOHISTORICO_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     intErro = calamgeral.conferirNumeroInteiro(strCODIGOHISTORICO_inc);
-     if(intErro > 0)
-     {
-       return intErro;
-     }
-     //Verificar se c�digo do Hist�rico existe
-     int intCodigoHistorico = 0;
-     intCodigoHistorico = Integer. parseInt(strCODIGOHISTORICO_inc);
-     if(intCodigoHistorico > 0)
-     {
-       intErro = historicos.verificarSeCodHistExiste(conn, intCodigoHistorico);
-       if(intErro > 0)
-       {
-         return intErro;
-       }
-     }
-     //System.out.println("  >>>> Continuando 3 <<<<");
-     //--------------------------------------------------------
-     strCOMPLEMENTO_inc = strComplemento.trim(); // duplicar aspas simples etc
-     if(strCOMPLEMENTO_inc.equals("") == true)
-     {
-       strCOMPLEMENTO_inc = ".";
-     }
-     if(strCOMPLEMENTO_inc.length() > 70)
-     {
-       strCOMPLEMENTO_inc = strCOMPLEMENTO_inc.substring(1,70); 
-
-     }
-     strCOMPLEMENTO_inc = calamgeral.converterUmaAspaEmDuasAspas(strCOMPLEMENTO_inc);
-     //--------------------------------------------------------
-     strNAOPRIMEIRAFORMULA_inc  = strNaoPrimeira.trim();
-     if(strNAOPRIMEIRAFORMULA_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     //--------------------------------------------------------
-     strNOMECONTADEBITO_inc     = strNomeContaDebito.trim();
-     if(strNOMECONTADEBITO_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     if(intCodigoReduzidoDebito <= 0)
-     {
-        strNOMECONTADEBITO_inc = "*";
-     }
-     //--------------------------------------------------------
-     strNOMECONTACREDITO_inc    = strNomeContaCredito.trim();
-     if(strNOMECONTACREDITO_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     if(intCodigoReduzidoCredito <= 0)
-     {
-        strNOMECONTACREDITO_inc = "*";
-     }
-     //--------------------------------------------------------
-     strTEXTOCODIGOHISTORIO_inc = strTextoCodHistorico;
-     if(strTEXTOCODIGOHISTORIO_inc.equals("") == true || intCodigoHistorico <= 0)
-     {
-       strTEXTOCODIGOHISTORIO_inc = "-";
-     }
-     //--------------------------------------------------------
-     strVALORPARTIDA_inc = strValorPartida.trim(); // separador decimal virgula
-     if(strVALORPARTIDA_inc.equals("") == true)
-     {
-       //"17. Campos em branco n�o s�o permitidos"
-       intErro = 17;
-       return intErro;
-     }
-     intErro = calamgeral.conferirValorMonetario(strVALORPARTIDA_inc);
-     if(intErro > 0)
-     {
-       return intErro;
-     }
-     strVALORPARTIDA_inc = calamgeral.convertPontoParaVirgulaEmValorMonetario(strVALORPARTIDA_inc);
-
-     //--------------------------------------------------------
-     strConsultaSQL = "INSERT INTO LANCAMAUX VALUES ("
-           + ""  + strCLAVE_inc               + ","
-           + "'" + strDataLancamWin_inc       + "',"
-           + ""  + strDEBITOREDUZIDO_inc      + ","
-           + "'" + strDEBITOLONGO_inc         + "',"
-           + ""  + strCREDITOREDUZIDO_inc     + ","
-           + "'" + strCREDITOLONGO_inc        + "',"
-           + ""  + strValorDebito_inc         + ","
-           + ""  + strValorCredito_inc        + ","
-           + ""  + strCODIGOHISTORICO_inc     + ","
-           + "'" + strCOMPLEMENTO_inc         + "',"
-           + ""  + strNAOPRIMEIRAFORMULA_inc  + ","
-           + "'" + strNOMECONTADEBITO_inc     + "',"
-           + "'" + strNOMECONTACREDITO_inc    + "',"
-           + "'" + strTEXTOCODIGOHISTORIO_inc + "',"
-           + "'" + strVALORPARTIDA_inc        + "')";
-         //System.out.println(strConsultaSQL);
-
-
-
-alterarUmCampoDeTodosRegistros(Connection con, 
-              String   strCampoWhere, 
-              String   strConteudoCampoWhere, 
-              String   strCampoQueSeraAlterado, 
-              String   strNovoConteudo,
-              boolean  bolComAspasSimplesConteudoWhere,
-              boolean  bolComAspasSimplesNovoConteudo)
-
-
-// 11  verdadeiro, verdadeiro
-   "UPDATE LANCAMENTOS SET " + strCampoQueSeraAlterado + " = '" + strNovoConteudo + 
-          "' WHERE " + strCampoWhere " = '" + strConteudoCampoWhere + "'"; 
-
-// 12  verdadeiro, falso 
-   "UPDATE LANCAMENTOS SET " + strCampo + " = " + strNovoConteudo + 
-          " WHERE " + strCampoWhere " = '" + strConteudoCampoWhere + "'"; 
-
-// 21 falso, verdadeiro
-   "UPDATE LANCAMENTOS SET " + strCampo + " = '" + strNovoConteudo + 
-          "' WHERE " + strCampoWhere " = " + strConteudoCampoWhere + ""; 
-// 22 falso, falso
-   "UPDATE LANCAMENTOS SET " + strCampo + " = " + strNovoConteudo + 
-          " WHERE " + strCampoWhere " = " + strConteudoCampoWhere + ""; 
-
-*/
-
-
-   //.........................................................................
-   if(bolComAspasSimplesConteudoWhere == true)     
-   {
-      if(bolComAspasSimplesNovoConteudo == true)  //11
-      {
-        strConsultaSQL = "UPDATE LANCAMENTOS SET " + strCampoQueSeraAlterado + " = '" + strNovoConteudo + 
-          "' WHERE " + strCampoWhere + " = '" + strConteudoCampoWhere + "'"; 
-      }
-      else                                        //12
-      { 
-         strConsultaSQL = "UPDATE LANCAMENTOS SET " + strCampoQueSeraAlterado + " = " + strNovoConteudo + 
-          " WHERE " + strCampoWhere + " = '" + strConteudoCampoWhere + "'"; 
-      }
-    }
-    else
-    {
-      if(bolComAspasSimplesNovoConteudo == true)  //21 
-      {
-        strConsultaSQL = "UPDATE LANCAMENTOS SET " + strCampoQueSeraAlterado + " = '" + strNovoConteudo + 
-          "' WHERE " + strCampoWhere + " = " + strConteudoCampoWhere + "";  
-      }
-      else                                        //22
-      { 
-        strConsultaSQL = "UPDATE LANCAMENTOS SET " + strCampoQueSeraAlterado + " = " + strNovoConteudo + 
-          " WHERE " + strCampoWhere + " = " + strConteudoCampoWhere + ""; 
-      }
-   }
-   //..........................................................................
-
-         try 
-         {
-           Statement stm = conn.createStatement(); 
-           int intUpdateCount = stm.executeUpdate(strConsultaSQL);
-
-         }
-         catch(SQLException ex) //Exception ex)  //
-         {
-           System.out.println("(2) SQL Exception... 7. Erro dos Bravos");
-           System.out.println(strConsultaSQL);
-           ex.printStackTrace();
-         }
-         //.............................................
-      return intErro;
-   }  //Fim alterarUmCampoDeTodosRegistros 
-
-   //======================== verificarSeTemLancamentoComDadaConta ==============
-   public boolean verificarSeTemLancamentoComDadaConta(String strCodigoContabil) ////Connection con, 
-   {
-      long lngContagem      = 0;
-      String strConsultaSQL = "";
-      boolean bolConstaDeLancamentos = true;
-      strCodigoContabil = strCodigoContabil.trim();
-      	//--------------------------------------
-        Connection conn =null;
-        try
-        {
-            conn = SelectApp.connect();
-        }
-        catch(Exception ex)
-        {
-             ex.printStackTrace();
-        }
-		//------------------------------------
-		if(conn == null)
-		{
-                    System.out.println("1.(:-( Conexao conn igual null");
-		}
-		else
-		{
-                    System.out.println("2. (:-)= Conrexao conn NOT null");
-		}
-		//----------------------------------------------------
-
-     //conn = con;
-     //Connection conn = null;
-     //if(conn == null)
-     //{
-     //    conn = con;//SelectApp.connect();
-     //    //ativarConexaoFirebirdLancamentos();
-     //}
-     try
-     {
-        strConsultaSQL = "select count(*)  as contagem from lancamentos where debitolongo = '" + strCodigoContabil + "' or creditolongo = '" + strCodigoContabil + "'";
-        Statement stm = conn.createStatement();
-        ResultSet rs = stm.executeQuery(strConsultaSQL); 
-        rs.next(); 
-        lngContagem = rs.getLong("CONTAGEM");
-     }
-     catch(SQLException e)
-     {
-        System.out.println("(4) SQL Exception... Erro dos Bravos no PlanoDeContas -- ULancamentos obterClaveMaximaDaTabelaLancamentos con");
-        e.printStackTrace();
-     }
-     finally {
-			if (conn != null) {
-				try {
-					conn.close(); // <-- This is important
-				} catch (SQLException e) {
-					// handle exception 
-				}
-			}
-		}
-     if(lngContagem > 0 || lngContagem < 0)
-     {
-        bolConstaDeLancamentos = true;
-     }
-     else
-     {
-        bolConstaDeLancamentos = false;
-     }
-
-     return bolConstaDeLancamentos;
-
-   } //Fim verificarSeTemLancamentoComDadaConta
-
-  //============== batimentoValorPartidaContraDebOuCred ===================
-  public  String batimentoValorPartidaContraDebOuCred(Connection con)
-  {
-     String strErro = "";
-     conn = con;
-     Connection conn = null;
-     FileOutputStream fout;
-
-     //---------------------- Abrir arquivo de saida ---------------------     
-     try
-     {
-       fout = new FileOutputStream("Conferencia.txt");
-     }
-     catch(FileNotFoundException e)
-     {
-       //"429 Erro ao abrir o arquivo de erros Conferencia.txt"
-       strErro = "-428";
-       return(strErro);
-     }
-     //---------------------- Acessando o Firebird -----------------------
-     if(conn == null)
-     try 
-     {
-         conn = con;//SelectApp.connect();
-       //ativarConexaoFirebirdLancamentos();
-     }  //Fim Try
-     catch(Exception ex)  //SQLException ex) //
-     {
-       System.out.println("(2) SQL Exception... 6. Erro dos Bravos");
-       ex.printStackTrace();
-     }
-     //--------------------------------------------------------
-     //++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-     String strDataLancamJava  = "";
-     String strDataLancamWin   = "";
-     String strDataJavaInicio  = "";
-     String strValorDebitoVg   = "";
-     String strValorCreditoVg  = "";
-  
-    int intCaractereExportar = 0;
-    String strValorPartida = "";
-    String ansValorPartida = "";
-    double curValorPartida = 0;
-    double curValorDebito  = 0;
-    double curValorCredito = 0;
- 
-    UCalamGeral CalamGeral = new UCalamGeral();
-    String strRichTextBox1  = "";
-    String vbCrLf = "\n";
-    //......................................................
-    try
-    {
-       UCalamGeral calamgeral = new UCalamGeral();
-       strConsultaSQL = "select * from lancamentos order by clave";
-
-       Statement stm = conn.createStatement(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);//);
-       ResultSet rs = stm.executeQuery(strConsultaSQL);
-
-       strRichTextBox1 = ""; 
-
-       while (rs.next())
-       {
-         strRichTextBox1 = "";
-         strDataLancamJava = rs.getString("DATALANCAM").trim();  //strDATALANCAM; //datPeriodoContabilInicio;
-         strDataLancamWin  = calamgeral.converterDataJavaParaDDMMAAAA(strDataLancamJava,"/");
-
-         strValorDebitoVg  = rs.getString("VALORDEBITO").trim(); //         + "^" +
-         strValorDebitoVg  = calamgeral.convertPontoParaVirgulaEmValorMonetario(strValorDebitoVg);
-
-         strValorCreditoVg = rs.getString("VALORCREDITO").trim(); //       + "^" +
-         strValorCreditoVg = CalamGeral.convertPontoParaVirgulaEmValorMonetario(strValorCreditoVg);
-
-
-         strValorPartida = "";
-         strValorPartida = rs.getString("VALORPARTIDA").trim() ; //DataModule1AuxiliarCLX.SQLDataSetLancamSecund.FieldByName('valorpartida').AsString; //.Recordset!valorpartida
-         strValorPartida = calamgeral.converterVirgulaParaPontoEmValorMonetario(strValorPartida);
-         curValorPartida = Double.parseDouble(strValorPartida); 
- 
-         curValorDebito  =  rs.getDouble("VALORDEBITO") ; //DataModule1AuxiliarCLX.SQLDataSetLancamSecund.FieldByName('valordebito').AsCurrency; //Adodc1.Recordset!valordebito
-         curValorCredito =  rs.getDouble("VALORCREDITO") ; //DataModule1AuxiliarCLX.SQLDataSetLancamSecund.FieldByName('valorcredito').AsCurrency; //Adodc1.Recordset!valorcredito
-
-        //......................................................
-        if( rs.getLong("DEBITOREDUZIDO") > 0 )
-        {    // D>0
-          if(rs.getLong("CREDITOREDUZIDO") > 0 )
-          {   // C>0
-            if (curValorPartida != curValorDebito && curValorPartida != curValorCredito) 
-            { //begin    //D<>X e C<>X
-              strRichTextBox1 = strRichTextBox1 + "Erro na Clave "
-              + rs.getString("CLAVE").trim()    //IntToStr(DataModule1AuxiliarCLX.SQLDataSetLancamSecund.FieldByName('clave').AsInteger)
-              + " Debito e Credito " + Double.toString(curValorPartida) + " "
-              + Double.toString(curValorDebito) + " " + Double.toString(curValorCredito) + vbCrLf;
-          } 
-          else
-          {   // Ou D<>X ou C<>X
-            if (curValorPartida != curValorDebito) 
-            {  //D<>X
-              strRichTextBox1 = strRichTextBox1 + "Erro na Clave "
-              + rs.getString("CLAVE").trim()    //IntToStr(DataModule1AuxiliarCLX.SQLDataSetLancamSecund.FieldByName('clave').AsInteger)
-              + " Debito " + " Debito e Credito " + Double.toString(curValorPartida) + ' '
-              + Double.toString(curValorDebito) + " " + Double.toString(curValorCredito)  + vbCrLf;
-            }
-            else
-            {  //C<>X
-              if( curValorPartida != curValorCredito )
-              { //begin
-                strRichTextBox1 = strRichTextBox1 + "Erro na Clave "
-                + rs.getString("CLAVE").trim()  //IntToStr(DataModule1AuxiliarCLX.SQLDataSetLancamSecund.FieldByName('clave').AsInteger)
-                + " Credito" + " Debito e Credito " + Double.toString(curValorPartida) + " "
-                + Double.toString(curValorDebito) + " " + Double.toString(curValorCredito)  + vbCrLf;
-              }
-            } 
-          } 
-          if(rs.getLong("NAOPRIMEIRAFORMULA") > 0 )
-          { 
-            strRichTextBox1 = strRichTextBox1 + "Erro na Clave "
-            + rs.getString("CLAVE").trim() //IntToStr(DataModule1AuxiliarCLX.SQLDataSetLancamSecund.FieldByName('clave').AsInteger )
-            + " CodigoNaoPrimeiraFormula teria que ser igual a zero"
-            + " " + Double.toString(curValorDebito) + " " + Double.toString(curValorCredito)  + vbCrLf;
-          }  //If
-        } //End
-        else //D>0 C=0 Credito reduzido = 0
-        { 
-             if( curValorPartida != curValorDebito)
-             {
-               strRichTextBox1 = strRichTextBox1 + "Erro na Clave "
-               + rs.getString("CLAVE").trim() //IntToStr(DataModule1AuxiliarCLX.SQLDataSetLancamSecund.FieldByName('clave').AsInteger)
-               + " Debito" + " Debito e Credito " + Double.toString(curValorPartida)
-               + " " + Double.toString(curValorDebito) + " " + Double.toString(curValorCredito)  + vbCrLf;
-             } //If
-             if (rs.getLong("NAOPRIMEIRAFORMULA") == 0 )  //DataModule1AuxiliarCLX.SQLDataSetLancamSecund.FieldByName('naoprimeiraformula').AsInteger = 0 )
-             {
-               strRichTextBox1 = strRichTextBox1 + "Erro na Clave "
-               + rs.getString("CLAVE").trim() //IntToStr(DataModule1AuxiliarCLX.SQLDataSetLancamSecund.FieldByName('clave').AsInteger)
-               + " Partida Multipla orf� - CNPF teria que ser maior que zero "
-               + " " + Double.toString(curValorDebito) + " " + Double.toString(curValorCredito)  + vbCrLf;
-             }//If
-           } //Fim D>0 C=0
-          } //Fim D>0
-         else //Debito reduzido = 0
-         { //D=0
-          if(rs.getDouble("VALORCREDITO") > 0)    //DataModule1AuxiliarCLX.SQLDataSetLancamSecund.FieldByName('creditoreduzido').AsInteger > 0)
-          { //D=0 C>0
-             if( curValorPartida != curValorCredito)
-             { 
-               strRichTextBox1 = strRichTextBox1 + "Erro na Clave "
-               + rs.getString("CLAVE").trim() //IntToStr(DataModule1AuxiliarCLX.SQLDataSetLancamSecund.FieldByName('clave').AsInteger)
-               + " Credito" + " Debito e Credito " + Double.toString(curValorPartida)
-               + " " + Double.toString(curValorDebito) + " " + Double.toString(curValorCredito)  + vbCrLf;
-             } //If
-             if(rs.getLong("NAOPRIMEIRAFORMULA") == 0)   //DataModule1AuxiliarCLX.SQLDataSetLancamSecund.FieldByName('naoprimeiraformula').AsInteger = 0 )
-             { 
-               strRichTextBox1 = strRichTextBox1 + "Erro na Clave "
-               + rs.getString("CLAVE").trim() //IntToStr(DataModule1AuxiliarCLX.SQLDataSetLancamSecund.FieldByName('clave').AsInteger)
-               + " Partida Multipla orf� - CNPF teria que ser maior que zero" + " "
-               + Double.toString(curValorDebito) + " " + Double.toString(curValorCredito)  + vbCrLf;
-             }
-         } // If
-          else
-          { //D=0 C=0
-            strRichTextBox1 = strRichTextBox1 + "Erro na Clave "
-               + rs.getString("CLAVE").trim() //IntToStr(DataModule1AuxiliarCLX.SQLDataSetLancamSecund.FieldByName('clave').AsInteger)
-               + " D�bito e Cr�dito ambos com Valor Zero numa Partida Simples" + " "
-               + Double.toString(curValorDebito) + " " + Double.toString(curValorCredito)  + vbCrLf;
-          } // If
-        } //end;
-       //......................................................
-        if( strRichTextBox1.length() > 1000)
-        { 
-           strRichTextBox1 = strRichTextBox1.substring(1,1000);
-        } 
-        //------------------------------------------------
-
-         if(strRichTextBox1.equals("") == true)
-         {
-         }
-         else
-         {         
-           //System.out.println(strRichTextBox1);
-           //----------- gravar os caracteres da linha  ---------------------------
-           try
-           {
-             for(int intK = 0; intK < strRichTextBox1.length(); intK++)
-             {
-               intCaractereExportar = strRichTextBox1.charAt(intK); 
-                 fout.write(intCaractereExportar);
-             }
-           }         
-           catch(IOException e)
-           {
-              System.out.println("Erro de Arquivo de Saida");
-           }
-           //--------------------------------------
-
-         } 
-
-      } //Fim while
-
-    }
-    catch(SQLException e)
-    {
-        System.out.println("SQL Exception... Erro dos Bravos em Lancamentos");
-        e.printStackTrace();
-    }
-
-     if(strRichTextBox1.equals("") == true)
-     {
-       strErro = "Sem Erro";
-     }
-     else
-     {         
-        strErro = "Com Erro(s)";
-     } 
-     System.out.println("batimentoValorPartidaContraDebOuCred: " + strErro);
-     return strErro;
-  } //Fim batimentoValorPartidaContraDebOuCred   
-
-   //=====================
-   public boolean verificarSeClaveExiste(Connection con, String strClave)
-   {
-      boolean bolConstaDeLancamentos = false;
-      UCalamGeral calamgeral = new UCalamGeral();
-      //------------------------------------
-      long lngContagem      = 0;
-      String strConsultaSQL = "";
-      strClave = strClave.trim();
-      //System.out.println("ULancamentos - verificarSeClaveExiste strClave = " + strClave);
-      if(calamgeral.verSeStringSoTemNumeros(strClave) == false)
-      {
-         return bolConstaDeLancamentos;
-      }
-      //conn = con;
-      Connection conn = null;
-      if(conn == null)
-      {
-         conn = con;//SelectApp.connect();
-          //ativarConexaoFirebirdLancamentos();
-      }
-      try
-      {
-         strConsultaSQL = "select count(clave)  as contagem from lancamentos where clave = " + strClave;
- 
-         Statement stm = conn.createStatement();
-         ResultSet rs = stm.executeQuery(strConsultaSQL); 
-     
-         rs.next(); 
-         lngContagem = rs.getLong("CONTAGEM");
-      }
-      catch(SQLException e)
-      {
-         System.out.println("(4) SQL Exception... Erro dos Bravos no  ULancamentos verificarSeClaveExiste");
-         e.printStackTrace();
-      }
-      if(lngContagem > 0 || lngContagem < 0)
-      {
-         bolConstaDeLancamentos = true;
-      }
-      else
-      {
-         bolConstaDeLancamentos = false;
-      }
-      //------------------------------------
-      return bolConstaDeLancamentos;
-   } 
-   //=========== VerificarCorrespondenciaCodReduzidoCodContabil =============
-   public String  VerificarCorrespondenciaCodReduzidoCodContabil(Connection con)
-   { 
-     String strErro = "Tabela  Vazia"; //"Sem Erros";
-     //conn = con;
-     Connection conn = null;
-     //---------------------- Acessando o Firebird -----------------------
-     if(conn == null)
-     try 
-     {
-         conn = con;//SelectApp.connect();
-       //ativarConexaoFirebirdLancamentos();
-     }  //Fim Try
-     catch(Exception ex)  //SQLException ex) //
-     {
-       System.out.println("(2) SQL Exception... 6. Erro dos Bravos");
-       ex.printStackTrace();
-     }
-     //--------------------------------------------------------
-
-     String strMensagem = "";
-     String strTitulo   = "";
-     int    intCodRed   = 0;
-     String strCodRed   = "";
-     int    intContador = 0;
-     int    intClave    = 0;
-     int    intErro     = 0;
-     long   lngErro     = 0;
-     String strCodLong  = "";
-
-
-     if(contarLinhasTabelaLancamentos(conn) < 1)
-     {
-        //'408 A tabela de Lancamentos est� vazia';
-        strErro = "408 A tabela de Lancamentos est� vazia";
-        return strErro;
-     }
-
-/*
-Usar 
-select l.clave, l.debitoreduzido, l.debitolongo, p.codigodeclassificacao
-from lancamentos l LEFT OUTER JOIN planodecontas p
-ON lancamentos.debitoreduzido = planodecontas.codigoreduzido
-where l.debitoreduzido > 0
-
-select l.clave, l.creditoreduzido, l.creditolongo, p.codigodeclassificacao
-from lancamentos l LEFT OUTER JOIN planodecontas p
-ON lancamentos.creditoreduzido = planodecontas.codigoreduzido
-where l.creditoreduzido > 0
-
-Se n�o houver nenhum erro, o resultado ter� todos campos null
-*/
-
-     ULancamentos lancamentos   = new ULancamentos();
-     UPlanoContas planodecontas = new UPlanoContas();
-     UCalamGeral  calamgeral    = new UCalamGeral();
-     //===========================================================================
-     //DataModule1AuxiliarCLX.ClientDataSetLancamSecund.First;
-     //---------------------------------------
-     intErro = planodecontas.verSeTabelaPlanoContasVazio(conn); 
-     if(intErro > 0)
-     {
-       //'206 A tabela PlanoDeContas est� vazia'
-       strErro = "206 A tabela PlanoDeContas est� vazia";
-       return strErro;
-     }
-
-      long    lngCLAVE               = 0 ; //Integer
-      String  strDATALANCAM          = ""; //Date
-      int     intDEBITOREDUZIDO      = 0;; //Integer
-      String  strDEBITOLONGO         = ""; //Char(20)
-      int     intCREDITOREDUZIDO     = 0;; //Integer
-      String  strCREDITOLONGO        = ""; //Char(20)
-      double  dblVALORDEBITO         = 0 ; //Numeric(12,2) 
-      double  dblVALORCREDITO        = 0 ; //Numeric(12,2)
-      int     intCODIGOHISTORICO     = 0 ; //Integer
-      String  strCOMPLEMENTO         = ""; //Char(70)
-      int     intNAOPRIMEIRAFORMULA  = 0 ; //Integer
-      String  strNOMECONTADEBITO     = ""; //Char(40)
-      String  strNOMECONTACREDITO    = ""; //Char(40)
-      String  strTEXTOCODIGOHISTORIO = ""; //Char(40)
-      String  strVALORPARTIDA        = ""; //Char(40)
-
-      String   strCODIGODECLASSIFICACAO = "";
-
-      //strConsultaSQL = "Select * from lancamentos";     
-
-//oottoo
-      //String  strConsultaSQLPC = "";
-
-      try
-      {
-        Statement stmPC = conn.createStatement();
-        //ResultSet rsPC; //  = stmPC.executeQuery(strConsultaSQL); 
-
-        Statement stm = conn.createStatement();
-        ResultSet rs;// = stm.executeQuery(strConsultaSQL); 
-    
-        //--------------------- DEBITO ---------------------
-
-        strConsultaSQL = " select l.clave, l.debitoreduzido, l.debitolongo, p.codigodeclassificacao " +
-        " from lancamentos l LEFT OUTER JOIN planodecontas p "                       +
-        " ON l.debitoreduzido = p.codigoreduzido "             +
-        " where l.debitoreduzido > 0 ";
-        rs = stm.executeQuery(strConsultaSQL); 
-
-
-        while (rs.next())
-        { 
-          lngCLAVE                 = rs.getLong("CLAVE"); 
-          intDEBITOREDUZIDO        = rs.getInt("DEBITOREDUZIDO"); 
-          strDEBITOLONGO           = rs.getString("DEBITOLONGO"); 
-          strCODIGODECLASSIFICACAO = rs.getString("CODIGODECLASSIFICACAO");
-
-          if(strDEBITOLONGO.trim().equals(strCODIGODECLASSIFICACAO.trim()) == true)
-          {               
-             strErro = "Sem Erros";
-          }
-          else
-          {
-            strErro = "Debito: Erro na Clave " + Long.toString(lngCLAVE) + 
-             " - C�digo Reduzido " + Integer.toString(intDEBITOREDUZIDO) + 
-             " n�o corresponde ao C�digo de Classifica��o " + strCODIGODECLASSIFICACAO;
-             return strErro;
-          }
-        } //Fim while Debito    
-        //Fim ----------------- DEBIT0 ---------------------
-
-        //--------------------- CREDITO --------------------
-        strConsultaSQL = " select l.clave, l.creditoreduzido, l.creditolongo, p.codigodeclassificacao " +
-        " from lancamentos l LEFT OUTER JOIN planodecontas p "                       +
-        " ON l.creditoreduzido = p.codigoreduzido "             +
-        " where l.creditoreduzido > 0 ";
-        rs = stm.executeQuery(strConsultaSQL); 
-
-        while (rs.next())
-        { 
-          lngCLAVE                 = rs.getLong("CLAVE"); 
-          intCREDITOREDUZIDO       = rs.getInt("CREDITOREDUZIDO"); 
-          strCREDITOLONGO           = rs.getString("CREDITOLONGO"); 
-          strCODIGODECLASSIFICACAO = rs.getString("CODIGODECLASSIFICACAO");
-
-          if(strCREDITOLONGO.trim().equals(strCODIGODECLASSIFICACAO.trim()) == true)
-          {               
-          }
-          else
-          {
-             strErro = "Credito: Erro na Clave " + Long.toString(lngCLAVE) + 
-              " - C�digo Reduzido " + Integer.toString(intCREDITOREDUZIDO) + 
-              " n�o corresponde ao C�digo de Classifica��o " + strCODIGODECLASSIFICACAO;
-              return strErro;
-          }
-        } //Fim while Credito    
-        //Fim ----------------- CREDITO --------------------
-
-        System.out.println("select realizado\n");
-      }
-
-      catch(SQLException e)
-      {
-        System.out.println("3. SQL Exception... Erro dos Bravos no PlanoDeContas <==<<");
-        e.printStackTrace();
-      }
-
-      return strErro;
-   } //Fim VerificarCorrespondenciaCodReduzidoCodContabil
-
-   		//######################################################################
-        //======================== 11/05/2022 =====================================		
-	public LancamentosData consultIdEmUmReg(int IdProcurado, int intDirecao) throws ParseException //intDirecao 1 = a mesma, 2 = anterior, 3 = seguinte
-	{       
-            LancamentosData lancdata = new LancamentosData();
-            if(IdProcurado < 1){
-                IdProcurado = 1;
-            }
-			//-------------------------------------------------
-			Connection conn = null;
-			try
-			{
-				conn = SelectApp.connect();
-			}
-			catch(Exception ex)
-			{
-				ex.printStackTrace();
-			}
-			//------------------------------------
-			if(conn == null)
-			{
-                            System.out.println("1.(:-( Conexao conn igual null");
-			}
-			else
-			{
-                            System.out.println("2. (:-)= Conrexao conn NOT null");
-			}
-			String strConsultaSQL = "";
-			switch(intDirecao)
-			{
-				case 1: //direto  //select clave, datalancam, date(datalancam)as datum, from lancamentos  where clave =  100
-					//strConsultaSQL = "select clave, datalancam, date(datalancam)as datum, from lancamentos  where clave = " + IdProcurado;
-                                        strConsultaSQL = "select clave, datalancam, date(datalancam)as datum, debitoreduzido, debitolongo, creditoreduzido, creditolongo, " + 
-                                            " valordebito, valorcredito, codigohistorico, complemento, naoprimeiraformula, nomecontadebito, nomecontacredito, " + 
-                                            " textocodigohistorio, valorpartida  from lancamentos where clave = "  + IdProcurado;
-					break;
-				case 2: //anterior    //select clave,datalancam, date(datalancam)as datum,* from lancamentos where clave <  100 ORDER BY clave DESC LIMIT 1
-					//strConsultaSQL = "select clave  as chave,datalancam, date(datalancam)as datum,* from lancamentos where clave < "  + IdProcurado + " ORDER BY clave DESC LIMIT 1 ";
-                                        strConsultaSQL = "select clave, datalancam, date(datalancam)as datum, debitoreduzido, debitolongo, creditoreduzido, creditolongo, " + 
-                                            " valordebito, valorcredito, codigohistorico, complemento, naoprimeiraformula, nomecontadebito, nomecontacredito, " + 
-                                            " textocodigohistorio, valorpartida  from lancamentos where clave < "  + IdProcurado + " ORDER BY clave DESC LIMIT 1 ";
-					break;
-				case 3: //seguinte  //select clave,datalancam, date(datalancam)as datum,* from lancamentos WHERE clave > 100 ORDER BY clave LIMIT 1
-					//strConsultaSQL = "select clave,datalancam, date(datalancam)as datum,* from lancamentos WHERE clave > "  + IdProcurado + " ORDER BY clave LIMIT 1 ";
-                                        strConsultaSQL = "select clave, datalancam, date(datalancam)as datum, debitoreduzido, debitolongo, creditoreduzido, creditolongo, " + 
-                                            " valordebito, valorcredito, codigohistorico, complemento, naoprimeiraformula, nomecontadebito, nomecontacredito, " + 
-                                            " textocodigohistorio, valorpartida  from lancamentos where clave > "  + IdProcurado + " ORDER BY clave LIMIT 1 ";
-					break;
-				default:
-					System.out.println("ULancamentos.consultIdEmUmReg(int IdProcurado, int intDirecao) so 1 a 3");
-					return lancdata;
-			}
-			//-----------------------------------  
-			System.out.println(strConsultaSQL);
-                        DateFormat formato = new SimpleDateFormat("yyyy-MM-dd"); 
-			try
-			{
-				Statement stm = conn.createStatement();
-				ResultSet results = stm.executeQuery(strConsultaSQL); 
-				lancdata.m_CLAVE               = results.getLong("clave");
-				lancdata.m_DATALANCAM          = formato.parse(results.getString("datalancam"));  //      = results.getDate("datalancam");
-                                lancdata.m_DataSqlite          = results.getString("datum") ;// .getString(2); // .getDate(2);
-				lancdata.m_DEBITOREDUZIDO      = results.getLong("debitoreduzido");
-				lancdata.m_DEBITOLONGO         = results.getString("debitolongo");
-				lancdata.m_CREDITOREDUZIDO     = results.getLong("creditoreduzido");
-				lancdata.m_CREDITOLONGO        = results.getString("creditolongo");
-				lancdata.m_VALORDEBITO         = results.getDouble("valordebito");
-				lancdata.m_VALORCREDITO        = results.getDouble("valorcredito");
-				lancdata.m_CODIGOHISTORICO     = results.getInt("codigohistorico");
-				lancdata.m_COMPLEMENTO         = results.getString("complemento");
-				lancdata.m_NAOPRIMEIRAFORMULA  = results.getLong("naoprimeiraformula");
-				lancdata.m_NOMECONTADEBITO     = results.getString("nomecontadebito");
-				lancdata.m_NOMECONTACREDITO    = results.getString("nomecontacredito");
-				lancdata.m_TEXTOCODIGOHISTORIO = results.getString("textocodigohistorio");
-				lancdata.m_VALORPARTIDA        = results.getString("valorpartida");
-				
-                                System.out.println("IdProcurado " + IdProcurado + ", intDirecao " + intDirecao + ",lancdata.m_CLAVE " + lancdata.m_CLAVE);
-				//--------------------------------
-			}
-			catch(SQLException e)
-			{
-				System.out.println("JCT SQL Exception... Erro dos Bravos");
-				e.printStackTrace();
-			}
-			finally {
-				if (conn != null) {
-					try {
-						conn.close(); // <-- This is important
-					} catch (SQLException e) {
-						/* handle exception */
-					}
-				}
-			}
-			return lancdata;
-		
-		} //Fim consultIdEmUmReg(int IdProcurado, int intDirecao)
-		//============================================	
-
-  //###############################################################################################
-   //======================================================================
-    public void  testarConverterDataSQLiteEmDateJava()
-	{
-            
-		//-------------- oficial ------------------------
-                 Connection conn =null;
-                try
-                {
-                    conn = SelectApp.connect();
-                }
-                catch(Exception ex)
-                {
-                    ex.printStackTrace();
-                }
-		//------------------------------------
-		if(conn == null)
-		{
-                    System.out.println("1.(:-( Conexao conn igual null");
-		}
-		else
-		{
-                    System.out.println("2. (:-)= Conrexao conn NOT null");
-		}
-		//----------------------------------------------------
-                String strConsultaSQL = "";
-                String InstrucaoSQL = "";
-		//-----------------------------------
-		try
-		{ 	
-			Statement stm = conn.createStatement();
-			String consultaSQL = "select datalancam from lancamentos where clave = 1";
-			DateFormat formato = new SimpleDateFormat("yyyy-MM-dd"); 
-			ResultSet rs = stm.executeQuery(consultaSQL); 
-			try{
-				Date dataLanc = rs.getDate("datalancam"); //formato.parse(rs.getString("datalancam")); 
-				System.out.println("dataLanc: " + dataLanc.toString()); //formato.format(dataLanc)); 
-			//}catch(ParseException ex)
-			//{
-			//	ex.printStackTrace(); 
-			//}
-                        }
-                        catch(SQLException e)
-                        {
-                            System.out.println("JCT SQL Exception... Erro dos Bravos");
-                            e.printStackTrace();
-                        }
-		}	
-		catch(SQLException e)
-		{
-			System.out.println("JCT SQL Exception... Erro dos Bravos");
-			e.printStackTrace();
-		}
-		
-		finally {
-			if (conn != null) {
-				try {
-					conn.close(); // <-- This is important
-				} catch (SQLException e) {
-					// handle exception 
-				}
-			}
-		}
-                
-	} //Fim testarConverterDataSQLiteEmDateJava
-    //======================================================================
-
-
-   
-   //============================================================================
-/*    
-   public static void 	main(String[] args)
-   {
-       
-     int intI = 0;  
-     String strMensagemDeErro = "";
-     long   lngResultado = 0;
-     double dblResultado = 0;
-     //Connection conec = null;
-     Connection conn = null;
-    //-----------------------------------------
-    if(args.length > 0) //== 1)
-    {
-      System.out.println("\nOtto Fuchshuber\nJavaCalamus\n" + etiqueta);
-      return;
-    }
-
-
-     ULancamentos lancamentos = new ULancamentos();
-
-    try
-    {
-    
-    
-    
-        //conn = SelectApp.connect();
-        //LancamentosData lancata = new LancamentosData();
-        //lancamentos.testarConverterDataSQLiteEmDateJava();
-        
-        //String dataLocal = LocalDate.now().toString();
-        //System.out.println("dataLocal  " + dataLocal);
-        //LocalDate ld =  LocalDate.parse( dataLocal);
-        
-        //lancamentos.importarTodaTabelaLancamAuxParaTabelaLancamentos(1);
-        //lancata = lancamentos.consultIdEmUmReg(150, 3);
-        //Date dati = lancata.getDATALANCAM();    //.getM_DataSqlite() ;
-        //String datum = lancata.getM_DataSqlite();
-        //System.out.println("dati = " + dati);
-        //System.out.println("datum = " + datum);
-        
-        
-        //Date dataAtual = dati; //new Date();
-        //DateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd");
-        //String dataFormatada = dateFormat.format(dataAtual);
- 
-        //System.out.println("Date em String formatada: " + dataFormatada);
-        
-        //if(lancamentos.contarLinhasTabelaLancamentos(conn) < 1){};
-        //lancamentos.abrirTabelaLancamentos(conn, "Select * from lancamentos");    
-        //lancamentos.contarLinhasTabelaLancamentos(conn, "Select * from lancamentos");    
-        //lngResultado = lancamentos.exportarTodaTabelaDeLancamentos(conn);
-        //lngResultado = lancamentos.exportarLancamentosDeUmPeriodo(conn, "01/07/2020","31/07/2020");
-        //lngResultado = lancamentos.exportarLancamentoMultiplo(conn, "1");
-        //lancamentos.exportarTodaTabelaDeLancamentos(conn);                     
-        
-        //lancamentos.importarLancamentos(conn); 
-      
-        //intI = lancamentos.incluirRegistroLancamentos(conn,"200", "22/06/2020", "34", "2.03.03.001", "6", "1.01.02.001", "5000", "5000", "10", ".","0", "Lucros Acumulados", "Banco Bradesco", "Distribuicao de Lucros a Proprietaria", "5000", "31/12/2019","31/12/2020");
-        //System.out.println("Retorno: " + intI);        
-        //lancamentos.importarTodaTabelaLancamAuxParaTabelaLancamentos(conn,1);
-        //lancamentos.esvaziarTodaTabelaDeLancamentos(conn);
-  
-        //lngResultado = lancamentos.obterClaveMaximaDaTabelaLancamentos(conn); 
-        //System.out.println("\nmain - claveMaxima: " + lngResultado);
-        //strMensagemDeErro = lancamentos.batimentoValorPartidaContraDebOuCred(conn);
-        //if( lancamentos.verificarSeClaveExiste(conn, "155") == true)
-        //{ 
-        //  System.out.println("\nExiste: Sim" + "\n");
-        //}
-        //else
-        //{
-        //   System.out.println("\nExiste: Não" + "\n");
-        //}
-        //lancamentos.VerificarCorrespondenciaCodReduzidoCodContabil(conn);
-        //System.out.println(lancamentos.VerificarCorrespondenciaCodReduzidoCodContabil(conn) );
-        //lngResultado = lancamentos.obterClaveMaximaDaTabelaLancamentos(conn);
-        //System.out.println("maior Clave " + lngResultado);
-     }
-     catch(Exception ex)
-     {
-       ex.printStackTrace();
-     }
-
-  } //Fim main
-*/
-    //####################################################
-public static void main(String[] args) throws IOException {
-       ULancamentos ulancamentos = new ULancamentos();
-       ulancamentos.testar();
-        
-    }
-    public void testar() throws IOException
-    {
-        System.out.println("FUNCCIONA");
-        //-------------- oficial ------------------------
-        Connection konn = null;
-        try
-        {
-            konn = SelectApp.connect();
-        }
-        catch(Exception ex)
-        {
-        }
-		//------------------------------------
-		if(konn == null)
-		{
-                     System.out.println("1.(:-( Conexao conn igual null");
-		}
-		else
-		{
-                    System.out.println("2. (:-)= Conrexao conn NOT null");
-		}
-		//----------------------------------------------------
-                
-                    //..................................................
-
-        //double soma = somarColunaTabelaLancamentos(konn, "Select sum(valordebito) from lancamentos");   
-        //System.out.println("Soma = " + soma);
-        //exportarTodaTabelaDeLancamentos(konn);
-        //System.out.println("Diretório de trabalho atual: " + System.getProperty("user.dir"));
-   
-   }    
-    //####################################################
-
-
-
-
-
-} // fim class ULancamentos
-
-
-
-
