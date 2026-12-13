@@ -60,8 +60,26 @@ Aplicável a todos os módulos cadastrais (Parâmetros, Plano de Contas, Histór
   - **Gravar:** só executa se `statusOperacao` for `1` ou `2` (se for `0`, exibe popup avisando que nenhuma operação está em curso). Valida campos obrigatórios, executa `INSERT` ou `UPDATE` no H2 e volta estado para `0` (`INATIVO`).
   - **Excluir:** valida integridade referencial antes de apagar (ex.: conta contábil ou histórico já usado em `lancamentos` ou `Lancamaux` não pode ser excluído nem alterado).
   - **Navegação e Busca:** botões `<<` (primeiro), `<` (anterior), `>` (próximo), `>>` (último) e campos de pesquisa rápida por código reduzido/classificação.
-
 ## 6. Módulo Principal (`JavaCalamusTeste.java`)
 - **Painel de Cabeçalho:** Exibe `Empresa`, `Início do período`, `Fim do período` e `Máscara`.
 - **Regra de Primeiro Acesso (Banco Vazio):** Se `parametrosfixos` ou `parametrosvariaveis` estiverem vazias, exibe popup de alerta e mantém habilitados apenas **Parâmetros** e **Sair** até o preenchimento.
+## 7. Regras de Negócio — Módulo de Lançamentos (`lancamentos` e `Lancamaux`)
+- **Chave Primária (`clave`):** Imutável após gravada. Ao acionar **Incluir**, calcular `MAX(clave) + 1` considerando o maior valor encontrado entre `lancamentos` e `Lancamaux` (ou `1` se ambas estiverem vazias).
+- **Data do Lançamento (`datalancam`):** Armazenada em `VARCHAR(8)` (`AAAAMMDD`). Entrada aceita `ddmmaa`, `ddmmaaaa` ou `aaaammdd` via `ValidadorData.java`. **Bloqueio de período:** a data deve estar obrigatoriamente dentro de `[periodocontabilinicio, periodocontabilfim]` definido em `parametrosvariaveis`.
+- **Contas Contábeis (Débito e Crédito) — Preenchimento Bidirecional:**
+  - O usuário pode informar o **código reduzido** (`debitoreduzido` / `creditoreduzido`) **ou** o **código de classificação** (`debitolongo` / `creditolongo`, correspondente a `CODIGODECLASSIFICACAO` em `planodecontas`).
+  - Ao preencher um deles, o sistema busca automaticamente no `planodecontas` o código complementar e o nome da conta (`nomecontadebito` / `nomecontacredito`).
+  - **Exigência de Conta Analítica:** Apenas contas com `TIPODECONTA = 'A'` podem receber lançamentos (bloquear contas `R` ou `S`). Em lançamento simples, `debitoreduzido` e `creditoreduzido` não podem ser iguais.
+- **Lançamento Simples (1ª Fórmula) vs. Lançamento Múltiplo (`naoprimeiraformula`):**
+  - **Lançamento Simples:** Ambas as contas (débito e crédito) são informadas (> 0). O campo `naoprimeiraformula` recebe automaticamente **`0`**.
+  - **Gatilho de Lançamento Múltiplo:** Quando o usuário preenche uma conta (> 0) e informa **`0`** na contrapartida (ex.: `debitoreduzido = 15` e `creditoreduzido = 0`, ou vice-versa), o módulo identifica um lançamento múltiplo, atribui ao campo `naoprimeiraformula` o número da `clave` da primeira partida e **chaveia automaticamente para o Módulo de Lançamentos Múltiplos (`Lancamaux`)**, levando os dados já digitados (data, clave, primeira conta, valor, histórico, complemento). Todas as partidas e contrapartidas desse lançamento múltiplo compartilham esse mesmo valor em `naoprimeiraformula`.
+- **Valores (`valorpartida`, `valordebito`, `valorcredito`):**
+  - Na tela principal de Lançamentos digita-se um único valor textual em `valorpartida` (sem separador de milhares, aceitando vírgula ou ponto decimal com até 2 casas decimais, maior que zero).
+  - Converter vírgula (`,`) para ponto (`.`) para armazenamento numérico `DECIMAL(15,2)` no H2: no lançamento simples, `valordebito` e `valorcredito` recebem esse mesmo valor convertido.
+- **Histórico (`codigohistorico`, `textocodigohistorio`, `complemento`):**
+  - Buscar `codigohistorico` em `historicos` e preencher automaticamente `textocodigohistorio`. `complemento` aceita texto complementar até 70 caracteres (conforme ajuste de integridade no H2).
+- **Controles da Tela:**
+  - Máquina de estados padrão (`0 = INATIVO`, `1 = INCLUINDO`, `2 = ALTERANDO`), botões de navegação `<<`, `<`, `>`, `>>` e pesquisa (**Achar**).
+  - Botões inferiores **Plano de Contas** e **Históricos** abrem as respectivas telas/consultas diretamente sem perder o contexto.
+  - Botões superiores de Lançamento Múltiplo (**Excluir**, **Alterar Data**, **Molde**) e relatórios (**Razão**, **Balancete**) permanecem preservados/conectados para as próximas etapas.
 EOF
