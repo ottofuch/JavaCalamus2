@@ -82,4 +82,33 @@ Aplicável a todos os módulos cadastrais (Parâmetros, Plano de Contas, Histór
   - Máquina de estados padrão (`0 = INATIVO`, `1 = INCLUINDO`, `2 = ALTERANDO`), botões de navegação `<<`, `<`, `>`, `>>` e pesquisa (**Achar**).
   - Botões inferiores **Plano de Contas** e **Históricos** abrem as respectivas telas/consultas diretamente sem perder o contexto.
   - Botões superiores de Lançamento Múltiplo (**Excluir**, **Alterar Data**, **Molde**) e relatórios (**Razão**, **Balancete**) permanecem preservados/conectados para as próximas etapas.
+
+## 8. Regras de Negócio — Módulos `LancamAux` (Lançamentos Múltiplos) e `EditarLancamAux`
+
+### 8.1 Separação de Responsabilidades e Layout
+- **`LancamAux` (Lançamentos Múltiplos):** Atua exclusivamente no fluxo de múltiplas partidas iniciado pelo módulo `Lancamentos`.
+- **`EditarLancamAux`:** Novo módulo separado (GUI + classe de dados/controle seguindo o padrão do projeto) dedicado a inspecionar e editar registros temporários contidos na tabela `LancamAux` (por exemplo, oriundos futuramente da importação de lançamentos), sem misturar esse uso dentro da tela de Lançamentos Múltiplos.
+- **Remoção de Grade Inferior:** Em **ambos** os módulos (`LancamAux` e `EditarLancamAux`), **remover** a tabela/grade exibida na parte inferior do formulário legado.
+
+### 8.2 Regras do Módulo `LancamAux` (Lançamentos Múltiplos)
+- **Barra Superior e Máquina de Estados:** Botões tradicionais `Incluir`, `Alterar`, `Cancelar`, `Excluir`, `Gravar`, além da navegação `[«]`, `[<]`, `[>]`, `[»]`, mantendo a máquina de estados padrão (`statusOperacao`: `0 = INATIVO`, `1 = INCLUINDO`, `2 = ALTERANDO`).
+- **Campos de Partida:** Semelhantes ao módulo `Lancamentos` (Partida Simples): Débito, Crédito, Valor (manipulado com `BigDecimal`), Histórico e Complemento (`VARCHAR(70)`).
+- **Campo `Data`:** Já vem preenchido a partir do lançamento chamador e é **imutável** nesta tela.
+- **Identificação do Lote (`naoprimeiraformula` / CNPF):** Todas as partidas do lançamento múltiplo compartilham o campo `naoprimeiraformula` (também chamado de CNPF), contendo a `clave` da primeira partida criada no módulo `Lancamentos`.
+- **Inicialização da Tabela `LancamAux`:** Antes de iniciar o módulo `LancamAux` a partir de `Lancamentos`, a tabela `LancamAux` é esvaziada/zerada e recebe os dados iniciais do lote.
+- **Totalizadores em Tela:** Exibe `Soma Débitos`, `Soma Créditos` e `Diferença` (`Soma Débitos - Soma Créditos`), calculados com `BigDecimal`.
+- **Exclusão Lógica (Toggle):**
+  - Clicar em `Excluir` **não** apaga fisicamente a linha da tabela `LancamAux`; apenas marca o registro como excluído logicamente.
+  - Registros marcados como excluídos são exibidos em **vermelho** quando acessados pela navegação e **não entram** nas somas (`Soma Débitos`, `Soma Créditos`, `Diferença`).
+  - Ao acessar um registro excluído e clicar em `Excluir` novamente, a exclusão é desfeita (registro é reincluído) e volta a participar das somas com aparência normal.
+- **Botão `Gravar Sem os Registros Excluídos`:**
+  - Só pode concluir a operação quando `Diferença == 0,00` (usando `BigDecimal`). Se diferente de zero, exibir aviso em popup e bloquear.
+  - Quando `Diferença == 0,00`, grava na tabela `lancamentos` apenas os registros de `LancamAux` que **não** estão marcados como excluídos.
+- **Botões Auxiliares de Consulta:** `Lançamentos`, `Plano de Contas`, `Históricos`.
+- **Botão `Voltar`:** No módulo `LancamAux` (Lançamentos Múltiplos), cancela todo o lançamento múltiplo e retorna ao módulo chamador `Lancamentos`.
+
+### 8.3 Regras do Novo Módulo `EditarLancamAux`
+- **Finalidade:** Permite inspecionar e editar registros temporariamente armazenados na tabela `LancamAux` (sem a tabela/grade inferior).
+- **Controles:** Segue o mesmo padrão de botões (`Incluir`, `Alterar`, `Cancelar`, `Excluir`, `Gravar`), máquina de estados (`statusOperacao`: `0 = INATIVO`, `1 = INCLUINDO`, `2 = ALTERANDO`), navegação (`[«]`, `[<]`, `[>]`, `[»]`) e botões de consulta (`Lançamentos`, `Plano de Contas`, `Históricos`).
+- **Botão `Voltar`:** Apenas sai do módulo; se houver edição não gravada (`statusOperacao != 0`), alertar o usuário que a edição em curso será perdida antes de fechar.
 EOF

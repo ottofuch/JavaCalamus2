@@ -1557,38 +1557,14 @@ public class LancamentosGui extends JDialog {
      * repassando todos os dados já digitados pelo usuário.
      */
     private void abrirModuloLancamentoMultiplo(LancamentosDados dados, int operacao) {
-        try (Connection dialogConn = SelectApp.connect()) {
-            new LancamentosMultiplosGui(
-                    LancamentosGui.this,
-                    "Lançamentos Múltiplos",
-                    "Versao JDialog",
-                    dialogConn,
-                    operacao, // 1 = incluir, 2 = alterar, 3 = excluir
-                    String.valueOf(dados.getClave()),
-                    dados.getDatalancam(),
-                    String.valueOf(dados.getDebitoreduzido()),
-                    dados.getDebitolongo(),
-                    String.valueOf(dados.getCreditoreduzido()),
-                    dados.getCreditolongo(),
-                    dados.getValordebito().toPlainString(),
-                    dados.getValorcredito().toPlainString(),
-                    String.valueOf(dados.getCodigohistorico()),
-                    dados.getComplemento(),
-                    String.valueOf(dados.getNaoprimeiraformula()),
-                    dados.getNomecontadebito(),
-                    dados.getNomecontacredito(),
-                    dados.getTextocodigohistorio(),
-                    dados.getValorpartida(),
-                    strInicioDoPeriodoContabil,
-                    strFimDoPeriodoContabil
-            );
-        } catch (SQLException ex) {
-            JOptionPane.showMessageDialog(
-                    this,
-                    "Erro ao abrir o Módulo de Lançamentos Múltiplos:\n" + ex.getMessage(),
-                    "Erro",
-                    JOptionPane.ERROR_MESSAGE);
-        }
+        new LancamentosMultiplosGui(
+                LancamentosGui.this,
+                "Lançamentos Múltiplos",
+                operacao, // 1 = incluir, 2 = alterar
+                dados,
+                strInicioDoPeriodoContabil,
+                strFimDoPeriodoContabil
+        );
     }
 
     public void excluirLancamento() {
@@ -1618,25 +1594,15 @@ public class LancamentosGui extends JDialog {
 
         // Se fizer parte de Lançamento Múltiplo, delega para LancamentosMultiplosGui (modo 3 = excluir)
         if (atual.isLancamentoMultiplo()) {
-            try (Connection dialogConn = SelectApp.connect()) {
-                new LancamentosMultiplosGui(
-                        LancamentosGui.this,
-                        "Lançamentos Múltiplos",
-                        "Versao JDialog",
-                        dialogConn,
-                        3,
-                        String.valueOf(atual.getClave()),
-                        String.valueOf(atual.getNaoprimeiraformula()),
-                        strInicioDoPeriodoContabil,
-                        strFimDoPeriodoContabil
-                );
-            } catch (SQLException ex) {
-                JOptionPane.showMessageDialog(
-                        this,
-                        "Erro ao abrir exclusão de Lançamento Múltiplo:\n" + ex.getMessage(),
-                        "Erro",
-                        JOptionPane.ERROR_MESSAGE);
-            }
+            new LancamentosMultiplosGui(
+                    LancamentosGui.this,
+                    "Lançamentos Múltiplos",
+                    3,
+                    atual.getClave(),
+                    atual.getNaoprimeiraformula(),
+                    strInicioDoPeriodoContabil,
+                    strFimDoPeriodoContabil
+            );
             carregarLancamentos(-1L);
             return;
         }
@@ -1764,21 +1730,15 @@ public class LancamentosGui extends JDialog {
                     JOptionPane.INFORMATION_MESSAGE);
             return;
         }
-        try (Connection dialogConn = SelectApp.connect()) {
-            new LancamentosMultiplosGui(
-                    LancamentosGui.this,
-                    "Lançamentos Múltiplos (Molde)",
-                    "Versao JDialog",
-                    dialogConn,
-                    4, // modo Molde
-                    jtxfClave.getText().trim(),
-                    String.valueOf(npf),
-                    strInicioDoPeriodoContabil,
-                    strFimDoPeriodoContabil
-            );
-        } catch (SQLException ex) {
-            exibirErroConexao(ex);
-        }
+        new LancamentosMultiplosGui(
+                LancamentosGui.this,
+                "Lançamentos Múltiplos (Molde)",
+                4, // modo Molde
+                parseLongSeguro(jtxfClave.getText()),
+                npf,
+                strInicioDoPeriodoContabil,
+                strFimDoPeriodoContabil
+        );
         refrescarTela();
     }
 

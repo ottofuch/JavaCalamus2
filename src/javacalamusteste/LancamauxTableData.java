@@ -1,1115 +1,504 @@
 package javacalamusteste;
 
-//LancamauxTableData  // 12.01.2005  
-
-import java.awt.*;
-import java.awt.event.*;
-import java.util.*;
-import java.io.*;
-import java.text.*;
-import java.util.Date;
-import java.sql.*;
-
-
-import javax.swing.*;
-import javax.swing.border.*;
-import javax.swing.event.*;
-import javax.swing.table.*;
-
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Enumeration;
+import java.util.List;
+import java.util.Vector;
+import javax.swing.JLabel;
+import javax.swing.table.AbstractTableModel;
 
 /**
-class LancamauxTableData
-  public LancamauxTableData()
+ * TableModel e estrutura de dados da tabela Lancamaux no banco H2 (Calamus).
+ * Compativel com Java 17 LTS: sem Firebird, sem SQLite, sem java.sql.Date/SimpleDateFormat
+ * e utilizando BigDecimal para todos os calculos monetarios.
+ */
+public class LancamauxTableData extends AbstractTableModel {
 
-  public int     acharCodRed(String strCodRed)                    // ok Apura no Vetor 
-  public int     acharCodContabil(String strCodContabil)          // ok Apura no Vetor
-  public int     apurarOMaiorCodRedLivre();                       // ok Retorna o primeiro CodigoReduzido seguinte livre
-  public int     apurarOMaiorGrau();                              // ok
-  public int     buscarMaiorCodigoReduzido();                     // ok
-  public int     contagemDeRegistros();                           // ok 
-  public String  determinarCodContabilPai(String strCodContabil); // falta implementar
-  public int     determinarOGrauDaConta(String strCodContabil);   // falta implementar   
-  public int     getRowCount()                      // Apura no Vector
-  public int     getColumnCount()                   // Apura no Vector
-  public String  getColumnName(int column)          // Apura no Vector
-  public Object  getValueAt(int nRow, int nCol)     // Apura no Vector
-  public String  getTitle()                         // Apura no Vector 
-  public int     incluirClavesDoMolde(Connection con, long lngClaveMaximaLancamentos)
-  public boolean isCellEditable(int nRow, int nCol) // Apura no Vector 
-  public int     localizarCodContabil(String strCodContabil);     // falta implementar
-  public Boolean localizarCodigoReduzido(String strCodRed);       // falta implementar
-  public int     localizarCodReduzido(int intCodRed);             // falta implementar
-  public String  obterCodigoContabilApartirDoCodigoReduzido(String strCodigoReduzido); // falta implementar
-  public String  obterCodigoContabilPai(String strCodigoFilho);   // falta implementar
-  public String  obterCodigoReduzidoApartirDoCodigoContabil(string strCodigoContabil); // falta implementar
-  public string  obterNomeDaContaDoCodigoReduzido(string strCodigoReduzido);           // falta implementar
-  public void    retrieveDataPCLTD( String strConsultaSQL) throws SQLException, ClassNotFoundException
-//  public double  dblSomaDebitoTableData();
-//  public double  dblSomaCreditoTableData();
-  public Boolean verificarSeContaEAnalitica();                              // falta implementar
-  public int     verificarSeContaExisteEAnalitca(String strCodigoContabil); // falta implementar
-  public String  verificarSeRaizContabilEPar();  //(P)ar, (I)mpar, (E)rro   // falta implementar
-  public int     verSeTemContaFilho(String strCodigoClassificacaoPai);      // falta implementar
+    public static final String SQL_PADRAO =
+            "SELECT clave, datalancam, debitoreduzido, debitolongo, creditoreduzido, creditolongo, "
+            + "valordebito, valorcredito, codigohistorico, complemento, naoprimeiraformula, "
+            + "nomecontadebito, nomecontacredito, textocodigohistorio, valorpartida "
+            + "FROM Lancamaux ORDER BY clave";
 
+    public static final LancamauxColumnData[] m_columns = {
+        new LancamauxColumnData("CLAVE",               80,  JLabel.RIGHT),
+        new LancamauxColumnData("DATALANCAM",          95,  JLabel.CENTER),
+        new LancamauxColumnData("DEBITOREDUZIDO",      90,  JLabel.RIGHT),
+        new LancamauxColumnData("DEBITOLONGO",        120,  JLabel.LEFT),
+        new LancamauxColumnData("CREDITOREDUZIDO",     90,  JLabel.RIGHT),
+        new LancamauxColumnData("CREDITOLONGO",       120,  JLabel.LEFT),
+        new LancamauxColumnData("VALORDEBITO",        110,  JLabel.RIGHT),
+        new LancamauxColumnData("VALORCREDITO",       110,  JLabel.RIGHT),
+        new LancamauxColumnData("CODIGOHISTORICO",     90,  JLabel.RIGHT),
+        new LancamauxColumnData("COMPLEMENTO",        220,  JLabel.LEFT),
+        new LancamauxColumnData("NAOPRIMEIRAFORMULA",  90,  JLabel.RIGHT),
+        new LancamauxColumnData("NOMECONTADEBITO",    190,  JLabel.LEFT),
+        new LancamauxColumnData("NOMECONTACREDITO",   190,  JLabel.LEFT),
+        new LancamauxColumnData("TEXTOCODIGOHISTORIO",200,  JLabel.LEFT),
+        new LancamauxColumnData("VALORPARTIDA",       110,  JLabel.RIGHT)
+    };
 
+    public Vector<LancamauxData> m_vector = new Vector<>();
 
-class LancamauxData
-  public LancamauxData(
-     long   CODIGOREDUZIDO,
-     String TIPODECONTA,
-     String CODIGODECLASSIFICACAO,
-     String NOMEDACONTA,
-     double SALDOINICIACAO,
-     long   GRAU,
-     Date   DATAINIC,
-     Date   DATAFIN,
-     double SALDINICDEB,
-     double SALDINICCRED,
-     double MOVDEB,
-     double MOVCRED,
-     double SALDFINDEB,
-     double SALDFINCRED )
-
-class PlanContColumnData
-  PlanContColumnData(String title, int width, int alignment)
-
-*/
-
-public class LancamauxTableData extends AbstractTableModel
-{
-
-  String strConsultaSQL; // = "SELECT * from lancamaux"; 
-  Connection conn = null; //20-07
-  int    intMAX             = 0;
-  int    intCOUNT           = 0;
-  int intCodigoReduzidoSeguinte = 0;
-
-  //-------------- posicao dos campos ----------------
-/*
-  CLAVE               =  0;
-  DATALANCAM          =  1;
-  DEBITOREDUZIDO      =  2;
-  DEBITOLONGO         =  3;
-  CREDITOREDUZIDO     =  4;
-  CREDITOLONGO        =  5;
-  VALORDEBITO         =  6;
-  VALORCREDITO        =  7;
-  CODIGOHISTORICO     =  8;
-  COMPLEMENTO         =  9;
-  NAOPRIMEIRAFORMULA  = 10;
-  NOMECONTADEBITO     = 11;
-  NOMECONTACREDITO    = 12;
-  TEXTOCODIGOHISTORIO = 13;
-  VALORPARTIDA        = 14;
-*/
-
-  int intPosCLAVE               =  0;
-  int intPosDATALANCAM          =  1;
-  int intPosDEBITOREDUZIDO      =  2;
-  int intPosDEBITOLONGO         =  3;
-  int intPosCREDITOREDUZIDO     =  4;
-  int intPosCREDITOLONGO        =  5;
-  int intPosVALORDEBITO         =  6;
-  int intPosVALORCREDITO        =  7;
-  int intPosCODIGOHISTORICO     =  8;
-  int intPosCOMPLEMENTO         =  9;
-  int intPosNAOPRIMEIRAFORMULA  = 10;
-  int intPosNOMECONTADEBITO     = 11;
-  int intPosNOMECONTACREDITO    = 12;
-  int intPosTEXTOCODIGOHISTORIO = 13;
-  int intPosVALORPARTIDA        = 14;
-
-
-  String strNomeCampos[] = { // Numero do campo
-     "CLAVE"               , //  0;
-     "DATALANCAM"          , //  1;
-     "DEBITOREDUZIDO"      , //  2;
-     "DEBITOLONGO"         , //  3;
-     "CREDITOREDUZIDO"     , //  4;
-     "CREDITOLONGO"        , //  5;
-     "VALORDEBITO"         , //  6;
-     "VALORCREDITO"        , //  7;
-     "CODIGOHISTORICO"     , //  8;
-     "COMPLEMENTO"         , //  9;
-     "NAOPRIMEIRAFORMULA"  , // 10;
-     "NOMECONTADEBITO"     , // 11;
-     "NOMECONTACREDITO"    , // 12;
-     "TEXTOCODIGOHISTORIO" , // 13;
-     "VALORPARTIDA"          // 14;
-
-  };
-
-  //-------------------------------------------------- 
-
-
-  static final public LancamauxColumnData m_columns[] = 
-  {
-
-    new LancamauxColumnData("CLAVE"               ,100,JLabel.RIGHT),
-    new LancamauxColumnData("DATALANCAM"          ,100,JLabel.RIGHT),
-    new LancamauxColumnData("DEBITOREDUZIDO"      ,100,JLabel.RIGHT),
-    new LancamauxColumnData("DEBITOLONGO"         ,100,JLabel.RIGHT),
-    new LancamauxColumnData("CREDITOREDUZIDO"     ,100,JLabel.RIGHT),
-    new LancamauxColumnData("CREDITOLONGO"        ,100,JLabel.RIGHT),
-    new LancamauxColumnData("VALORDEBITO"         ,100,JLabel.RIGHT),
-    new LancamauxColumnData("VALORCREDITO"        ,100,JLabel.RIGHT),
-    new LancamauxColumnData("CODIGOHISTORICO"     ,100,JLabel.RIGHT),
-    new LancamauxColumnData("COMPLEMENTO"         ,100,JLabel.RIGHT),
-    new LancamauxColumnData("NAOPRIMEIRAFORMULA"  ,100,JLabel.RIGHT),
-    new LancamauxColumnData("NOMECONTADEBITO"     ,100,JLabel.RIGHT),
-    new LancamauxColumnData("NOMECONTACREDITO"    ,100,JLabel.RIGHT),
-    new LancamauxColumnData("TEXTOCODIGOHISTORIO" ,100,JLabel.RIGHT),
-    new LancamauxColumnData("VALORPARTIDA"        ,100,JLabel.RIGHT),
-  };
-
-  protected SimpleDateFormat m_frm;
-  public    Vector           m_vector;
-  protected Date             m_date;
-
-  public LancamauxTableData()
-  {
-    m_frm    = new SimpleDateFormat("MM/dd/yyyy");
-    //16/07    m_vector = new Vector();
-  }
-
-  //........................................................
-  public int posicionaLinha(String strMovimento) // << < > >>
-  {
-    int intMovimento = 0;
-    strMovimento = strMovimento.trim();
-
-    if(strMovimento.equals("<<") == true) {intMovimento = 1;}
-    if(strMovimento.equals("<")  == true) {intMovimento = 2;}
-    if(strMovimento.equals(">")  == true) {intMovimento = 3;}
-    if(strMovimento.equals(">>") == true) {intMovimento = 4;}
-
-    switch(intMovimento)
-    {
-      case 1: 
-             
-             break;
-      case 2:
-
-             break;
-      case 3:
-
-             break;
-      case 4:
-
-             break;
+    public LancamauxTableData() {
     }
-    return intMovimento;
-    
-  }
 
-  public boolean estaVazio()
-  {
-     return m_vector.isEmpty();
-  }
-  //.......................................................
-
-  public Enumeration getElementos() 
-  {
-    return m_vector.elements(); 
-  }
-
-  public int getRowCount()
-  {
-    return m_vector == null ? 0 : m_vector.size(); 
-  }
-
-  public int getColumnCount()
-  {
-    return m_columns.length;
-  }
-
-  public String getColumnName(int column)
-  {
-    return m_columns[column].m_title;
-  }
-
-  public boolean isCellEditable(int nRow, int nCol)
-  {
-    return false;
-  }  
-
-  public Object getValueAt(int nRow, int nCol)
-  {
-    if(nRow < 0 || nRow >= getRowCount() )
-    {
-      return "";
+    public boolean estaVazio() {
+        return m_vector == null || m_vector.isEmpty();
     }
-    LancamauxData row = (LancamauxData) m_vector.elementAt(nRow);
-    switch(nCol)
-    {
-      
-      case  0: return row.m_CLAVE              ;
-      case  1: return row.m_DATALANCAM         ;
-      case  2: return row.m_DEBITOREDUZIDO     ;
-      case  3: return row.m_DEBITOLONGO        ;
-      case  4: return row.m_CREDITOREDUZIDO    ;
-      case  5: return row.m_CREDITOLONGO       ;
-      case  6: return row.m_VALORDEBITO        ;
-      case  7: return row.m_VALORCREDITO       ;
-      case  8: return row.m_CODIGOHISTORICO    ;
-      case  9: return row.m_COMPLEMENTO        ;
-      case 10: return row.m_NAOPRIMEIRAFORMULA ;
-      case 11: return row.m_NOMECONTADEBITO    ;
-      case 12: return row.m_NOMECONTACREDITO   ;
-      case 13: return row.m_TEXTOCODIGOHISTORIO;
-      case 14: return row.m_VALORPARTIDA       ;
-    }
-    return "";
-  }
-  //............................................
-  public Object getPosicaoAt(int nRow)
-  {  
 
-    if(nRow < 0 || nRow >= getRowCount() )
-    {
-       nRow = getRowCount() - 1;  //return "";
-    }
-    LancamauxData row = (LancamauxData) m_vector.elementAt(nRow);
-    return row;
-  }
-
-
-  //............................................
-
-  public String getTitle()
-  {
-    if(m_date == null)
-    {
-      return "Lancamaux";
-    }
-    return "O que sera?"; //Stock Quotes at " + m_frm.format(m_date);
-  }
-  
-  //...........................................
-  public Object getPosicao(int intPosicao)
-  {
-    return m_vector.get(intPosicao); 
-  } 
-  //............................................
-
-  //=========================== retrieveDataPCLTD com con ====================================
-  public void retrieveDataPCLTD( String strConsultaSQL, Connection con) throws SQLException, ClassNotFoundException
-  {
-    System.out.println(strConsultaSQL);
-    conn = con; 
-
-    ///-------------- oficial ------------------------------
-        Connection konn = null;
-        try{konn = SelectApp.connect();}
-        catch(Exception ex){}
-		//------------------------------------
-		if(konn == null){System.out.println("1.(:-( Conexao conn igual null");}
-		else{System.out.println("2. (:-)= Conrexao conn NOT null");}
-		//----------------------------------------------------
-    conn = konn;
-    
-    //=======================================================
-    String strMensagemDeErro = "";
-    int intResultado      = 0;
-
-    //ConectarFirebird fireBird  = new ConectarFirebird();
-    //=======================================================
-
-    m_vector = new Vector();
-    PreparedStatement pst = null;
-    //++++++++++++++++++ 20/07/2004 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-    try
-    {
-      if(conn == null)
-      {
-        //...............................................................
-        try 
-        {
-           ConectarFirebird fireBird  = new ConectarFirebird();
-           conn = fireBird.abrirBD();
-           if(conn == null)
-           {
-            System.out.println("1a. LancamauxTableData retrieveDataPCLTD conn igual null");
-           }
-           else
-           {
-            System.out.println("1b. LancamauxTableData retrieveDataPCLTD conn NOT igual null");
-          }
-///          new UPlanoContas(conn);      //<====<<
+    public int posicionaLinha(String strMovimento) {
+        if (strMovimento == null) {
+            return 0;
         }
-        catch(Exception ex) 
-        {
-          ex.printStackTrace();
+        return switch (strMovimento.trim()) {
+            case "<<" -> 1;
+            case "<"  -> 2;
+            case ">"  -> 3;
+            case ">>" -> 4;
+            default   -> 0;
+        };
+    }
+
+    public Enumeration<LancamauxData> getElementos() {
+        return m_vector.elements();
+    }
+
+    @Override
+    public int getRowCount() {
+        return m_vector == null ? 0 : m_vector.size();
+    }
+
+    @Override
+    public int getColumnCount() {
+        return m_columns.length;
+    }
+
+    @Override
+    public String getColumnName(int column) {
+        return m_columns[column].m_title;
+    }
+
+    @Override
+    public boolean isCellEditable(int nRow, int nCol) {
+        return false;
+    }
+
+    @Override
+    public Object getValueAt(int nRow, int nCol) {
+        if (nRow < 0 || nRow >= getRowCount()) {
+            return "";
         }
-     }
-
-     else
-     {
-       System.out.println("conn diferente de null");
-     }   
-     //++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-      //.................................................................
-
-      pst = conn.prepareStatement(strConsultaSQL); //QUERY);
-
-      ResultSet results = pst.executeQuery();
-      
-      while(results.next())
-      {
-        long    CLAVE              = results.getLong(1);
-        //Date    DATALANCAM         = results.getDate(2);
-        //....................................................
-		String dataTexto = results.getString(2); 
-		Date DATALANCAM = null;
-		if (dataTexto != null) {
-			try {
-				// Ajuste o formato abaixo conforme estiver no seu banco (yyyy-MM-dd ou dd/MM/yyyy)
-				SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd"); 
-				DATALANCAM = new java.sql.Date(sdf.parse(dataTexto).getTime());
-			}	 catch (Exception e) {
-				System.out.println("Erro ao converter data: " + dataTexto);
-			}
-		}
-		//...................................................
-
-        long    DEBITOREDUZIDO     = results.getLong(3);
-        String  DEBITOLONGO        = results.getString(4);
-        long    CREDITOREDUZIDO    = results.getLong(5);
-        String  CREDITOLONGO       = results.getString(6);
-        double  VALORDEBITO        = results.getDouble(7);
-        double  VALORCREDITO       = results.getDouble(8);
-        int     CODIGOHISTORICO    = results.getInt(9);
-        String  COMPLEMENTO        = results.getString(10);
-        long    NAOPRIMEIRAFORMULA = results.getLong(11);
-        String  NOMECONTADEBITO    = results.getString(12);
-        String  NOMECONTACREDITO   = results.getString(13);
-        String  TEXTOCODIGOHISTORIO= results.getString(14);
-        String  VALORPARTIDA       = results.getString(15 );
-
-        System.out.println("DATALANCAM " + DATALANCAM + "ooooooooooooooooooooooooooooooooooooo");
-        //-----------------------------------------------
-        m_vector.addElement(new LancamauxData(
-              CLAVE              ,
-              DATALANCAM         ,
-              DEBITOREDUZIDO     ,
-              DEBITOLONGO        ,
-              CREDITOREDUZIDO    ,
-              CREDITOLONGO       ,
-              VALORDEBITO        ,
-              VALORCREDITO       ,
-              CODIGOHISTORICO    ,
-              COMPLEMENTO        ,
-              NAOPRIMEIRAFORMULA ,
-              NOMECONTADEBITO    ,
-              NOMECONTACREDITO   ,
-              TEXTOCODIGOHISTORIO,
-              VALORPARTIDA       
-         ));
-      }
-    }
-    finally
-    {
-      if(pst  != null) pst.close();
-      //if(conn != null) conn.close();  //20-07-04
+        LancamauxData row = m_vector.elementAt(nRow);
+        return switch (nCol) {
+            case 0  -> row.m_CLAVE;
+            case 1  -> ValidadorData.formatarParaExibicao(row.m_DATALANCAM);
+            case 2  -> row.m_DEBITOREDUZIDO;
+            case 3  -> row.m_DEBITOLONGO;
+            case 4  -> row.m_CREDITOREDUZIDO;
+            case 5  -> row.m_CREDITOLONGO;
+            case 6  -> row.m_valorDebitoBD;
+            case 7  -> row.m_valorCreditoBD;
+            case 8  -> row.m_CODIGOHISTORICO;
+            case 9  -> row.m_COMPLEMENTO;
+            case 10 -> row.m_NAOPRIMEIRAFORMULA;
+            case 11 -> row.m_NOMECONTADEBITO;
+            case 12 -> row.m_NOMECONTACREDITO;
+            case 13 -> row.m_TEXTOCODIGOHISTORIO;
+            case 14 -> row.m_VALORPARTIDA;
+            default -> "";
+        };
     }
 
-  } //Fim retrieveDataPCLTD com con
-  //===========================================================
-  //=========================== retrieveDataPCLTD sem con ====================================
-  public void retrieveDataPCLTD( String strConsultaSQL) throws SQLException, ClassNotFoundException
-  {
-    //=======================================================
-    String strMensagemDeErro = "";
-    int intResultado      = 0;
-    //-------------- oficial ------------------------
-        Connection conn =null;
-        try
-        {
-            conn = SelectApp.connect();
+    public Object getPosicaoAt(int nRow) {
+        if (nRow < 0 || nRow >= getRowCount()) {
+            return null;
         }
-        catch(Exception ex)
-        {
-             ex.printStackTrace();
+        return m_vector.elementAt(nRow);
+    }
+
+    public Object getPosicao(int intPosicao) {
+        if (intPosicao < 0 || intPosicao >= getRowCount()) {
+            return null;
         }
-	//------------------------------------
-	if(conn == null)
-	{
-             System.out.println("1.(:-( Conexao conn igual null");
-	}
-	else
-	{
-             System.out.println("2. (:-)= Conrexao conn NOT null");
-	}
-	//----------------------------------------------------
-    m_vector = new Vector();
-    PreparedStatement pst = null;
-    //++++++++++++++++++ 20/07/2004 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-    try
-    {
-     //++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-      pst = conn.prepareStatement(strConsultaSQL); //QUERY);
-
-      ResultSet results = pst.executeQuery();
-      
-      while(results.next())
-      {
-        long    CLAVE              = results.getLong(1);
-        //Date    DATALANCAM         = results.getDate(2);
-        //....................................................
-		String dataTexto = results.getString(2); 
-		Date DATALANCAM = null;
-		if (dataTexto != null) {
-			try {
-				// Ajuste o formato abaixo conforme estiver no seu banco (yyyy-MM-dd ou dd/MM/yyyy)
-				SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd"); 
-				DATALANCAM = new java.sql.Date(sdf.parse(dataTexto).getTime());
-			}	 catch (Exception e) {
-				System.out.println("Erro ao converter data: " + dataTexto);
-			}
-		}
-		//...................................................
-        long    DEBITOREDUZIDO     = results.getLong(3);
-        String  DEBITOLONGO        = results.getString(4);
-        long    CREDITOREDUZIDO    = results.getLong(5);
-        String  CREDITOLONGO       = results.getString(6);
-        double  VALORDEBITO        = results.getDouble(7);
-        double  VALORCREDITO       = results.getDouble(8);
-        int     CODIGOHISTORICO    = results.getInt(9);
-        String  COMPLEMENTO        = results.getString(10);
-        long    NAOPRIMEIRAFORMULA = results.getLong(11);
-        String  NOMECONTADEBITO    = results.getString(12);
-        String  NOMECONTACREDITO   = results.getString(13);
-        String  TEXTOCODIGOHISTORIO= results.getString(14);
-        String  VALORPARTIDA       = results.getString(15 );
-
-        //System.out.println("COMPLEMENTO " + COMPLEMENTO);
-        //-----------------------------------------------
-        m_vector.addElement(new LancamauxData(
-              CLAVE              ,
-              DATALANCAM         ,
-              DEBITOREDUZIDO     ,
-              DEBITOLONGO        ,
-              CREDITOREDUZIDO    ,
-              CREDITOLONGO       ,
-              VALORDEBITO        ,
-              VALORCREDITO       ,
-              CODIGOHISTORICO    ,
-              COMPLEMENTO        ,
-              NAOPRIMEIRAFORMULA ,
-              NOMECONTADEBITO    ,
-              NOMECONTACREDITO   ,
-              TEXTOCODIGOHISTORIO,
-              VALORPARTIDA       
-         ));
-      }
-    }
-    finally
-    {
-      if(pst  != null) pst.close();
-      //if(conn != null) conn.close();  //20-07-04
-   // }
-   // finally {
-			if (conn != null) {
-				try {
-					conn.close(); // <-- This is important
-				} catch (SQLException e) {
-					// handle exception 
-				}
-			}
-		}
-
-  } //Fim retrieveDataPCLTD sem con
-  //===========================================================
-
-
-  public static void main(String args[])
-  {
-    //-----------------------------------------
-    if(args.length > 0) //== 1)
-    {
-      System.out.println("Otto Fuchshuber\nJavaCalamus\nLancamauxTableData 12-01-2005");
-      return;
+        return m_vector.get(intPosicao);
     }
 
-    Connection conn = null; 
-    //-------------- oficial ------------------------------
-        Connection konn = null;
-        try{konn = SelectApp.connect();}
-        catch(Exception ex){}
-		//------------------------------------
-		if(konn == null){System.out.println("1.(:-( Conexao conn igual null");}
-		else{System.out.println("2. (:-)= Conrexao conn NOT null");}
-		//----------------------------------------------------
-       conn = konn;
-    //-----------------------------------------
-
-    LancamauxTableData frame = new LancamauxTableData();
-    System.out.println("Edicao de 12-01-2005");
-    try 
-    {
-      frame.retrieveDataPCLTD("select  * from lancamaux", frame.conn);
-
-      int intPosicao                  = 1;
-      int    intCodigoReduzido        = 0;
-      String strCodigodeClassificacao = "";
-
-
-      //...............................................
-      LancamauxData p = (LancamauxData)frame.m_vector.get(intPosicao);
-      //----------------------------------------------
-      strCodigodeClassificacao = p.getDEBITOLONGO();
-      System.out.println("Codigo de Classificacao Debito : " + strCodigodeClassificacao); 
-      strCodigodeClassificacao = p.getCREDITOLONGO(); 
-      System.out.println("Codigo de Classificacao Credito: " + strCodigodeClassificacao);
-      System.out.println("Quantidade de registros: " + frame.getRowCount());
-      strCodigodeClassificacao = p.getDEBITOREDUZIDO().toString();
-      System.out.println("Codigo ReduzidoDebito: " + strCodigodeClassificacao);
-
-      frame.incluirClavesDoMolde(conn, 8649);
-
-    }
-    catch(Exception ex) 
-    {
-      ex.printStackTrace();
-    }
-
-  }
-
-  //===================== Metodos Otto =================================
-  public int incluirClavesDoMolde(Connection con, long lngClaveMaximaLancamentos)
-  { 
-     int intErro = 0;
- 
-     long   lngClaveMolde = lngClaveMaximaLancamentos;
-     long   lngCNPF       = lngClaveMaximaLancamentos;
-     String strCNPF       = Long.toString(lngCNPF + 1);
-     ULancamAux lancamaux = new ULancamAux();
-
-      conn = con; 
-      //=======================================================
-      if(conn == null)
-      {
-        lancamaux.ativarConexaoFirebirdLancamAux();
-      }
-
-      Enumeration enumer = m_vector.elements();
-      int    intCodigoReduzido = 0;
-      String strCodigoReduzido = "";
-      int intIteracoes = 0;
-System.out.println("lngClaveMolde Antes" + lngClaveMolde + "\n");
-
-      String strClaveMolde = "";
-
-      while(enumer.hasMoreElements())
-      {
-        enumer.nextElement();
-        LancamauxData p = (LancamauxData)m_vector.get(intIteracoes);
-        lngClaveMolde = lngClaveMolde + 1;  
-        strClaveMolde = new Long(lngClaveMolde).toString().trim(); 
-
-System.out.println("lngClaveMolde " + lngClaveMolde + " " + strClaveMolde);
-
-        // $$##
-        intErro = lancamaux.alterarDoisCamposDeUmRegistro(conn, 
-           p.getCLAVE().toString().trim() , //strClave, 
-           "Clave"                        , //strCampo1,
-           "NaoPrimeiraFormula"           , //strCampo2,
-           strClaveMolde.trim()           , //strNovoConteudo1 = nova Clave
-           strCNPF )  ;                     //strNovoConteudo2)
-
-        intIteracoes += 1;
-     }
-     //==================================================
-     return intErro;
-  }
-
-
-
-/*
-  //-----------------------
-  public int acharCodContabil(String strCodContabil) throws SQLException, ClassNotFoundException 
-  {
-    int    intCodRed = 0;
-    int intPosicao = 0;
-
-    //UCalamGeral calamGeral = new UCalamGeral();
-
-    //if(calamGeral.verSeStringSoTemNumeros(strCodContabil)== true)
-    //{
-    //}
-    //else
-    //{
-    //   JOptionPane.showMessageDialog(null, "107 O C�digo tem que ser um n�mero inteiro maior do que zero" , "Error", JOptionPane.ERROR_MESSAGE);
-    //   return intPosicao;
-    //}
-    //intCodRed = Integer.parseInt(strCodRed);
-    //if(intCodRed < 0)
-    //{
-    //  JOptionPane.showMessageDialog(null, "107 O C�digo tem que ser um n�mero inteiro maior do que zero" , "Error", JOptionPane.ERROR_MESSAGE);
-    //  return intPosicao;
-    //}
-    //----------------------------------------------
-  
-    strCodContabil = strCodContabil.trim();    
-
-    if(strCodContabil.equals("") || strCodContabil.length() < 1)
-    {
-      JOptionPane.showMessageDialog(null, "N�o h� C�digo Cont�bil" , "Error", JOptionPane.ERROR_MESSAGE);
-      return intPosicao;
-    }     
-
-    Enumeration enum = m_vector.elements();
-    int    intCodigoReduzido = 0;
-    String strCodigoReduzido = "";
-    int intIteracoes = 0;
-
-    //System.out.println("strCodContabil " + strCodContabil );
-
-    while(enum.hasMoreElements())
-    {//ootoo
-       enum.nextElement();
-       LancamauxData p = (LancamauxData)m_vector.get(intIteracoes);
-       if(p.getCodigoClassificacao().trim().equals(strCodContabil) )
-       {
-         break;
-       }
-       intIteracoes += 1;
-    }
-    //System.out.println("getCodigoReduzido " + CodRed );
-    
-    //==================================================
-    intPosicao =  intIteracoes;
-
-    return intPosicao;
-
-    
-  }
-  //---------------------- achar CodRed ----------------------------
-  public int acharCodRed(String strCodRed) throws SQLException, ClassNotFoundException 
-  {
-    int    intCodRed = 0;
-    int intPosicao = 0;
-
-    UCalamGeral calamGeral = new UCalamGeral();
-
-    if(calamGeral.verSeStringSoTemNumeros(strCodRed)== true)
-    {
-    }
-    else
-    {
-       JOptionPane.showMessageDialog(null, "107 O C�digo tem que ser um n�mero inteiro maior do que zero" , "Error", JOptionPane.ERROR_MESSAGE);
-       return intPosicao;
-    }
-    intCodRed = Integer.parseInt(strCodRed);
-    if(intCodRed < 0)
-    {
-      JOptionPane.showMessageDialog(null, "107 O C�digo tem que ser um n�mero inteiro maior do que zero" , "Error", JOptionPane.ERROR_MESSAGE);
-      return intPosicao;
-    }
-    //----------------------------------------------
-    Enumeration enum = m_vector.elements();
-    int    intCodigoReduzido = 0;
-    String strCodigoReduzido = "";
-    int intIteracoes = 0;
-
-    //System.out.println("intCodRed " + intCodRed );
-    //long CodRed = 0;
-    while(enum.hasMoreElements())
-    {
-       enum.nextElement();
-       LancamauxData p = (LancamauxData)m_vector.get(intIteracoes);
-       //CodRed = p.getCodigoReduzido().intValue();
-       if(p.getCodigoReduzido().equals(new Long(intCodRed)) )
-       {
-         break;
-       }
-       intIteracoes += 1;
-    }
-    //System.out.println("getCodigoReduzido " + CodRed );
-    
-    //==================================================
-    intPosicao =  intIteracoes;
-
-    return intPosicao;
-
-  }
-
-
-
-
-  //----------------------- Apurar o Primeiro Codigo Reduzido Livre -------
-  public int apurarOMaiorCodRedLivre() throws SQLException, ClassNotFoundException 
-  {
-    intCodigoReduzidoSeguinte = buscarMaiorCodigoReduzido() + 1;
-    return intCodigoReduzidoSeguinte;
-  }
-
-  //-------------------------------- apurarOMaiorGrau ------------------------
-  public int apurarOMaiorGrau() throws SQLException, ClassNotFoundException
-  {
-    String strMensagemDeErro = "";
-    int intResultado         = 0;
-
-    ConectarFirebird fireBird  = new ConectarFirebird();
-    PreparedStatement pst = null;
-
-    try
-    {
-      if(conn == null)
-      {
-        //...............................................................
-        try 
-        {
-           conn = fireBird.abrirBD();
-           if(conn == null)
-           {
-             System.out.println("1. LancamauxTableData retrieveDataPCLTD conec igual null");
-           }
-           else
-           {
-             System.out.println("1. LancamauxTableData retrieveDataPCLTD conec NOT igual null");
-           }
-           new UPlanoContas(conn);      
+    public LancamentosDados getDadosAt(int nRow) {
+        if (nRow < 0 || nRow >= getRowCount()) {
+            return null;
         }
-        catch(Exception ex) 
-        {
-          ex.printStackTrace();
+        return m_vector.elementAt(nRow).toDados();
+    }
+
+    public List<LancamentosDados> getTodosDados() {
+        List<LancamentosDados> lista = new ArrayList<>(getRowCount());
+        for (LancamauxData item : m_vector) {
+            if (item != null) {
+                lista.add(item.toDados());
+            }
         }
-     }
-
-     else
-     {
-       System.out.println("conn diferente de null");
-     }   
-
-     strConsultaSQL = "select count(*) from planodecontas";
-     pst = conn.prepareStatement(strConsultaSQL); 
-     ResultSet results = pst.executeQuery();
-     results.next();
-     intCOUNT = results.getInt(1);
-
-     if(intCOUNT < 1)
-     {
-       intCodigoReduzidoSeguinte = 0;
-     }
-     else
-     {
-       strConsultaSQL = "select max(GRAU) from planodecontas";
-       pst = conn.prepareStatement(strConsultaSQL); //QUERY);
-       results = pst.executeQuery();
-       results.next();
-       intMAX = results.getInt(1);
-     }
-
-     retrieveDataPCLTD("select * from planodecontas order by codigoreduzido", conn);
-
+        return lista;
     }
-    catch(Exception ex) 
-    {
-      ex.printStackTrace();
+
+    public String getTitle() {
+        return "LancamAux (" + getRowCount() + " registros)";
     }
-    finally
-    {
-      if(pst  != null) pst.close();
-    }
-    //---------------------------------------
 
-    return intMAX;
-
-  }
-  //---------------------- Buscar o Maior C�digo Reduzido --------------
-  public int buscarMaiorCodigoReduzido()  throws SQLException, ClassNotFoundException
-  {
-    String strMensagemDeErro = "";
-    int intResultado      = 0;
-
-    ConectarFirebird fireBird  = new ConectarFirebird();
-    PreparedStatement pst = null;
-
-    try
-    {
-      if(conn == null)
-      {
-        //...............................................................
-        try 
-        {
-           conn = fireBird.abrirBD();
-           if(conn == null)
-           {
-             System.out.println("1. LancamauxTableData retrieveDataPCLTD conec igual null");
-           }
-           else
-           {
-             System.out.println("1. LancamauxTableData retrieveDataPCLTD conec NOT igual null");
-           }
-           new UPlanoContas(conn);      
+    /**
+     * Localiza o indice no vetor pela clave, ou retorna -1 se nao encontrado.
+     */
+    public int acharPorClave(long clave) {
+        if (m_vector == null || clave <= 0) {
+            return -1;
         }
-        catch(Exception ex) 
-        {
-          ex.printStackTrace();
+        for (int i = 0; i < m_vector.size(); i++) {
+            LancamauxData item = m_vector.get(i);
+            if (item != null && item.getCLAVE() != null && item.getCLAVE() == clave) {
+                return i;
+            }
         }
-     }
-
-     else
-     {
-       System.out.println("conn diferente de null");
-     }   
-
-     strConsultaSQL = "select count(*) from planodecontas";
-     pst = conn.prepareStatement(strConsultaSQL); 
-     ResultSet results = pst.executeQuery();
-     results.next();
-     intCOUNT = results.getInt(1);
-
-     if(intCOUNT < 1)
-     {
-       intMAX = 0; //intCodigoReduzidoSeguinte = 0;
-     }
-     else
-     {
-       strConsultaSQL = "select max(CODIGOREDUZIDo) from planodecontas";
-       pst = conn.prepareStatement(strConsultaSQL); //QUERY);
-       results = pst.executeQuery();
-       results.next();
-       intMAX = results.getInt(1);
-     }
-
-     retrieveDataPCLTD("select * from planodecontas order by codigoreduzido", conn);
-
+        return -1;
     }
-    catch(Exception ex) 
-    {
-      ex.printStackTrace();
-    }
-    finally
-    {
-      if(pst  != null) pst.close();
-    }
-    //---------------------------------------
 
-
-     return intMAX;
-  } 
-  //--------------------- Contagem de Registros ------------
-
-  public int contagemDeRegistros()  throws SQLException, ClassNotFoundException 
-  {
-    String strMensagemDeErro = "";
-    int intResultado      = 0;
-
-    ConectarFirebird fireBird  = new ConectarFirebird();
-    PreparedStatement pst = null;
-
-    try
-    {
-      if(conn == null)
-      {
-        //...............................................................
-        try 
-        {
-           conn = fireBird.abrirBD();
-           if(conn == null)
-           {
-             System.out.println("1. LancamauxTableData retrieveDataPCLTD conec igual null");
-           }
-           else
-           {
-             System.out.println("2. LancamauxTableData retrieveDataPCLTD conec NOT igual null");
-           }
-           new UPlanoContas(conn);      
+    /**
+     * Soma os debitos dos registros NAO excluidos logicamente (naoprimeiraformula >= 0) em BigDecimal.
+     */
+    public BigDecimal somarDebitosAtivos() {
+        BigDecimal total = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        for (LancamauxData item : m_vector) {
+            if (item != null && !item.isExcluidoLogicamente()) {
+                total = total.add(item.getValorDebitoBD());
+            }
         }
-        catch(Exception ex) 
-        {
-          ex.printStackTrace();
+        return total.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /**
+     * Soma os creditos dos registros NAO excluidos logicamente (naoprimeiraformula >= 0) em BigDecimal.
+     */
+    public BigDecimal somarCreditosAtivos() {
+        BigDecimal total = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        for (LancamauxData item : m_vector) {
+            if (item != null && !item.isExcluidoLogicamente()) {
+                total = total.add(item.getValorCreditoBD());
+            }
         }
-     }
-
-     else
-     {
-       System.out.println("conn diferente de null");
-     }   
-
-     strConsultaSQL = "select count(*) from planodecontas";
-     pst = conn.prepareStatement(strConsultaSQL); 
-     ResultSet results = pst.executeQuery();
-     results.next();
-     intCOUNT = results.getInt(1);
-
+        return total.setScale(2, RoundingMode.HALF_UP);
     }
-    catch(Exception ex) 
-    {
-      ex.printStackTrace();
+
+    /**
+     * Calcula Diferenca = Soma Debitos - Soma Creditos dos registros ativos em BigDecimal.
+     */
+    public BigDecimal calcularDiferencaAtivos() {
+        return somarDebitosAtivos().subtract(somarCreditosAtivos()).setScale(2, RoundingMode.HALF_UP);
     }
-    finally
-    {
-      if(pst  != null) pst.close();
+
+    public int contarRegistrosAtivos() {
+        int count = 0;
+        for (LancamauxData item : m_vector) {
+            if (item != null && !item.isExcluidoLogicamente()) {
+                count++;
+            }
+        }
+        return count;
     }
-    //---------------------------------------
 
-    
-    return intCOUNT;
-  } 
-*/
-  //===================== /fim Metodos Otto ================
+    public int contarRegistrosExcluidos() {
+        int count = 0;
+        for (LancamauxData item : m_vector) {
+            if (item != null && item.isExcluidoLogicamente()) {
+                count++;
+            }
+        }
+        return count;
+    }
 
+    /**
+     * Carrega todos os registros da tabela Lancamaux ordenados por clave a partir do H2.
+     */
+    public void carregarTodos() throws SQLException {
+        retrieveDataPCLTD(SQL_PADRAO);
+    }
 
+    public void retrieveDataPCLTD(String strConsultaSQL) throws SQLException {
+        retrieveDataPCLTD(strConsultaSQL, null);
+    }
+
+    public void retrieveDataPCLTD(String strConsultaSQL, Connection con) throws SQLException {
+        m_vector = new Vector<>();
+        String sql = (strConsultaSQL == null || strConsultaSQL.isBlank())
+                ? SQL_PADRAO
+                : strConsultaSQL;
+
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                throw new SQLException("Não foi possível estabelecer conexão com o banco H2.");
+            }
+            try (PreparedStatement pst = conn.prepareStatement(sql);
+                 ResultSet rs = pst.executeQuery()) {
+                while (rs.next()) {
+                    m_vector.addElement(lerRegistro(rs));
+                }
+            }
+        }
+        fireTableDataChanged();
+    }
+
+    private static LancamauxData lerRegistro(ResultSet rs) throws SQLException {
+        long clave             = rs.getLong("clave");
+        String dataBanco       = normalizarDataBanco(rs.getString("datalancam"));
+        long debitoReduzido    = rs.getLong("debitoreduzido");
+        String debitoLongo     = limpar(rs.getString("debitolongo"));
+        long creditoReduzido   = rs.getLong("creditoreduzido");
+        String creditoLongo    = limpar(rs.getString("creditolongo"));
+        BigDecimal vDeb        = normalizarValor(rs.getBigDecimal("valordebito"));
+        BigDecimal vCred       = normalizarValor(rs.getBigDecimal("valorcredito"));
+        int codHistorico       = rs.getInt("codigohistorico");
+        String complemento     = limpar(rs.getString("complemento"));
+        long naoPrimeira       = rs.getLong("naoprimeiraformula");
+        String nomeDebito      = limpar(rs.getString("nomecontadebito"));
+        String nomeCredito     = limpar(rs.getString("nomecontacredito"));
+        String textoHistorico  = limpar(rs.getString("textocodigohistorio"));
+        String valorPartida    = limpar(rs.getString("valorpartida"));
+
+        return new LancamauxData(
+                clave,
+                dataBanco,
+                debitoReduzido,
+                debitoLongo,
+                creditoReduzido,
+                creditoLongo,
+                vDeb,
+                vCred,
+                codHistorico,
+                complemento,
+                naoPrimeira,
+                nomeDebito,
+                nomeCredito,
+                textoHistorico,
+                valorPartida
+        );
+    }
+
+    /**
+     * Renumera as claves e o CNPF dos registros atualmente carregados em Lancamaux
+     * a partir de lngClaveMaximaLancamentos + 1 (usado pelo modo Molde).
+     */
+    public int incluirClavesDoMolde(Connection con, long lngClaveMaximaLancamentos) {
+        if (m_vector == null || m_vector.isEmpty()) {
+            return 0;
+        }
+        long novaBase = lngClaveMaximaLancamentos + 1L;
+        long novoCnpf = novaBase;
+
+        String sqlUpdate = "UPDATE Lancamaux SET clave = ?, naoprimeiraformula = ? WHERE clave = ?";
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return 304;
+            }
+            boolean autoCommitAnterior = conn.getAutoCommit();
+            conn.setAutoCommit(false);
+            try {
+                // Passo 1: desloca claves para valores temporarios negativos evitando colisao de PK
+                long tempClave = -1L;
+                List<Long> clavesTemporarias = new ArrayList<>(m_vector.size());
+                try (PreparedStatement ps = conn.prepareStatement(sqlUpdate)) {
+                    for (LancamauxData item : m_vector) {
+                        ps.setLong(1, tempClave);
+                        ps.setLong(2, novoCnpf);
+                        ps.setLong(3, item.getCLAVE());
+                        ps.executeUpdate();
+                        clavesTemporarias.add(tempClave);
+                        tempClave--;
+                    }
+                }
+                // Passo 2: aplica as claves definitivas sequenciais
+                long claveAtual = novaBase;
+                try (PreparedStatement ps = conn.prepareStatement(sqlUpdate)) {
+                    for (Long chaveTemp : clavesTemporarias) {
+                        ps.setLong(1, claveAtual++);
+                        ps.setLong(2, novoCnpf);
+                        ps.setLong(3, chaveTemp);
+                        ps.executeUpdate();
+                    }
+                }
+                conn.commit();
+                return 0;
+            } catch (SQLException e) {
+                conn.rollback();
+                System.err.println("Erro ao renumerar claves do Molde em Lancamaux: " + e.getMessage());
+                return 304;
+            } finally {
+                conn.setAutoCommit(autoCommitAnterior);
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro de conexão ao renumerar Molde: " + e.getMessage());
+            return 304;
+        }
+    }
+
+    private static String normalizarDataBanco(String dataBruta) {
+        String limpa = limpar(dataBruta);
+        String convertida = ValidadorData.paraAAAAMMDD(limpa);
+        return convertida != null ? convertida : limpa;
+    }
+
+    private static BigDecimal normalizarValor(BigDecimal valor) {
+        return (valor == null ? BigDecimal.ZERO : valor).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private static String limpar(String s) {
+        return s == null ? "" : s.trim();
+    }
 }
 
-class LancamauxData
-{
-  public Long    m_CLAVE              ;
-  public Date    m_DATALANCAM         ;
-  public Long    m_DEBITOREDUZIDO     ;
-  public String  m_DEBITOLONGO        ;
-  public Long    m_CREDITOREDUZIDO    ;
-  public String  m_CREDITOLONGO       ;
-  public Double  m_VALORDEBITO        ;
-  public Double  m_VALORCREDITO       ;
-  public Integer m_CODIGOHISTORICO    ;
-  public String  m_COMPLEMENTO        ;
-  public Long    m_NAOPRIMEIRAFORMULA ;
-  public String  m_NOMECONTADEBITO    ;
-  public String  m_NOMECONTACREDITO   ;
-  public String  m_TEXTOCODIGOHISTORIO;
-  public String  m_VALORPARTIDA       ;
+class LancamauxData {
 
+    public Long       m_CLAVE;
+    public String     m_DATALANCAM; // VARCHAR(8) AAAAMMDD
+    public Long       m_DEBITOREDUZIDO;
+    public String     m_DEBITOLONGO;
+    public Long       m_CREDITOREDUZIDO;
+    public String     m_CREDITOLONGO;
+    public Double     m_VALORDEBITO;
+    public Double     m_VALORCREDITO;
+    public BigDecimal m_valorDebitoBD;
+    public BigDecimal m_valorCreditoBD;
+    public Integer    m_CODIGOHISTORICO;
+    public String     m_COMPLEMENTO;
+    public Long       m_NAOPRIMEIRAFORMULA;
+    public String     m_NOMECONTADEBITO;
+    public String     m_NOMECONTACREDITO;
+    public String     m_TEXTOCODIGOHISTORIO;
+    public String     m_VALORPARTIDA;
 
-  public LancamauxData(
-    long    CLAVE              ,
-    Date    DATALANCAM         ,
-    long    DEBITOREDUZIDO     ,
-    String  DEBITOLONGO        ,
-    long    CREDITOREDUZIDO    ,
-    String  CREDITOLONGO       ,
-    double  VALORDEBITO        ,
-    double  VALORCREDITO       ,
-    int     CODIGOHISTORICO    ,
-    String  COMPLEMENTO        ,
-    long    NAOPRIMEIRAFORMULA ,
-    String  NOMECONTADEBITO    ,
-    String  NOMECONTACREDITO   ,
-    String  TEXTOCODIGOHISTORIO,
-    String  VALORPARTIDA       )      
-  {
-     m_CLAVE              = new Long(CLAVE);
-     m_DATALANCAM         = DATALANCAM;
-//.............     .......................................
-if (DATALANCAM != null) {
-        System.out.println("DEBUG: Milissegundos recebidos: " + DATALANCAM.getTime());
-    } else {
-        System.out.println("DEBUG: A data recebida é NULL!");
+    public LancamauxData(
+            long CLAVE,
+            String DATALANCAM,
+            long DEBITOREDUZIDO,
+            String DEBITOLONGO,
+            long CREDITOREDUZIDO,
+            String CREDITOLONGO,
+            BigDecimal VALORDEBITO,
+            BigDecimal VALORCREDITO,
+            int CODIGOHISTORICO,
+            String COMPLEMENTO,
+            long NAOPRIMEIRAFORMULA,
+            String NOMECONTADEBITO,
+            String NOMECONTACREDITO,
+            String TEXTOCODIGOHISTORIO,
+            String VALORPARTIDA) {
+        this.m_CLAVE               = CLAVE;
+        this.m_DATALANCAM          = limpar(DATALANCAM);
+        this.m_DEBITOREDUZIDO      = DEBITOREDUZIDO;
+        this.m_DEBITOLONGO         = limpar(DEBITOLONGO);
+        this.m_CREDITOREDUZIDO     = CREDITOREDUZIDO;
+        this.m_CREDITOLONGO        = limpar(CREDITOLONGO);
+        this.m_valorDebitoBD       = normalizarValor(VALORDEBITO);
+        this.m_valorCreditoBD      = normalizarValor(VALORCREDITO);
+        this.m_VALORDEBITO         = this.m_valorDebitoBD.doubleValue();
+        this.m_VALORCREDITO        = this.m_valorCreditoBD.doubleValue();
+        this.m_CODIGOHISTORICO     = CODIGOHISTORICO;
+        this.m_COMPLEMENTO         = limpar(COMPLEMENTO);
+        this.m_NAOPRIMEIRAFORMULA  = NAOPRIMEIRAFORMULA;
+        this.m_NOMECONTADEBITO     = limpar(NOMECONTADEBITO);
+        this.m_NOMECONTACREDITO    = limpar(NOMECONTACREDITO);
+        this.m_TEXTOCODIGOHISTORIO = limpar(TEXTOCODIGOHISTORIO);
+        this.m_VALORPARTIDA        = limpar(VALORPARTIDA);
     }
-//.........................................................
-     m_DEBITOREDUZIDO     = new Long(DEBITOREDUZIDO);
-     m_DEBITOLONGO        = DEBITOLONGO;
-     m_CREDITOREDUZIDO    = new Long(CREDITOREDUZIDO);
-     m_CREDITOLONGO       = CREDITOLONGO;
-     m_VALORDEBITO        = new Double(VALORDEBITO);
-     m_VALORCREDITO       = new Double(VALORCREDITO);
-     m_CODIGOHISTORICO    = new Integer(CODIGOHISTORICO);
-     m_COMPLEMENTO        = COMPLEMENTO;
-     m_NAOPRIMEIRAFORMULA = new Long(NAOPRIMEIRAFORMULA);
-     m_NOMECONTADEBITO    = NOMECONTADEBITO;
-     m_NOMECONTACREDITO   = NOMECONTACREDITO;
-     m_TEXTOCODIGOHISTORIO= TEXTOCODIGOHISTORIO;
-     m_VALORPARTIDA       = VALORPARTIDA;
-  }
 
-/*
-x  public Long    m_CLAVE              ;
-x  public Date    m_DATALANCAM         ;
-x  public Long    m_DEBITOREDUZIDO     ;
-x  public String  m_DEBITOLONGO        ;
-x  public Long    m_CREDITOREDUZIDO    ;
-x  public String  m_CREDITOLONGO       ;
-x  public Double  m_VALORDEBITO        ;
-x  public Double  m_VALORCREDITO       ;
-x  public Integer m_CODIGOHISTORICO    ;
-x  public String  m_COMPLEMENTO        ;
-x  public Long    m_NAOPRIMEIRAFORMULA ;
-x  public string  m_NOMECONTADEBITO    ;
-x  public String  m_NOMECONTACREDITO   ;
-x  public String  m_TEXTOCODIGOHISTORIO;
-x  public String  m_VALORPARTIDA       ;
+    public LancamauxData(
+            long CLAVE,
+            String DATALANCAM,
+            long DEBITOREDUZIDO,
+            String DEBITOLONGO,
+            long CREDITOREDUZIDO,
+            String CREDITOLONGO,
+            double VALORDEBITO,
+            double VALORCREDITO,
+            int CODIGOHISTORICO,
+            String COMPLEMENTO,
+            long NAOPRIMEIRAFORMULA,
+            String NOMECONTADEBITO,
+            String NOMECONTACREDITO,
+            String TEXTOCODIGOHISTORIO,
+            String VALORPARTIDA) {
+        this(
+                CLAVE, DATALANCAM, DEBITOREDUZIDO, DEBITOLONGO, CREDITOREDUZIDO, CREDITOLONGO,
+                BigDecimal.valueOf(VALORDEBITO).setScale(2, RoundingMode.HALF_UP),
+                BigDecimal.valueOf(VALORCREDITO).setScale(2, RoundingMode.HALF_UP),
+                CODIGOHISTORICO, COMPLEMENTO, NAOPRIMEIRAFORMULA,
+                NOMECONTADEBITO, NOMECONTACREDITO, TEXTOCODIGOHISTORIO, VALORPARTIDA
+        );
+    }
 
-*/
-  public Long getCLAVE()
-  {
-     return m_CLAVE;
-  }
-  public Date getDATALANCAM()
-  {
-     return m_DATALANCAM;
-  }
-  public Long getDEBITOREDUZIDO()
-  {
-    return m_DEBITOREDUZIDO;
-  }
-  public String getDEBITOLONGO()
-  {
-    return m_DEBITOLONGO;
-  }
-  public Long getCREDITOREDUZIDO()
-  {
-    return m_CREDITOREDUZIDO;
-  }
-  public String getCREDITOLONGO()
-  {
-    return m_CREDITOLONGO;
-  }
-  public Double getVALORDEBITO() 
-  {
-    return m_VALORDEBITO;
-  }
-  public Double getVALORCREDITO()
-  {
-    return m_VALORCREDITO;
-  }
-  public Integer getCODIGOHISTORICO()
-  {
-    return m_CODIGOHISTORICO;
-  }
-  public String getCOMPLEMENTO()
-  {
-    return m_COMPLEMENTO;
-  }
-  public Long getNAOPRIMEIRAFORMULA()
-  {
-    return m_NAOPRIMEIRAFORMULA;
-  }
-  public String getNOMECONTADEBITO()
-  {
-    return m_NOMECONTADEBITO;
-  }
-  public String getNOMECONTACREDITO()
-  {
-    return m_NOMECONTACREDITO;
-  }
-  public String getTEXTOCODIGOHISTORIO()
-  {
-    return m_TEXTOCODIGOHISTORIO;
-  }
-  public String getVALORPARTIDA()
-  {
-    return m_VALORPARTIDA;
-  }
+    public boolean isExcluidoLogicamente() {
+        return m_NAOPRIMEIRAFORMULA != null && m_NAOPRIMEIRAFORMULA < 0L;
+    }
 
+    public LancamentosDados toDados() {
+        return new LancamentosDados(
+                m_CLAVE == null ? 0L : m_CLAVE,
+                m_DATALANCAM,
+                m_DEBITOREDUZIDO == null ? 0 : m_DEBITOREDUZIDO.intValue(),
+                m_DEBITOLONGO,
+                m_CREDITOREDUZIDO == null ? 0 : m_CREDITOREDUZIDO.intValue(),
+                m_CREDITOLONGO,
+                getValorDebitoBD(),
+                getValorCreditoBD(),
+                m_CODIGOHISTORICO == null ? 0 : m_CODIGOHISTORICO,
+                m_COMPLEMENTO,
+                m_NAOPRIMEIRAFORMULA == null ? 0L : m_NAOPRIMEIRAFORMULA,
+                m_NOMECONTADEBITO,
+                m_NOMECONTACREDITO,
+                m_TEXTOCODIGOHISTORIO,
+                m_VALORPARTIDA
+        );
+    }
 
+    public Long getCLAVE() { return m_CLAVE; }
+    public String getDATALANCAM() { return m_DATALANCAM; }
+    public Long getDEBITOREDUZIDO() { return m_DEBITOREDUZIDO; }
+    public String getDEBITOLONGO() { return m_DEBITOLONGO; }
+    public Long getCREDITOREDUZIDO() { return m_CREDITOREDUZIDO; }
+    public String getCREDITOLONGO() { return m_CREDITOLONGO; }
+    public Double getVALORDEBITO() { return m_VALORDEBITO; }
+    public Double getVALORCREDITO() { return m_VALORCREDITO; }
+    public BigDecimal getValorDebitoBD() { return normalizarValor(m_valorDebitoBD); }
+    public BigDecimal getValorCreditoBD() { return normalizarValor(m_valorCreditoBD); }
+    public Integer getCODIGOHISTORICO() { return m_CODIGOHISTORICO; }
+    public String getCOMPLEMENTO() { return m_COMPLEMENTO; }
+    public Long getNAOPRIMEIRAFORMULA() { return m_NAOPRIMEIRAFORMULA; }
+    public String getNOMECONTADEBITO() { return m_NOMECONTADEBITO; }
+    public String getNOMECONTACREDITO() { return m_NOMECONTACREDITO; }
+    public String getTEXTOCODIGOHISTORIO() { return m_TEXTOCODIGOHISTORIO; }
+    public String getVALORPARTIDA() { return m_VALORPARTIDA; }
+
+    private static BigDecimal normalizarValor(BigDecimal v) {
+        return (v == null ? BigDecimal.ZERO : v).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private static String limpar(String s) {
+        return s == null ? "" : s.trim();
+    }
 }
 
+class LancamauxColumnData {
 
-class LancamauxColumnData
-{
-  public String m_title;
-  public int    m_width;
-  public int    m_alignment;
+    public String m_title;
+    public int    m_width;
+    public int    m_alignment;
 
-  LancamauxColumnData(String title, int width, int alignment)
-  {
-    m_title     = title;
-    m_width     = width;
-    m_alignment = alignment;
-  } 
+    LancamauxColumnData(String title, int width, int alignment) {
+        this.m_title     = title;
+        this.m_width     = width;
+        this.m_alignment = alignment;
+    }
 }
-
-

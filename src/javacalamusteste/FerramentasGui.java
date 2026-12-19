@@ -256,7 +256,7 @@ public class FerramentasGui extends JDialog //JFrame
     intLinha += 25 + intDistVertical;
     jbtnLancamentosMultiplos.setBounds(new Rectangle(42, intLinha, 207, 25));
     jbtnLancamentosMultiplos.setMargin(new Insets(2, 1, 2, 1));
-    jbtnLancamentosMultiplos.setText("Lancamentos Multiplos F5");
+    jbtnLancamentosMultiplos.setText("Editar LancamAux F5");
     jbtnLancamentosMultiplos.setFont(new java.awt.Font("Dialog", 0, 11));
     jbtnLancamentosMultiplos.setFocusable(false); 
 
@@ -625,9 +625,7 @@ public class FerramentasGui extends JDialog //JFrame
   //               F5
   public void lancamentosMultiplos()
   {
-    //JOptionPane.showMessageDialog(null, "apertou F5");
-    //new LancamentoMultiploAuxiliarGui(conn); 
-    new LancamentoMultiploAuxiliarGui(FerramentasGui.this,"Lancamentos Multiplos","Versao JDialog"); //,conn);
+    new EditarLancamAuxGui(FerramentasGui.this, "Editar LancamAux", "Versao JDialog");
   }
   //-------------------------------------------------------------------
   //                 F6

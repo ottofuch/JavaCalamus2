@@ -380,7 +380,9 @@ public class LancamAnaliseTableData extends AbstractTableModel
       while(results.next())
       {
         long    CLAVE              = results.getLong(1);
-        Date    DATALANCAM         = results.getDate(2);
+        String  dataBruta          = results.getString(2);
+        String  dataConvertida     = ValidadorData.paraAAAAMMDD(dataBruta);
+        String  DATALANCAM         = dataConvertida != null ? dataConvertida : (dataBruta == null ? "" : dataBruta.trim());
         long    DEBITOREDUZIDO     = results.getLong(3);
         String  DEBITOLONGO        = results.getString(4);
         long    CREDITOREDUZIDO    = results.getLong(5);
