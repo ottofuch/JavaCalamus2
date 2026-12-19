@@ -549,11 +549,7 @@ public class JavaCalamusTeste extends JFrame {
         if (!jbtnExportacao.isEnabled()) {
             return;
         }
-        try (Connection dialogConn = SelectApp.connect()) {
-            new ExportarGui(JavaCalamusTeste.this, "Exportar", "Versao JDialog", dialogConn);
-        } catch (SQLException e) {
-            System.err.println("Erro ao fechar conexão após ExportarGui: " + e.getMessage());
-        }
+        new ExportarGui(JavaCalamusTeste.this, "Exportação", "Versao JDialog");
     }
 
     public void importacao() {

@@ -358,37 +358,15 @@ public class UParamFix {
     }
 
     /**
-     * Exporta parametrosfixos para o arquivo ParamFix.txt no formato legado delimitado por '^'.
+     * Exporta parametrosfixos para o arquivo ParamFix.txt delimitado por ';'.
      */
     public int exportarParametrosFixos(Connection con) {
-        ParamFixosData d = buscarParametrosFixos();
-        if (d == null) {
-            return 60;
-        }
-        String linha = "\" "
-                + d.getNOMEEMPRESA()        + "^"
-                + d.getENDERECO()           + "^"
-                + d.getCEP()                + "^"
-                + d.getCIDADE()             + "^"
-                + d.getESTADO()             + "^"
-                + d.getCGC()                + "^"
-                + d.getINSCRICAOESTADUAL()  + "^"
-                + d.getINSCRICAOMUNICIPAL() + "^"
-                + d.getJUNTACOMERCIAL()
-                + "\"\n";
-
-        try (BufferedWriter writer = new BufferedWriter(
-                new FileWriter("ParamFix.txt", StandardCharsets.UTF_8))) {
-            writer.write(linha);
-            return 0;
-        } catch (IOException e) {
-            System.err.println("Erro ao gravar arquivo ParamFix.txt: " + e.getMessage());
-            return 61;
-        }
+        UExportacao.ResultadoExportacao res = new UExportacao().exportarParametrosFixos();
+        return res.sucesso() ? 0 : res.codigoErro();
     }
 
     /**
-     * Importa parametrosfixos a partir do arquivo ParamFix.txt delimitado por '^' para o H2.
+     * Importa parametrosfixos a partir do arquivo ParamFix.txt delimitado por ';' (ou '^' legado) para o H2.
      */
     public int importarParametrosFixos(Connection con) {
         String sql = """
@@ -411,7 +389,8 @@ public class UParamFix {
                     if (limpa.isEmpty()) {
                         continue;
                     }
-                    String[] partes = limpa.split("\\^", -1);
+                    String sep = limpa.contains(";") ? ";" : "\\^";
+                    String[] partes = limpa.split(sep, -1);
                     ps.setString(1, obterParte(partes, 0));
                     ps.setString(2, obterParte(partes, 1));
                     ps.setString(3, obterParte(partes, 2));

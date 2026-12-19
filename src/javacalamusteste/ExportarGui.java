@@ -1,625 +1,197 @@
 package javacalamusteste;
 
-//ExportarGui 23-01-2006 Dialog
-
-import java.awt.*;
-import java.awt.event.*;
-import javax.swing.*;
-import javax.swing.border.*;
-
-//..............................
-import java.util.*;
-import java.io.*;
-import java.text.*;
-import java.util.Date;
-import java.sql.*;
-import javax.swing.event.*;
-//import javax.swing.table.*;
-//..............................
-
-
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.Frame;
+import java.awt.GridLayout;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
+import java.sql.Connection;
+import javax.swing.AbstractAction;
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.KeyStroke;
+import javax.swing.SwingConstants;
+import javax.swing.border.TitledBorder;
 
 /**
- * <p>Title: </p>
- * <p>Description: </p>
- * <p>Copyright: Copyright (c) 2004</p>
- * <p>Company: </p>
- * @author not attributable
- * @version 1.0
+ * Módulo Ramo: Exportação (Java 17 LTS + Swing puro + H2).
+ *
+ * Atua exclusivamente como tela intermediária chamando os 5 Módulos Folha de Exportação:
+ * 1) Plano de Contas
+ * 2) Históricos
+ * 3) Lançamentos
+ * 4) Dunga
+ * 5) Tabela Auxiliar de Lançamentos (LancamAux)
  */
+public class ExportarGui extends JDialog {
 
-public class ExportarGui extends JDialog //JFrame 
-{
-  JPanel contentPane;
-  Border border1;
-  TitledBorder titledBorder1;
-  JPanel jPanel1 = new JPanel();
-  Border border2;
-  TitledBorder titledBorder2;
-  JButton jbtnPlanoDeContas = new JButton();
-  JButton jbtnHistoricos = new JButton();
-  JButton jbtnLancamentos = new JButton();
-  JButton jbtnDunga = new JButton();
-  JButton jbtnTabelaAuxiliarDeLancamentos = new JButton();
-  JButton jbtnVoltar = new JButton();
+    private static final Color COR_CABECALHO = new Color(34, 74, 108);
+    private static final Color COR_FUNDO_PAINEL = new Color(242, 246, 250);
+    private static final Font FONTE_TITULO = new Font("Dialog", Font.BOLD, 15);
+    private static final Font FONTE_SUBTITULO = new Font("Dialog", Font.PLAIN, 12);
+    private static final Font FONTE_BOTAO = new Font("Dialog", Font.BOLD, 12);
 
-  Connection conn = null;
-  String strMensagem = "";
+    private JButton jbtnPlanoDeContas;
+    private JButton jbtnHistoricos;
+    private JButton jbtnLancamentos;
+    private JButton jbtnDunga;
+    private JButton jbtnTabelaAuxiliar;
+    private JButton jbtnVoltar;
 
-  static MyOwnFocusTraversalPolicy newPolicy; 
-
-  //========================================================
-  public ExportarGui(Frame f, String title, String message) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     executarExportarGui(conn);
-  }
-  //---------------------------------------------
-  public ExportarGui(Frame f, String title, String message, Connection con) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     conn = con;
-     executarExportarGui(conn);
-  }
-  //---------------------------------------------
-  public ExportarGui(JDialog f, String title, String message, Connection con) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     conn = con;
-     executarExportarGui(conn);
-  }
-  //---------------------------------------------
-  public void executarExportarGui(Connection con) 
-  {
-    enableEvents(AWTEvent.WINDOW_EVENT_MASK);
-    newPolicy = new MyOwnFocusTraversalPolicy();
-
-    KeyHandler listener = new KeyHandler();
-    this.addKeyListener(listener);
-    this.setFocusable(true);
-
-    try 
-    {
-      //JOptionPane.showMessageDialog(null, strMensagem);
-      //---------------------- Acessando o Firebird -----------------------
-      if(conn == null)
-      try 
-      {
-        ativarConexaoFirebirdLancamentos();
-      }  //Fim Try
-      catch(Exception ex)  //SQLException ex) //
-      {
-        System.out.println("(2) SQL Exception... 6. Erro dos Bravos");
-        ex.printStackTrace();
-      }
-      //--------------------------------------------------------
-      Set forwardKeys = getFocusTraversalKeys( KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
-      Set newForwardKeys = new HashSet(forwardKeys);
-      newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
-      setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
-      this.setFocusTraversalPolicy(newPolicy);
-      //-------------------------------------------------
-
-      jbInit();
-
-      //if(conn == null)
-      // {
-      //   //...............................................................
-      //   try 
-      //   {
-      //      ConectarFirebird fireBird  = new ConectarFirebird();
-      //      conn = fireBird.abrirBD();
-      //      if(conn == null)
-      //      {
-      //        System.out.println("1. ExportarGui conn igual null");
-      //      }
-      //      else
-      //      {
-      //        System.out.println("2. ExportarGui conn NOT igual null");
-      //      }
-      //   }
-      //   catch(Exception ex) 
-      //   {
-      //     ex.printStackTrace();
-      //   }
-      // } 
-      // else
-      // {
-      //   System.out.println("ExportarGui conn conn diferente de null");
-      // }  //fim if..else
-       //.................................................
-       //Set forwardKeys = getFocusTraversalKeys( KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
-       //Set newForwardKeys = new HashSet(forwardKeys);
-       //newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
-       //setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
-       //this.setFocusTraversalPolicy(newPolicy);
-       //.................................................
-
-    }
-    catch(Exception e) 
-    {
-      e.printStackTrace();
-    }
-  }
-  
-  //============================================
-
-  //--------------------------------------------
-  private void jbInit() throws Exception  
-  {
-    contentPane = (JPanel) this.getContentPane();
-
-    border1 = BorderFactory.createLineBorder(SystemColor.controlText,1);
-//  titledBorder1 = new TitledBorder(border1, " Exportar ");
-    titledBorder1 = new TitledBorder(border1, " Exportar ",0,0,new java.awt.Font("Dialog", 0, 11)); 
-
-    border2 = BorderFactory.createLineBorder(SystemColor.controlText,1);
-//  titledBorder2 = new TitledBorder(new EtchedBorder(EtchedBorder.RAISED,new Color(150, 205, 208),new Color(73, 100, 102))," Exportar ");
-    titledBorder2 = new TitledBorder(border2, " Exportar ",0,0,new java.awt.Font("Dialog", 0, 11)); 
-
-    contentPane.setLayout(null);
-    this.setSize(new Dimension(605, 400));
-    this.setTitle("Exportar 23-01-2006 Dialog");
-
-   //.......................................
-    Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
-    Dimension frameSize = this.getSize();
-    if (frameSize.height > screenSize.height) 
-    {
-      frameSize.height = screenSize.height;
-    }
-    if (frameSize.width > screenSize.width) 
-    {
-      frameSize.width = screenSize.width;
+    public ExportarGui(Frame owner, String title, String message) {
+        super(owner, title == null || title.isBlank() ? "Exportação" : title, true);
+        inicializarInterface();
     }
 
-    this.setLocation((screenSize.width - frameSize.width) / 2, (screenSize.height - frameSize.height) / 2);
-    //..........................................................
-
-
-    jPanel1.setBackground(new Color(105, 144, 146));
-    jPanel1.setBorder(titledBorder2);
-    jPanel1.setBounds(new Rectangle(54, 41 , 330 , 288 ));
-    jPanel1.setLayout(null);
-
-    jbtnPlanoDeContas.setBounds(new Rectangle(38, 37, 250, 25));
-    jbtnPlanoDeContas.setText("Plano de Contas F2");
-    jbtnPlanoDeContas.setFocusable(false);
-    jbtnPlanoDeContas.setFont(new java.awt.Font("Dialog", 0, 11));
-
-    jbtnHistoricos.setBounds(new Rectangle(38, 83, 250 , 25));
-    jbtnHistoricos.setText("Hist�ricos F3");
-    jbtnHistoricos.setFocusable(false);
-    jbtnHistoricos.setFont(new java.awt.Font("Dialog", 0, 11));
-
-    jbtnLancamentos.setBounds(new Rectangle(38, 130, 250 , 25));
-    jbtnLancamentos.setText("Lan�amentos F5");
-    jbtnLancamentos.setFocusable(false);
-    jbtnLancamentos.setFont(new java.awt.Font("Dialog", 0, 11));
-
-    jbtnDunga.setBounds(new Rectangle(38, 181, 250 , 25));
-    jbtnDunga.setText("Dunga F6");
-    jbtnDunga.setFocusable(false);
-    jbtnDunga.setFont(new java.awt.Font("Dialog", 0, 11));
-
-    jbtnTabelaAuxiliarDeLancamentos.setBounds(new Rectangle(38, 227, 250, 25));
-    jbtnTabelaAuxiliarDeLancamentos.setText("Tabela Auxiliar de Lan�amentos F7");
-    jbtnTabelaAuxiliarDeLancamentos.setFocusable(false);
-    jbtnTabelaAuxiliarDeLancamentos.setFont(new java.awt.Font("Dialog", 0, 11));
-                                   
-    jbtnVoltar.setBounds(new Rectangle(425, 170 , 128, 30));
-    jbtnVoltar.setText("Voltar F4");
-    jbtnVoltar.setFocusable(false);
-    jbtnVoltar.setFont(new java.awt.Font("Dialog", 0, 11));
-
-    contentPane.add(jPanel1, null);
-    jPanel1.add(jbtnPlanoDeContas, null);
-    jPanel1.add(jbtnHistoricos, null);
-    jPanel1.add(jbtnLancamentos, null);
-    jPanel1.add(jbtnTabelaAuxiliarDeLancamentos, null);
-    jPanel1.add(jbtnDunga, null);
-    contentPane.add(jbtnVoltar, null);
-
-    //this.setVisible(true);
-
-    //-----------------------------------------------------------
-    jbtnVoltar.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-        voltar();
-        //dispose(); //System.exit(0); //
-      } 
-    });
-    //--------------------------------------
-    jbtnPlanoDeContas.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-        planoDeContas();
-        //new ExportarPlanoDeContasGui(conn);
-      } 
-    });
-
-    jbtnHistoricos.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-        historicos();
-        //new ExportarHistoricosGui(conn);
-      } 
-    });
-    jbtnLancamentos.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-        lancamentos();
-        //new ExportarLancamentosGui(conn);
-      } 
-    });
-    jbtnDunga.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-        dunga();
-        //new DungaGui(conn);
-      } 
-    });
-    jbtnTabelaAuxiliarDeLancamentos.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-         jbtnTabelaAuxiliarDeLancamentos_actionPerformed(ev);
-      } 
-    });
-    //----------------------------------------------------------
-
-    this.setVisible(true);
-
-
-  }  //Fim JBInit
-
-  //===============================================
-  void jbtnTabelaAuxiliarDeLancamentos_actionPerformed(ActionEvent ev)
-  {
-    Runnable updater = new Runnable()
-    {
-      public void run()
-      {
-         tabelaAuxiliarDeLancamentos();
-
-//ottto
-/*
-        //jpnlDataInicialEFinal.setVisible(false); //true);
-        //jpnlCodigoNaoPrimeiraFormula.setVisible(false); //true);
-        //----------------------------------------------
-        if(JOptionPane.showConfirmDialog(null, //DialogBoxes.this,
-              "Deseja mesmo exportar todos Lan�amentos da Tabela Auxiliar?",
-               null, //BOX_TITLE,
-               JOptionPane.YES_NO_OPTION) == JOptionPane.NO_OPTION)
-        {
-          return;
-        }
-        //------------- soma debitos e soma creditos ----
-         int    intErro        = 0;
-
-         //double dblSomaDebito  = 0;
-         //double dblSomaCredito = 0;
-         //String strCampo       = "";
-
-         //jtxfTotalDebitos.setText("");
-         //jtxfTotalCreditos.setText("");
-
-         ULancamAux lancamaux = new ULancamAux(conn );
-         UCalamGeral  calamgeral  = new UCalamGeral();
-
-         //strConsultaSQL = "Select sum(valordebito) from lancamaux";  
-         //dblSomaDebito   = lancamaux.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         //jtxfTotalDebitos.setText(new Double(dblSomaDebito).toString());
-
-         //------------ somar creditos
-         //strConsultaSQL = "Select sum(valorcredito) from lancamentos";  
-         //dblSomaCredito   = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         //jtxfTotalCreditos.setText(new Double(dblSomaCredito).toString());
-
-        //-----------------------------------------------
-        intErro = lancamaux.exportarTabelaAuxiliarDeLancamentos(conn);
-        if(intErro > 0)
-        {
-          JOptionPane.showMessageDialog(null, "Tabela Auxiliar de Lan�amentos: " + calamgeral.textoDeErro(intErro) , "Error", JOptionPane.ERROR_MESSAGE);
-          return;       
-        }
-*/
-      }
-    };
-    SwingUtilities.invokeLater(updater);
-  } //Fim jbInit
-    //===============================================
-
-  //Overridden so we can exit when window is closed
-  protected void processWindowEvent(WindowEvent e) {
-    super.processWindowEvent(e);
-    if (e.getID() == WindowEvent.WINDOW_CLOSING) {
-      System.exit(0);
+    public ExportarGui(Frame owner, String title, String message, Connection con) {
+        this(owner, title, message);
     }
-  }
-  //------------------------------------------------------------
-  //Main method
-  public static void main(String[] args) 
-  {
-    try 
-    {
-      //UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
-        UIManager.setLookAndFeel("javax.swing.plaf.metal.MetalLookAndFeel");
+
+    public ExportarGui(JDialog owner, String title, String message) {
+        super(owner, title == null || title.isBlank() ? "Exportação" : title, true);
+        inicializarInterface();
     }
-    catch(Exception e) 
-    {
-      e.printStackTrace();
+
+    public ExportarGui(JDialog owner, String title, String message, Connection con) {
+        this(owner, title, message);
     }
-    //........................................
-    final JFrame f = new JFrame("Test SimpleConfirmDialog");
-    f.addWindowListener(new WindowAdapter() 
-    {
-      public void windowClosing(WindowEvent evt) 
-      {
-        System.exit(0);
-      }
-    });
-    JButton button = new JButton("Press for dialog");
-    f.getContentPane().add(button, BorderLayout.CENTER);
-    final Connection con = null;
 
-    button.addActionListener(new java.awt.event.ActionListener() 
-    {
-       public void actionPerformed(ActionEvent evt) 
-       {
-          ExportarGui d = new ExportarGui(f, "Exportar",
-                                  "Versao JDialog", con); //"Teste");  
-       }
-    });
-     f.pack();
-     f.setVisible(true);
-    //.........................................
+    private void inicializarInterface() {
+        setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        setResizable(false);
+        setLayout(new BorderLayout(10, 10));
 
-    //new ExportarGui();
+        // Cabeçalho
+        JPanel painelTopo = new JPanel(new BorderLayout(4, 4));
+        painelTopo.setBackground(COR_CABECALHO);
+        painelTopo.setBorder(BorderFactory.createEmptyBorder(12, 16, 12, 16));
 
-  }
+        JLabel lblTitulo = new JLabel("Módulo de Exportação", SwingConstants.CENTER);
+        lblTitulo.setFont(FONTE_TITULO);
+        lblTitulo.setForeground(Color.WHITE);
 
-  //============================================================================
+        JLabel lblSubtitulo = new JLabel(
+                "Selecione o módulo folha desejado (separador padrão ';', datas AAAAMMDD)",
+                SwingConstants.CENTER);
+        lblSubtitulo.setFont(FONTE_SUBTITULO);
+        lblSubtitulo.setForeground(new Color(220, 232, 245));
 
-/*
-  .jbtnPlanoDeContas                 F2
-  .jbtnHistoricos                    F3
-  .jbtnVoltar                        F4
-  .jbtnLancamentos                   F5
-  .jbtnDunga                         F6
-  .jbtnTabelaAuxiliarDeLancamentos   F7
+        painelTopo.add(lblTitulo, BorderLayout.NORTH);
+        painelTopo.add(lblSubtitulo, BorderLayout.SOUTH);
+        add(painelTopo, BorderLayout.NORTH);
 
-*/
-  
-  class MyOwnFocusTraversalPolicy extends FocusTraversalPolicy 
-  { 
-       public Component getComponentAfter(Container focusCycleRoot, Component aComponent) 
-       {
-        if(
-             aComponent.equals(jbtnPlanoDeContas) || // F2
-             aComponent.equals(jbtnHistoricos)    || // F3
-             aComponent.equals(jbtnVoltar)        || // F4
-             aComponent.equals(jbtnLancamentos)   || // F5
-             aComponent.equals(jbtnDunga)         || // F6
-             aComponent.equals(jbtnTabelaAuxiliarDeLancamentos) //F7
-          )
-        {
-           return ExportarGui.this;
-        } 
-        return ExportarGui.this;
-     } 
+        // Painel central com os 5 botões de Módulos Folha
+        JPanel painelCentro = new JPanel(new BorderLayout());
+        painelCentro.setBorder(BorderFactory.createEmptyBorder(6, 18, 6, 18));
 
-     public Component getComponentBefore(Container focusCycleRoot, Component aComponent) 
-     {
-        if(
-             aComponent.equals(jbtnPlanoDeContas) || // F2
-             aComponent.equals(jbtnHistoricos)    || // F3
-             aComponent.equals(jbtnVoltar)        || // F4
-             aComponent.equals(jbtnLancamentos)   || // F5
-             aComponent.equals(jbtnDunga)         || // F6
-             aComponent.equals(jbtnTabelaAuxiliarDeLancamentos) //F7
-          )
-        {
-           return ExportarGui.this;
-        } 
-        return ExportarGui.this;
-     }
+        JPanel painelBotoes = new JPanel(new GridLayout(5, 1, 8, 8));
+        painelBotoes.setBackground(COR_FUNDO_PAINEL);
+        painelBotoes.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createTitledBorder(
+                        BorderFactory.createEtchedBorder(),
+                        " Exportar Dados ",
+                        TitledBorder.LEFT,
+                        TitledBorder.TOP,
+                        new Font("Dialog", Font.BOLD, 12)),
+                BorderFactory.createEmptyBorder(10, 14, 10, 14)));
 
-     public Component getDefaultComponent(Container focusCycleRoot) 
-     {
-       return ExportarGui.this;
-     } 
-     
-     public Component getLastComponent(Container focusCycleRoot) 
-     {
-       return ExportarGui.this; 
-     }
+        jbtnPlanoDeContas = criarBotaoFolha("Plano de Contas (F2)");
+        jbtnHistoricos    = criarBotaoFolha("Históricos (F3)");
+        jbtnLancamentos   = criarBotaoFolha("Lançamentos (F5)");
+        jbtnDunga         = criarBotaoFolha("Dunga — Saldo Inicial / Movimento / Saldo Final (F6)");
+        jbtnTabelaAuxiliar = criarBotaoFolha("Tabela Auxiliar de Lançamentos — LancamAux (F7)");
 
-     public Component getFirstComponent(Container focusCycleRoot) 
-     { 
-         return ExportarGui.this;
-     }
+        jbtnPlanoDeContas.addActionListener(e -> abrirPlanoDeContas());
+        jbtnHistoricos.addActionListener(e -> abrirHistoricos());
+        jbtnLancamentos.addActionListener(e -> abrirLancamentos());
+        jbtnDunga.addActionListener(e -> abrirDunga());
+        jbtnTabelaAuxiliar.addActionListener(e -> abrirTabelaAuxiliar());
 
-   }
+        painelBotoes.add(jbtnPlanoDeContas);
+        painelBotoes.add(jbtnHistoricos);
+        painelBotoes.add(jbtnLancamentos);
+        painelBotoes.add(jbtnDunga);
+        painelBotoes.add(jbtnTabelaAuxiliar);
 
-  //=================================================
-  //=================================================
-/*
-  .jbtnPlanoDeContas                 F2
-  .jbtnHistoricos                    F3
-  .jbtnVoltar                        F4
-  .jbtnLancamentos                   F5
-  .jbtnDunga                         F6
-  jbtnTabelaAuxiliarDeLancamentos   F7
+        painelCentro.add(painelBotoes, BorderLayout.CENTER);
+        add(painelCentro, BorderLayout.CENTER);
 
-*/
+        // Rodapé com botão Voltar
+        JPanel painelRodape = new JPanel(new FlowLayout(FlowLayout.RIGHT, 16, 10));
+        jbtnVoltar = new JButton("Voltar (F4)");
+        jbtnVoltar.setFont(FONTE_BOTAO);
+        jbtnVoltar.setPreferredSize(new Dimension(120, 32));
+        jbtnVoltar.addActionListener(e -> voltar());
+        painelRodape.add(jbtnVoltar);
+        add(painelRodape, BorderLayout.SOUTH);
 
+        configurarAtalhosTeclado();
 
-  private class KeyHandler implements KeyListener
-  {
-    public void keyPressed(KeyEvent event)
-    {
-      int keyCode = event.getKeyCode();
-      if(    
-              keyCode == KeyEvent.VK_F2)   {planoDeContas(); } 
-      else if(keyCode == KeyEvent.VK_F3)   {historicos()   ; }
-      else if(keyCode == KeyEvent.VK_F4)   {voltar()       ; }
-      else if(keyCode == KeyEvent.VK_F5)   {lancamentos()  ; }
-      else if(keyCode == KeyEvent.VK_F6)   {dunga()        ; }
-      else if(keyCode == KeyEvent.VK_F7)   {tabelaAuxiliarDeLancamentos(); }
+        setSize(480, 385);
+        setLocationRelativeTo(getOwner());
+        setVisible(true);
     }
-    public void keyReleased(KeyEvent event)
-    {
+
+    private JButton criarBotaoFolha(String texto) {
+        JButton btn = new JButton(texto);
+        btn.setFont(FONTE_BOTAO);
+        btn.setPreferredSize(new Dimension(380, 36));
+        btn.setFocusPainted(false);
+        return btn;
     }
-    public void keyTyped(KeyEvent event)
-    {
-       //JOptionPane.showMessageDialog(null,"Algo est� sendo preenchido " );
+
+    private void configurarAtalhosTeclado() {
+        registrarAtalho(KeyEvent.VK_F2, "exportarPlanoDeContas", this::abrirPlanoDeContas);
+        registrarAtalho(KeyEvent.VK_F3, "exportarHistoricos", this::abrirHistoricos);
+        registrarAtalho(KeyEvent.VK_F4, "voltar", this::voltar);
+        registrarAtalho(KeyEvent.VK_ESCAPE, "voltarEsc", this::voltar);
+        registrarAtalho(KeyEvent.VK_F5, "exportarLancamentos", this::abrirLancamentos);
+        registrarAtalho(KeyEvent.VK_F6, "exportarDunga", this::abrirDunga);
+        registrarAtalho(KeyEvent.VK_F7, "exportarLancamAux", this::abrirTabelaAuxiliar);
     }
-  } //Fim class KeyHandler
-  //-------------------------------------------------------------------
-  //                     F2
-  public void planoDeContas()
-  {
-    //JOptionPane.showMessageDialog(null,"Apertou F1" );
-    //new ExportarPlanoDeContasGui(conn);
-    new ExportarPlanoDeContasGui(ExportarGui.this, "Exportar Plano De Contas", "Versao JDialog", conn); 
-  }
-  //-------------------------------------------------------------------
-  //                  F3
-  public void historicos()
-  {
-    //JOptionPane.showMessageDialog(null,"Apertou F3" );
-    //new ExportarHistoricosGui(conn);
-    new ExportarHistoricosGui(ExportarGui.this, "Exportar Historicos", "Versao JDialog", conn); 
-  }
-  //-------------------------------------------------------------------
-  //  jbtnVoltar               F4
-  public void voltar()
-  {
-    dispose();  //System.exit(0);
-  }
-  //----------------------------------------------------------
-  //                      F5
-  public void lancamentos()
-  {
-    //JOptionPane.showMessageDialog(null,"Apertou F5" );
-    //new ExportarLancamentosGui(conn);
-    new ExcportarLancamentosGui(ExportarGui.this, "Exportar Lancamentos", "Versao JDialog", conn); 
-  }
-  //-------------------------------------------------------------------  
-  //               F6
-  public void dunga()
-  {
-    //JOptionPane.showMessageDialog(null,"Apertou F6" );
-    //new DungaGui(conn);
-    new DungaGui(ExportarGui.this, "Dunga", "Versao JDialog", conn); 
-  }
-  //-------------------------------------------------------------------  
-  //            F7
-  public void tabelaAuxiliarDeLancamentos()
-  {
-    //JOptionPane.showMessageDialog(null,"Apertou F7" );
 
-        //jpnlDataInicialEFinal.setVisible(false); //true);
-        //jpnlCodigoNaoPrimeiraFormula.setVisible(false); //true);
-        //----------------------------------------------
-        if(JOptionPane.showConfirmDialog(null, //DialogBoxes.this,
-              "Deseja mesmo exportar todos Lan�amentos da Tabela Auxiliar?",
-               null, //BOX_TITLE,
-               JOptionPane.YES_NO_OPTION) == JOptionPane.NO_OPTION)
-        {
-          return;
-        }
-        //------------- soma debitos e soma creditos ----
-         int    intErro        = 0;
-
-         //double dblSomaDebito  = 0;
-         //double dblSomaCredito = 0;
-         //String strCampo       = "";
-
-         //jtxfTotalDebitos.setText("");
-         //jtxfTotalCreditos.setText("");
-
-         ULancamAux lancamaux = new ULancamAux(conn );
-         UCalamGeral  calamgeral  = new UCalamGeral();
-
-         //strConsultaSQL = "Select sum(valordebito) from lancamaux";  
-         //dblSomaDebito   = lancamaux.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         //jtxfTotalDebitos.setText(new Double(dblSomaDebito).toString());
-
-         //------------ somar creditos
-         //strConsultaSQL = "Select sum(valorcredito) from lancamentos";  
-         //dblSomaCredito   = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         //jtxfTotalCreditos.setText(new Double(dblSomaCredito).toString());
-
-        //-----------------------------------------------
-        intErro = lancamaux.exportarTabelaAuxiliarDeLancamentos(conn);
-        if(intErro > 0)
-        {
-          JOptionPane.showMessageDialog(null, "Tabela Auxiliar de Lan�amentos: " + calamgeral.textoDeErro(intErro) , "Error", JOptionPane.ERROR_MESSAGE);
-          return;       
-        }
-  }
-  //-------------------------------------------------------------------  
-
-
-  //=================================================
-
-  //=========================================================
-  public void ativarConexaoFirebirdLancamentos() //Connection con)
-  {
-     //int intErro = 0;
-     try
-     {
-       //...............................................
-       if(conn == null)
-       {
-         //...............................................................
-         try 
-         {
-            ConectarFirebird fireBird  = new ConectarFirebird();
-            conn = fireBird.abrirBD();
-            if(conn == null)
-            {
-              System.out.println("1. UParamVar conn igual null");
+    private void registrarAtalho(int keyCode, String nomeAcao, Runnable acao) {
+        getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(KeyStroke.getKeyStroke(keyCode, 0), nomeAcao);
+        getRootPane().getActionMap().put(nomeAcao, new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                acao.run();
             }
-            else
-            {
-              System.out.println("2. UParamVar conn NOT igual null");
-            }
-         }
-         catch(Exception ex) 
-         {
-           ex.printStackTrace();
-         }
-         //.............................................
-       } 
-       else
-       {
-         //System.out.println("3. UParamVar conn diferente de null");
-       }  //fim if..else
-       //......................................................
-     }  //Fim Try
-     catch(Exception ex)  //SQLException ex) //
-     {
-       System.out.println("(4) SQL Exception... 6. Erro dos Bravos -- UParamVar");
-       ex.printStackTrace();
-     }
-     //--------------------------------------------------------
+        });
+    }
 
-  } //Fim ativarConexaoFirebird
-  //==================================================================
+    // ==================== Chamadas aos 5 Módulos Folha ====================
 
+    public void abrirPlanoDeContas() {
+        new ExportarPlanoDeContasGui(this, "Exportar Plano de Contas", "Versao JDialog");
+    }
 
+    public void abrirHistoricos() {
+        new ExportarHistoricosGui(this, "Exportar Históricos", "Versao JDialog");
+    }
 
+    public void abrirLancamentos() {
+        new ExportarLancamentosGui(this, "Exportar Lançamentos", "Versao JDialog");
+    }
+
+    public void abrirDunga() {
+        new DungaGui(this, "Exportar Dunga", "Versao JDialog");
+    }
+
+    public void abrirTabelaAuxiliar() {
+        new ExportarLancamAuxGui(this, "Exportar Tabela Auxiliar de Lançamentos", "Versao JDialog");
+    }
+
+    public void voltar() {
+        dispose();
+    }
 }
-//

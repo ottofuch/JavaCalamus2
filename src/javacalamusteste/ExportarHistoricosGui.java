@@ -1,410 +1,212 @@
 package javacalamusteste;
 
-//ExportarHistoricosGu 23-01-2006 Dialog
-
-import java.awt.*;
-import java.awt.event.*;
-import javax.swing.*;
-
-//..............................
-import java.util.*;
-import java.io.*;
-import java.text.*;
-import java.util.Date;
-import java.sql.*;
-
-import javax.swing.event.*;
-
-//..............................
-
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.Frame;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
+import java.sql.Connection;
+import javax.swing.AbstractAction;
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.KeyStroke;
+import javax.swing.SwingConstants;
+import javax.swing.border.TitledBorder;
 
 /**
- * <p>Title: </p>
- * <p>Description: </p>
- * <p>Copyright: Copyright (c) 2004</p>
- * <p>Company: </p>
- * @author not attributable
- * @version 1.0
+ * Módulo Folha: Exportar Históricos (Java 17 LTS + Swing puro + H2).
+ *
+ * Exporta o conteúdo completo da tabela historicos para Historic.txt utilizando
+ * ponto e vírgula (';') como separador de campos.
  */
+public class ExportarHistoricosGui extends JDialog {
 
-public class ExportarHistoricosGui extends JDialog //JFrame 
-{
-  JPanel contentPane;
-  JButton jbtnExportarHistoricos = new JButton();
-  JButton jbtnVoltar = new JButton();
+    private static final Color COR_CABECALHO = new Color(34, 74, 108);
+    private static final Color COR_FUNDO_PAINEL = new Color(242, 246, 250);
+    private static final Font FONTE_TITULO = new Font("Dialog", Font.BOLD, 15);
+    private static final Font FONTE_BOTAO = new Font("Dialog", Font.BOLD, 12);
 
-  Connection conn = null;
-  String strMensagem = "";
+    private final UExportacao exportacao = new UExportacao();
+    private final UHistoricos uHistoricos = new UHistoricos();
 
-  static MyOwnFocusTraversalPolicy newPolicy; 
+    private JLabel jlblContagem;
+    private JLabel jlblStatus;
+    private JButton jbtnExportar;
+    private JButton jbtnVoltar;
 
-  //======================================
-  public ExportarHistoricosGui(Frame f, String title, String message) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     executarExportarHistoricosGui(conn);
-  }
-  //----------------------------------------------------
-  public ExportarHistoricosGui(Frame f, String title, String message, Connection con) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     conn = con;
-     executarExportarHistoricosGui(conn);
-  }
-  //----------------------------------------------------
-  public ExportarHistoricosGui(JDialog f, String title, String message, Connection con) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     conn = con;
-     executarExportarHistoricosGui(conn);
-  }
-  //----------------------------------------------------
-  public void executarExportarHistoricosGui(Connection con) 
-  {
-    enableEvents(AWTEvent.WINDOW_EVENT_MASK);
-    newPolicy = new MyOwnFocusTraversalPolicy();
-
-    KeyHandler listener = new KeyHandler();
-    this.addKeyListener(listener);
-    this.setFocusable(true);
-
-    try 
-    {
-      //JOptionPane.showMessageDialog(null, strMensagem);
-      //---------------------- Acessando o Firebird -----------------------
-      if(conn == null)
-      try 
-      {
-        ativarConexaoFirebirdLancamentos();
-      }  //Fim Try
-      catch(Exception ex)  //SQLException ex) //
-      {
-        System.out.println("(2) SQL Exception... 6. Erro dos Bravos");
-        ex.printStackTrace();
-      }
-      //--------------------------------------------------------
-      Set forwardKeys = getFocusTraversalKeys( KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
-      Set newForwardKeys = new HashSet(forwardKeys);
-      newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
-      setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
-      this.setFocusTraversalPolicy(newPolicy);
-      //-------------------------------------------------
-
-      jbInit();
-
-      //if(conn == null)
-      // {
-      //   //...............................................................
-      //   try 
-      //   {
-      //      ConectarFirebird fireBird  = new ConectarFirebird();
-      //      conn = fireBird.abrirBD();
-      //      if(conn == null)
-      //      {
-      //        System.out.println("1. GerarDadosBasicosGui conec igual null");
-      //      }
-      //      else
-      //      {
-      //        System.out.println("2. GerarDadosBasicosGui conec NOT igual null");
-      //      }
-      //   }
-      //   catch(Exception ex) 
-      //   {
-      //     ex.printStackTrace();
-      //   }
-      // } 
-      // else
-      // {
-      //   System.out.println("GerarDadosBasicosGui conn diferente de null");
-      // }  //fim if..else
-       //.................................................
-
-       //Set forwardKeys = getFocusTraversalKeys( KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
-       //Set newForwardKeys = new HashSet(forwardKeys);
-       //newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
-       //setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
-       //this.setFocusTraversalPolicy(newPolicy);
-       //.................................................
-
+    public ExportarHistoricosGui(Frame owner, String title, String message) {
+        super(owner, title == null || title.isBlank() ? "Exportar Históricos" : title, true);
+        inicializarInterface();
     }
-    catch(Exception e) 
-    {
-      e.printStackTrace();
+
+    public ExportarHistoricosGui(Frame owner, String title, String message, Connection con) {
+        this(owner, title, message);
     }
-  }
 
-
-  //========================================
-
-  //Component initialization
-  private void jbInit() throws Exception  
-  {
-    contentPane = (JPanel) this.getContentPane();
-
-    jbtnExportarHistoricos.setBounds(new Rectangle(110, 91, 169, 28));
-    jbtnExportarHistoricos.setFont(new java.awt.Font("Dialog", 1, 11));
-    jbtnExportarHistoricos.setMargin(new Insets(2, 1, 2, 1));
-    jbtnExportarHistoricos.setText("Exportar Hist�ricos F8");
-    jbtnExportarHistoricos.setFocusable(false);
-    jbtnExportarHistoricos.setFont(new java.awt.Font("Dialog", 0, 11));
-
-    contentPane.setLayout(null);
-
-    this.setSize(new Dimension(400, 300));
-    this.setTitle("Exportar Hist�ricos  23-01-2006 Dialog");
-
-    //............................................
-    Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
-    Dimension frameSize = this.getSize();
-    if (frameSize.height > screenSize.height) 
-    {
-      frameSize.height = screenSize.height;
+    public ExportarHistoricosGui(JDialog owner, String title, String message) {
+        super(owner, title == null || title.isBlank() ? "Exportar Históricos" : title, true);
+        inicializarInterface();
     }
-    if (frameSize.width > screenSize.width) 
-    {
-      frameSize.width = screenSize.width;
+
+    public ExportarHistoricosGui(JDialog owner, String title, String message, Connection con) {
+        this(owner, title, message);
     }
-    //this.setLocation(100,100); //(screenSize.width - frameSize.width) / 2, (screenSize.height - frameSize.height) / 2);
-    this.setLocation((screenSize.width - frameSize.width) / 2, (screenSize.height - frameSize.height) / 2);
-    //..........................................................
 
+    private void inicializarInterface() {
+        setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        setResizable(false);
+        setLayout(new BorderLayout(10, 10));
 
-    jbtnVoltar.setBounds(new Rectangle(146, 172, 92, 27));
-    jbtnVoltar.setFont(new java.awt.Font("Dialog", 1, 11));
-    jbtnVoltar.setMargin(new Insets(2, 1, 2, 1));
-    jbtnVoltar.setRolloverEnabled(false);
-    jbtnVoltar.setText("Voltar F4");
-    jbtnVoltar.setFocusable(false);
-    jbtnVoltar.setFont(new java.awt.Font("Dialog", 0, 11));
+        // Cabeçalho
+        JPanel painelTopo = new JPanel(new BorderLayout(4, 4));
+        painelTopo.setBackground(COR_CABECALHO);
+        painelTopo.setBorder(BorderFactory.createEmptyBorder(12, 16, 12, 16));
 
-    contentPane.add(jbtnExportarHistoricos, null);
-    contentPane.add(jbtnVoltar, null);
+        JLabel lblTitulo = new JLabel("Exportar Tabela de Históricos", SwingConstants.CENTER);
+        lblTitulo.setFont(FONTE_TITULO);
+        lblTitulo.setForeground(Color.WHITE);
 
-    //.......................................
-    //this.setVisible(true);
+        JLabel lblSub = new JLabel(
+                "Arquivo destino: " + UExportacao.ARQ_HISTORICOS + " (separador ';')",
+                SwingConstants.CENTER);
+        lblSub.setFont(new Font("Dialog", Font.PLAIN, 12));
+        lblSub.setForeground(new Color(220, 232, 245));
 
+        painelTopo.add(lblTitulo, BorderLayout.NORTH);
+        painelTopo.add(lblSub, BorderLayout.SOUTH);
+        add(painelTopo, BorderLayout.NORTH);
 
-    jbtnVoltar.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-        voltar();
-        //dispose();  //System.exit(0);
-      }
-    });
-    //.......................................
+        // Conteúdo central
+        JPanel painelCentro = new JPanel(new BorderLayout(8, 8));
+        painelCentro.setBorder(BorderFactory.createEmptyBorder(8, 18, 6, 18));
 
-    //============================================================
-    jbtnExportarHistoricos.addActionListener(new java.awt.event.ActionListener()
-    {
-       public void actionPerformed(ActionEvent evt)
-       {//         
-         jbtnExportarHistoricos_actionPerformed(evt);
-       }
-    });
-    //=============================================================
-    this.setVisible(true);
+        JPanel painelCard = new JPanel(new GridBagLayout());
+        painelCard.setBackground(COR_FUNDO_PAINEL);
+        painelCard.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createTitledBorder(
+                        BorderFactory.createEtchedBorder(),
+                        " Tabela historicos ",
+                        TitledBorder.LEFT,
+                        TitledBorder.TOP,
+                        new Font("Dialog", Font.BOLD, 12)),
+                BorderFactory.createEmptyBorder(12, 14, 12, 14)));
 
-  } //Fim jbInit
-  
-  //===================================================
-  void jbtnExportarHistoricos_actionPerformed(ActionEvent e) 
-  {
-    Runnable updater = new Runnable()
-    {
-      public void run()
-      {
-        exportarHistoricos(); 
-        //UHistoricos historicos = new UHistoricos(); 
-        //historicos.exportarHistoricos(conn);
-      }
-    };
-    SwingUtilities.invokeLater(updater);
-  }
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.gridx = 0;
+        gbc.gridy = 0;
+        gbc.insets = new Insets(4, 4, 10, 4);
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        gbc.weightx = 1.0;
 
-  //=================================================
+        long total = uHistoricos.contarLinhasTabelaHistoricos();
+        jlblContagem = new JLabel(
+                "Registros atualmente cadastrados em historicos: " + total,
+                SwingConstants.CENTER);
+        jlblContagem.setFont(new Font("Dialog", Font.BOLD, 13));
+        jlblContagem.setForeground(new Color(30, 55, 80));
+        painelCard.add(jlblContagem, gbc);
 
-  //Overridden so we can exit when window is closed
-  protected void processWindowEvent(WindowEvent e) 
-  {
-    super.processWindowEvent(e);
-    if (e.getID() == WindowEvent.WINDOW_CLOSING) 
-    {
-      System.exit(0);
+        gbc.gridy = 1;
+        gbc.insets = new Insets(4, 24, 6, 24);
+        jbtnExportar = new JButton("Exportar Históricos (F2)");
+        jbtnExportar.setFont(FONTE_BOTAO);
+        jbtnExportar.setPreferredSize(new Dimension(260, 38));
+        jbtnExportar.setFocusPainted(false);
+        jbtnExportar.addActionListener(e -> exportarHistoricos());
+        painelCard.add(jbtnExportar, gbc);
+
+        jlblStatus = new JLabel("Pronto para exportar.", SwingConstants.LEFT);
+        jlblStatus.setFont(new Font("Dialog", Font.PLAIN, 12));
+        jlblStatus.setForeground(new Color(45, 70, 95));
+        jlblStatus.setBorder(BorderFactory.createEmptyBorder(4, 4, 2, 4));
+
+        painelCentro.add(painelCard, BorderLayout.CENTER);
+        painelCentro.add(jlblStatus, BorderLayout.SOUTH);
+        add(painelCentro, BorderLayout.CENTER);
+
+        // Rodapé
+        JPanel painelRodape = new JPanel(new FlowLayout(FlowLayout.RIGHT, 16, 10));
+        jbtnVoltar = new JButton("Voltar (F4)");
+        jbtnVoltar.setFont(FONTE_BOTAO);
+        jbtnVoltar.setPreferredSize(new Dimension(120, 32));
+        jbtnVoltar.addActionListener(e -> voltar());
+        painelRodape.add(jbtnVoltar);
+        add(painelRodape, BorderLayout.SOUTH);
+
+        configurarAtalhos();
+
+        setSize(440, 280);
+        setLocationRelativeTo(getOwner());
+        setVisible(true);
     }
-  }
 
-  public static void main(String argv[])
-  {
-    try
-    {
-      UIManager.setLookAndFeel("javax.swing.plaf.metal.MetalLookAndFeel");
+    private void configurarAtalhos() {
+        registrarAtalho(KeyEvent.VK_F2, "exportar", this::exportarHistoricos);
+        registrarAtalho(KeyEvent.VK_F8, "exportarF8", this::exportarHistoricos);
+        registrarAtalho(KeyEvent.VK_F4, "voltar", this::voltar);
+        registrarAtalho(KeyEvent.VK_ESCAPE, "voltarEsc", this::voltar);
     }
-    catch(Exception e)
-    {
-    }
-    //........................................
-    final JFrame f = new JFrame("Test SimpleConfirmDialog");
-    f.addWindowListener(new WindowAdapter() 
-    {
-      public void windowClosing(WindowEvent evt) 
-      {
-        System.exit(0);
-      }
-    });
-    JButton button = new JButton("Press for dialog");
-    f.getContentPane().add(button, BorderLayout.CENTER);
-    final Connection con = null;
 
-    button.addActionListener(new java.awt.event.ActionListener() 
-    {
-       public void actionPerformed(ActionEvent evt) 
-       {
-          ExportarHistoricosGui d = new ExportarHistoricosGui(f, "Exportar Historicos",
-                                  "Versao JDialog", con); //"Teste");  
-       }
-    });
-     f.pack();
-     f.setVisible(true);
-    //.........................................
-
-    //ExportarHistoricosGui frame = new ExportarHistoricosGui();
-    //frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-    //frame.setVisible(true);
-  }
-
-  //============================================================================
- 
-  class MyOwnFocusTraversalPolicy extends FocusTraversalPolicy 
-  { 
-       public Component getComponentAfter(Container focusCycleRoot, Component aComponent) 
-       {
-        if(
-             aComponent.equals(jbtnVoltar)             || // F4
-             aComponent.equals(jbtnExportarHistoricos)    // F8
-          )
-        {
-           return ExportarHistoricosGui.this;
-        } 
-        return ExportarHistoricosGui.this;
-     } 
-
-     public Component getComponentBefore(Container focusCycleRoot, Component aComponent) 
-     {
-        if(
-             aComponent.equals(jbtnVoltar)             || // F4
-             aComponent.equals(jbtnExportarHistoricos)    // F8
-          )
-        {
-           return ExportarHistoricosGui.this;
-        } 
-        return ExportarHistoricosGui.this;
-     }
-
-     public Component getDefaultComponent(Container focusCycleRoot) 
-     {
-         return ExportarHistoricosGui.this;
-     } 
-     
-     public Component getLastComponent(Container focusCycleRoot) 
-     {
-       return ExportarHistoricosGui.this; 
-     }
-
-     public Component getFirstComponent(Container focusCycleRoot) 
-     { 
-         return ExportarHistoricosGui.this;
-     }
-
-   }
-
-  //=================================================
-  //=================================================
-//  jbtnExportarHistoricos F8
-//  jbtnVoltar             F4
-
-  private class KeyHandler implements KeyListener
-  {
-    public void keyPressed(KeyEvent event)
-    {
-      int keyCode = event.getKeyCode();
-           if(keyCode == KeyEvent.VK_F4)   {voltar()            ; }
-      else if(keyCode == KeyEvent.VK_F8)   {exportarHistoricos(); }
-    }
-    public void keyReleased(KeyEvent event)
-    {
-    }
-    public void keyTyped(KeyEvent event)
-    {
-    }
-  } //Fim class KeyHandler
-  //-------------------------------------------------------------------
-  //  jbtnVoltar               F4
-  public void voltar()
-  {
-    dispose();  //System.exit(0);
-  }
-  //-------------------------------------------------------------------  
-  //               F8
-  public void exportarHistoricos()
-  {
-    //JOptionPane.showMessageDialog(null,"Apertou F8" );
-    UHistoricos historicos = new UHistoricos(); 
-    historicos.exportarHistoricos(conn);
-  }
-  //-------------------------------------------------------------------  
-
-
-  //=================================================
-
-  //=========================================================
-  public void ativarConexaoFirebirdLancamentos() //Connection con)
-  {
-     //int intErro = 0;
-     try
-     {
-       //...............................................
-       if(conn == null)
-       {
-         //...............................................................
-         try 
-         {
-            ConectarFirebird fireBird  = new ConectarFirebird();
-            conn = fireBird.abrirBD();
-            if(conn == null)
-            {
-              System.out.println("1. UParamVar conn igual null");
+    private void registrarAtalho(int keyCode, String nome, Runnable acao) {
+        getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(KeyStroke.getKeyStroke(keyCode, 0), nome);
+        getRootPane().getActionMap().put(nome, new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                acao.run();
             }
-            else
-            {
-              System.out.println("2. UParamVar conn NOT igual null");
-            }
-         }
-         catch(Exception ex) 
-         {
-           ex.printStackTrace();
-         }
-         //.............................................
-       } 
-       else
-       {
-         //System.out.println("3. UParamVar conn diferente de null");
-       }  //fim if..else
-       //......................................................
-     }  //Fim Try
-     catch(Exception ex)  //SQLException ex) //
-     {
-       System.out.println("(4) SQL Exception... 6. Erro dos Bravos -- UParamVar");
-       ex.printStackTrace();
-     }
-     //--------------------------------------------------------
+        });
+    }
 
-  } //Fim ativarConexaoFirebird
-  //==================================================================
+    public void exportarHistoricos() {
+        int resp = JOptionPane.showConfirmDialog(
+                this,
+                "Deseja exportar todos os registros da tabela Históricos para "
+                        + UExportacao.ARQ_HISTORICOS + "?",
+                "Confirmar Exportação",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.QUESTION_MESSAGE);
+        if (resp != JOptionPane.YES_OPTION) {
+            return;
+        }
 
+        UExportacao.ResultadoExportacao res = exportacao.exportarHistoricos();
+        jlblContagem.setText("Registros atualmente cadastrados em historicos: "
+                + uHistoricos.contarLinhasTabelaHistoricos());
 
+        if (res.sucesso()) {
+            jlblStatus.setForeground(new Color(20, 110, 45));
+            jlblStatus.setText("Exportado: " + res.nomeArquivo() + " (" + res.quantidadeRegistros() + " registro(s))");
+            JOptionPane.showMessageDialog(
+                    this,
+                    res.mensagem()
+                            + "\n\nArquivo: " + res.caminhoCompleto()
+                            + "\nRegistros exportados: " + res.quantidadeRegistros(),
+                    "Exportação Concluída",
+                    JOptionPane.INFORMATION_MESSAGE);
+        } else {
+            jlblStatus.setForeground(new Color(175, 30, 30));
+            jlblStatus.setText("Exportação não concluída.");
+            JOptionPane.showMessageDialog(
+                    this,
+                    res.mensagem(),
+                    "Aviso de Exportação",
+                    JOptionPane.WARNING_MESSAGE);
+        }
+    }
 
+    public void voltar() {
+        dispose();
+    }
 }

@@ -865,87 +865,21 @@ public class ULancamentos {
     // ==================== Exportação / Importação / Conferências ====================
 
     public int exportarTodaTabelaDeLancamentos(Connection con) {
-        String sql = LancamentosTableData.SQL_PADRAO;
-        return exportarConsultaParaArquivo(sql, null, null, null);
+        UExportacao.ResultadoExportacao res = new UExportacao().exportarLancamentosTodaTabela();
+        return res.sucesso() ? 0 : res.codigoErro();
     }
 
     public int exportarLancamentosDeUmPeriodo(
             Connection con, String strDataInicial, String strDataFinal) {
-        String ini = ValidadorData.paraAAAAMMDD(strDataInicial);
-        String fim = ValidadorData.paraAAAAMMDD(strDataFinal);
-        if (ini == null || fim == null || !ValidadorData.isPeriodoValido(ini, fim)) {
-            return 306;
-        }
-        String sql = """
-                SELECT clave, datalancam, debitoreduzido, debitolongo, creditoreduzido, creditolongo,
-                       valordebito, valorcredito, codigohistorico, complemento, naoprimeiraformula,
-                       nomecontadebito, nomecontacredito, textocodigohistorio, valorpartida
-                FROM lancamentos
-                WHERE datalancam >= ? AND datalancam <= ?
-                ORDER BY clave
-                """;
-        return exportarConsultaParaArquivo(sql, ini, fim, null);
+        UExportacao.ResultadoExportacao res = new UExportacao()
+                .exportarLancamentosPeriodo(strDataInicial, strDataFinal);
+        return res.sucesso() ? 0 : res.codigoErro();
     }
 
     public int exportarLancamentoMultiplo(Connection con, String strCodigoNPF) {
         long npf = parseLongSeguro(strCodigoNPF);
-        if (npf <= 0) {
-            return 300;
-        }
-        String sql = """
-                SELECT clave, datalancam, debitoreduzido, debitolongo, creditoreduzido, creditolongo,
-                       valordebito, valorcredito, codigohistorico, complemento, naoprimeiraformula,
-                       nomecontadebito, nomecontacredito, textocodigohistorio, valorpartida
-                FROM lancamentos
-                WHERE naoprimeiraformula = ?
-                ORDER BY clave
-                """;
-        return exportarConsultaParaArquivo(sql, null, null, npf);
-    }
-
-    private int exportarConsultaParaArquivo(
-            String sql, String dataIni, String dataFim, Long npf) {
-        try (Connection conn = SelectApp.connect();
-             BufferedWriter writer = new BufferedWriter(
-                     new FileWriter("Lancamen.txt", StandardCharsets.UTF_8))) {
-            if (conn == null) {
-                return 304;
-            }
-            try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                if (dataIni != null && dataFim != null) {
-                    ps.setString(1, dataIni);
-                    ps.setString(2, dataFim);
-                } else if (npf != null) {
-                    ps.setLong(1, npf);
-                }
-                try (ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) {
-                        String dataExib = ValidadorData.formatarParaExibicao(rs.getString("datalancam"));
-                        String vDeb = formatarValorPartida(rs.getBigDecimal("valordebito"));
-                        String vCred = formatarValorPartida(rs.getBigDecimal("valorcredito"));
-                        writer.write(rs.getLong("clave") + "^"
-                                + dataExib + "^"
-                                + rs.getInt("debitoreduzido") + "^"
-                                + limpar(rs.getString("debitolongo")) + "^"
-                                + rs.getInt("creditoreduzido") + "^"
-                                + limpar(rs.getString("creditolongo")) + "^"
-                                + vDeb + "^"
-                                + vCred + "^"
-                                + rs.getInt("codigohistorico") + "^"
-                                + limpar(rs.getString("complemento")) + "^"
-                                + rs.getLong("naoprimeiraformula") + "^"
-                                + limpar(rs.getString("nomecontadebito")) + "^"
-                                + limpar(rs.getString("nomecontacredito")) + "^"
-                                + limpar(rs.getString("textocodigohistorio")) + "^"
-                                + limpar(rs.getString("valorpartida")) + "\n");
-                    }
-                }
-            }
-            return 0;
-        } catch (IOException | SQLException e) {
-            System.err.println("Erro ao exportar Lancamen.txt: " + e.getMessage());
-            return 304;
-        }
+        UExportacao.ResultadoExportacao res = new UExportacao().exportarLancamentoMultiplo(npf);
+        return res.sucesso() ? 0 : res.codigoErro();
     }
 
     public int importarLancamentos() {
@@ -973,7 +907,8 @@ public class ULancamentos {
                     if (limpa.isEmpty()) {
                         continue;
                     }
-                    String[] p = limpa.split("\\^", -1);
+                    String sep = limpa.contains(";") ? ";" : "\\^";
+                    String[] p = limpa.split(sep, -1);
                     if (p.length < 15) {
                         continue;
                     }

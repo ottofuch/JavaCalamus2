@@ -1155,8 +1155,9 @@ public class UPlanoContas {
     }
 
     public int dunga(Connection con, int intInicialMovimentoFinal, String strComplementoDigitado) {
-        // Mantém assinatura para DungaGui (será detalhado na etapa de Ferramentas/Encerramento)
-        return 0;
+        UExportacao.ResultadoExportacao res = new UExportacao()
+                .exportarDunga(intInicialMovimentoFinal, strComplementoDigitado);
+        return res.sucesso() ? 0 : res.codigoErro();
     }
 
     public int testarGerarPeriodo(Connection con) {
@@ -1235,62 +1236,16 @@ public class UPlanoContas {
         return "";
     }
 
-    // ==================== Exportação e Importação (PlanCont.txt) ====================
+    // ==================== Exportação e Importação (PlanCont.txt / PlanContSaldos.txt) ====================
 
     public int exportarPlanoDeContas(Connection con) {
-        return exportarArquivoPlanoDeContas("PlanCont.txt", false);
+        UExportacao.ResultadoExportacao res = new UExportacao().exportarPlanoDeContasCasoNormal();
+        return res.sucesso() ? 0 : res.codigoErro();
     }
 
     public int exportarPlanoDeContasComSaldos(Connection con) {
-        return exportarArquivoPlanoDeContas("PlanContSaldos.txt", true);
-    }
-
-    private int exportarArquivoPlanoDeContas(String nomeArquivo, boolean incluirSaldos) {
-        if (contarLinhasTabelaPlanoDeContas() < 1) {
-            return 206;
-        }
-        String sql = """
-                SELECT codigoreduzido, TIPODECONTA, CODIGODECLASSIFICACAO, NOMEDACONTA,
-                       SALDOINICIACAO, GRAU, DATAINIC, DATAFIN,
-                       SALDINICDEB, SALDINICCRED, MOVDEB, MOVCRED, SALDFINDEB, SALDFINCRED
-                FROM planodecontas
-                ORDER BY codigoreduzido
-                """;
-        try (Connection conn = SelectApp.connect();
-             BufferedWriter writer = new BufferedWriter(
-                     new FileWriter(nomeArquivo, StandardCharsets.UTF_8))) {
-            if (conn == null) {
-                return 204;
-            }
-            try (PreparedStatement ps = conn.prepareStatement(sql);
-                 ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    StringBuilder sb = new StringBuilder("\" ");
-                    sb.append(rs.getInt("codigoreduzido")).append('^')
-                      .append(PlanoContasDados.normalizarTipoConta(rs.getString("TIPODECONTA"))).append('^')
-                      .append(limpar(rs.getString("CODIGODECLASSIFICACAO"))).append('^')
-                      .append(limpar(rs.getString("NOMEDACONTA"))).append('^')
-                      .append(rs.getInt("SALDOINICIACAO")).append('^')
-                      .append(rs.getInt("GRAU"));
-                    if (incluirSaldos) {
-                        sb.append('^').append(limpar(rs.getString("DATAINIC")))
-                          .append('^').append(limpar(rs.getString("DATAFIN")))
-                          .append('^').append(rs.getBigDecimal("SALDINICDEB"))
-                          .append('^').append(rs.getBigDecimal("SALDINICCRED"))
-                          .append('^').append(rs.getBigDecimal("MOVDEB"))
-                          .append('^').append(rs.getBigDecimal("MOVCRED"))
-                          .append('^').append(rs.getBigDecimal("SALDFINDEB"))
-                          .append('^').append(rs.getBigDecimal("SALDFINCRED"));
-                    }
-                    sb.append("\"\n");
-                    writer.write(sb.toString());
-                }
-            }
-            return 0;
-        } catch (IOException | SQLException e) {
-            System.err.println("Erro ao exportar " + nomeArquivo + ": " + e.getMessage());
-            return 204;
-        }
+        UExportacao.ResultadoExportacao res = new UExportacao().exportarPlanoDeContasCasoEspecial();
+        return res.sucesso() ? 0 : res.codigoErro();
     }
 
     public int importarPlanoDeContas(Connection con) {
@@ -1318,7 +1273,8 @@ public class UPlanoContas {
                     if (limpa.isEmpty()) {
                         continue;
                     }
-                    String[] p = limpa.split("\\^", -1);
+                    String sep = limpa.contains(";") ? ";" : "\\^";
+                    String[] p = limpa.split(sep, -1);
                     int codRed = parseIntSeguro(parte(p, 0));
                     String tipo = PlanoContasDados.normalizarTipoConta(parte(p, 1));
                     String codClassif = parte(p, 2);

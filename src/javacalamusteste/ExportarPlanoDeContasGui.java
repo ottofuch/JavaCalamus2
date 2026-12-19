@@ -1,591 +1,254 @@
 package javacalamusteste;
 
-// ExportarPlanoDeContasGui 23-01-2006 Dialog
-
-import java.awt.*;
-import java.awt.event.*;
-import javax.swing.*;
-import javax.swing.border.*;
-
-//..............................
-import java.util.*;
-import java.io.*;
-import java.text.*;
-import java.util.Date;
-import java.sql.*;
-import javacalamusteste.UParamFix;
-import javax.swing.event.*;
-//..............................
-
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.Frame;
+import java.awt.GridLayout;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
+import java.sql.Connection;
+import javax.swing.AbstractAction;
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.KeyStroke;
+import javax.swing.SwingConstants;
+import javax.swing.border.TitledBorder;
 
 /**
- * <p>Title: </p>
- * <p>Description: </p>
- * <p>Copyright: Copyright (c) 2004</p>
- * <p>Company: </p>
- * @author not attributable
- * @version 1.0
+ * Módulo Folha: Exportar Plano de Contas (Java 17 LTS + Swing puro + H2).
+ *
+ * Disponibiliza 4 botões oficiais (todos usando separador ';'):
+ * - Caso Normal: campos cadastrais de planodecontas, DATAINIC/DATAFIN vazios ("")
+ *   e saldos/movimentos/vazio zerados como 0.0 (PlanCont.txt).
+ * - Caso Especial: todos os campos reais de planodecontas (PlanContSaldos.txt).
+ * - Parâmetros Fixos: conteúdo completo de parametrosfixos (ParamFix.txt).
+ * - Parâmetros Variáveis: conteúdo completo de parametrosvariaveis (ParamVar.txt).
  */
+public class ExportarPlanoDeContasGui extends JDialog {
 
-public class ExportarPlanoDeContasGui extends JDialog //JFrame 
-{
-  JPanel contentPane;
-  JPanel jPanel1 = new JPanel();
-  JPanel jPanel2 = new JPanel();
-  JButton jbtnExportarPlanoDeContas = new JButton();
-  JButton jbtnVoltar = new JButton();
-  JButton jbtnExportarComSaldos = new JButton();
-  JButton jbtnExportarParamtrosFixos = new JButton();
-  JButton jbtnExportarParametrosVariaveis = new JButton();
-  Border border1;
-  TitledBorder titledBorder1;
-  Border border2;
-  TitledBorder titledBorder2;
-  JPanel jPanel3 = new JPanel();
-  Border border3;
-  TitledBorder titledBorder3;
-  JLabel jlblCasoNormal = new JLabel();
-  JLabel jlblCasoEspecial = new JLabel();
+    private static final Color COR_CABECALHO = new Color(34, 74, 108);
+    private static final Color COR_FUNDO_PAINEL = new Color(242, 246, 250);
+    private static final Font FONTE_TITULO = new Font("Dialog", Font.BOLD, 15);
+    private static final Font FONTE_BOTAO = new Font("Dialog", Font.BOLD, 12);
+    private static final Font FONTE_STATUS = new Font("Dialog", Font.PLAIN, 12);
 
-  Connection conn = null;
-  String strMensagem = "";
+    private final UExportacao exportacao = new UExportacao();
 
-  static MyOwnFocusTraversalPolicy newPolicy; 
+    private JButton jbtnCasoNormal;
+    private JButton jbtnCasoEspecial;
+    private JButton jbtnParametrosFixos;
+    private JButton jbtnParametrosVariaveis;
+    private JButton jbtnVoltar;
+    private JLabel jlblStatus;
 
-
-  //==================================
-  public ExportarPlanoDeContasGui(Frame f, String title, String message) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     executarExportarPlanoDeContasGui(conn); 
-  }
-  //-----------------------------------
-  public ExportarPlanoDeContasGui(Frame f, String title, String message, Connection con) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     conn = con;
-     executarExportarPlanoDeContasGui(conn); 
-  }
-  //-----------------------------------
-  public ExportarPlanoDeContasGui(JDialog f, String title, String message, Connection con) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     conn = con;
-     executarExportarPlanoDeContasGui(conn); 
-  }
-  //-------------------------------------
-  public void executarExportarPlanoDeContasGui(Connection con) 
-  {
-    enableEvents(AWTEvent.WINDOW_EVENT_MASK);
-    newPolicy = new MyOwnFocusTraversalPolicy();
-
-    KeyHandler listener = new KeyHandler();
-    this.addKeyListener(listener);
-    this.setFocusable(true);
-
-    Connection conn = null;
-    
-    try  
-    {
-      //JOptionPane.showMessageDialog(null, strMensagem);
-      //---------------------- Acessando o Firebird -----------------------
-      if(conn == null)
-      try 
-      {
-         conn = SelectApp.connect();
-        //ativarConexaoFirebirdLancamentos();
-      }  //Fim Try
-      catch(Exception ex)  //SQLException ex) //
-      {
-        System.out.println("(2) SQL Exception... 6. Erro dos Bravos");
-        ex.printStackTrace();
-      }
-      //--------------------------------------------------------
-      Set forwardKeys = getFocusTraversalKeys( KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
-      Set newForwardKeys = new HashSet(forwardKeys);
-      newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
-      setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
-      this.setFocusTraversalPolicy(newPolicy);
-      //-------------------------------------------------
-
-      jbInit();
-
-      //if(conn == null)
-      // {
-      //   //...............................................................
-      //   try 
-      //  {
-      //      ConectarFirebird fireBird  = new ConectarFirebird();
-      //      conn = fireBird.abrirBD();
-      //      if(conn == null)
-      //      {
-      //        System.out.println("1. GerarDadosBasicosGui conec igual null");
-      //      }
-      //      else
-      //      {
-      //        System.out.println("2. GerarDadosBasicosGui conec NOT igual null");
-      //      }
-      //   }
-      //   catch(Exception ex) 
-      //   {
-      //     ex.printStackTrace();
-      //   }
-      // } 
-      // else
-      // {
-      //   System.out.println("GerarDadosBasicosGui conn diferente de null");
-      // }  //fim if..else
-       //.................................................
-
-       //Set forwardKeys = getFocusTraversalKeys( KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
-       //Set newForwardKeys = new HashSet(forwardKeys);
-       //newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
-       //setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
-       //this.setFocusTraversalPolicy(newPolicy);
-       //.................................................
+    public ExportarPlanoDeContasGui(Frame owner, String title, String message) {
+        super(owner, title == null || title.isBlank() ? "Exportar Plano de Contas" : title, true);
+        inicializarInterface();
     }
-    catch(Exception e) 
-    {
-      e.printStackTrace();
+
+    public ExportarPlanoDeContasGui(Frame owner, String title, String message, Connection con) {
+        this(owner, title, message);
     }
-  }
 
-  //=====================================
-
-  private void jbInit() throws Exception  
-  {
-    contentPane = (JPanel) this.getContentPane();
-
-    border1 = BorderFactory.createEtchedBorder(Color.white,new Color(148, 145, 140));
-//  titledBorder1 = new TitledBorder(border1, " Exportar Contas com Saldos ");
-    titledBorder1 = new TitledBorder(border1, " Exportar Contas com Saldos ",0,0,new java.awt.Font("Dialog", 0, 11)); 
-
-    border2 = BorderFactory.createEtchedBorder(Color.white,new Color(148, 145, 140));
-//  titledBorder2 = new TitledBorder(border2, " Exportar Par�metros ");
-    titledBorder2 = new TitledBorder(border2, " Exportar Par�metros ",0,0,new java.awt.Font("Dialog", 0, 11)); 
-
-    border3 = BorderFactory.createEtchedBorder(Color.white,new Color(148, 145, 140));
-//  titledBorder3 = new TitledBorder(border3," Exportar Plano de Contas ");
-    titledBorder3 = new TitledBorder(border3, " Exportar Plano de Contas ",0,0,new java.awt.Font("Dialog", 0, 11)); 
-
-    contentPane.setLayout(null);
-
-    this.setSize(new Dimension(660, 442));
-    this.setTitle("Exportar Plano de Contas 23-01-2006 Dialog");
-
-    //............................................
-    Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
-    Dimension frameSize = this.getSize();
-    if (frameSize.height > screenSize.height) 
-    {
-      frameSize.height = screenSize.height;
+    public ExportarPlanoDeContasGui(JDialog owner, String title, String message) {
+        super(owner, title == null || title.isBlank() ? "Exportar Plano de Contas" : title, true);
+        inicializarInterface();
     }
-    if (frameSize.width > screenSize.width) 
-    {
-      frameSize.width = screenSize.width;
+
+    public ExportarPlanoDeContasGui(JDialog owner, String title, String message, Connection con) {
+        this(owner, title, message);
     }
-    //this.setLocation(100,100); //(screenSize.width - frameSize.width) / 2, (screenSize.height - frameSize.height) / 2);
-    this.setLocation((screenSize.width - frameSize.width) / 2, (screenSize.height - frameSize.height) / 2);
-    //..........................................................
 
+    private void inicializarInterface() {
+        setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        setResizable(false);
+        setLayout(new BorderLayout(10, 10));
 
-    jPanel1.setBackground(Color.green);
-    jPanel1.setBorder(titledBorder2);
-    jPanel1.setBounds(new Rectangle(319, 60, 272, 127));
-    jPanel1.setLayout(null);
-    jPanel2.setBackground(Color.yellow);
-    jPanel2.setBorder(titledBorder1);
-    jPanel2.setBounds(new Rectangle(50, 244, 227, 102));
-    jPanel2.setLayout(null);
+        // Cabeçalho
+        JPanel painelTopo = new JPanel(new BorderLayout(4, 4));
+        painelTopo.setBackground(COR_CABECALHO);
+        painelTopo.setBorder(BorderFactory.createEmptyBorder(12, 16, 12, 16));
 
-    jbtnExportarPlanoDeContas.setBounds(new Rectangle(16, 58, 194, 25));
-    jbtnExportarPlanoDeContas.setFont(new java.awt.Font("Dialog", 1, 11));
-    jbtnExportarPlanoDeContas.setMargin(new Insets(2, 1, 2, 1));
-    jbtnExportarPlanoDeContas.setText("Exportar Plano deContas F5");
-    jbtnExportarPlanoDeContas.setFocusable(false);
-    jbtnExportarPlanoDeContas.setFont(new java.awt.Font("Dialog", 0, 11));
+        JLabel lblTitulo = new JLabel("Exportar Plano de Contas e Parâmetros", SwingConstants.CENTER);
+        lblTitulo.setFont(FONTE_TITULO);
+        lblTitulo.setForeground(Color.WHITE);
 
-    jbtnVoltar.setBounds(new Rectangle(410, 279, 99, 25));
-    jbtnVoltar.setFont(new java.awt.Font("Dialog", 1, 11));
-    jbtnVoltar.setMargin(new Insets(2, 1, 2, 1));
-    jbtnVoltar.setText("Voltar F4");
-    jbtnVoltar.setFocusable(false);
-    jbtnVoltar.setFont(new java.awt.Font("Dialog", 0, 11));
+        JLabel lblSub = new JLabel(
+                "Separador de campos ';' • Datas AAAAMMDD • Valores em BigDecimal",
+                SwingConstants.CENTER);
+        lblSub.setFont(new Font("Dialog", Font.PLAIN, 12));
+        lblSub.setForeground(new Color(220, 232, 245));
 
-    jbtnExportarComSaldos.setBounds(new Rectangle(23, 57, 181, 25));
-    jbtnExportarComSaldos.setFont(new java.awt.Font("Dialog", 1, 11));
-    jbtnExportarComSaldos.setMargin(new Insets(2, 1, 2, 1));
-    jbtnExportarComSaldos.setText("Exportar com Saldos F8");
-    jbtnExportarComSaldos.setFocusable(false);
-    jbtnExportarComSaldos.setFont(new java.awt.Font("Dialog", 0, 11));
+        painelTopo.add(lblTitulo, BorderLayout.NORTH);
+        painelTopo.add(lblSub, BorderLayout.SOUTH);
+        add(painelTopo, BorderLayout.NORTH);
 
-    jbtnExportarParamtrosFixos.setBounds(new Rectangle(25, 30, 219, 25));
-    jbtnExportarParamtrosFixos.setFont(new java.awt.Font("Dialog", 1, 11));
-    jbtnExportarParamtrosFixos.setMargin(new Insets(2, 1, 2, 1));
-    jbtnExportarParamtrosFixos.setText("Exportar Par�metros Fixos F6");
-    jbtnExportarParamtrosFixos.setFocusable(false);
-    jbtnExportarParamtrosFixos.setFont(new java.awt.Font("Dialog", 0, 11));
+        // Painel central com os 4 botões
+        JPanel painelCentro = new JPanel(new BorderLayout(8, 8));
+        painelCentro.setBorder(BorderFactory.createEmptyBorder(6, 18, 6, 18));
 
-    jbtnExportarParametrosVariaveis.setBounds(new Rectangle(24, 70, 224, 28));
-    jbtnExportarParametrosVariaveis.setFont(new java.awt.Font("Dialog", 1, 11));
-    jbtnExportarParametrosVariaveis.setMargin(new Insets(2, 1, 2, 1));
-    jbtnExportarParametrosVariaveis.setText("Exportar Par�metros Vari�veis F7");
-    jbtnExportarParametrosVariaveis.setFocusable(false);
-    jbtnExportarParametrosVariaveis.setFont(new java.awt.Font("Dialog", 0, 11));
+        JPanel painelBotoes = new JPanel(new GridLayout(4, 1, 8, 8));
+        painelBotoes.setBackground(COR_FUNDO_PAINEL);
+        painelBotoes.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createTitledBorder(
+                        BorderFactory.createEtchedBorder(),
+                        " Opções de Exportação ",
+                        TitledBorder.LEFT,
+                        TitledBorder.TOP,
+                        new Font("Dialog", Font.BOLD, 12)),
+                BorderFactory.createEmptyBorder(10, 14, 10, 14)));
 
-    jPanel3.setBackground(Color.green);
-    jPanel3.setBorder(titledBorder3);
-    jPanel3.setBounds(new Rectangle(50, 57, 227, 134));
-    jPanel3.setLayout(null);
+        jbtnCasoNormal = criarBotao("Caso Normal — Cadastral sem Saldos (F2)");
+        jbtnCasoNormal.setToolTipText(
+                "Exporta PlanCont.txt com campos cadastrais, DATAINIC/DATAFIN vazios e saldos/vazio = 0.0");
 
-    jlblCasoNormal.setFont(new java.awt.Font("Dialog", 1, 11));
-    jlblCasoNormal.setHorizontalAlignment(SwingConstants.CENTER);
-    jlblCasoNormal.setText("Caso Normal");
-    jlblCasoNormal.setBounds(new Rectangle(47, 31, 134, 12));
-    jlblCasoNormal.setFont(new java.awt.Font("Dialog", 0, 11));
+        jbtnCasoEspecial = criarBotao("Caso Especial — Todos os Campos Reais (F3)");
+        jbtnCasoEspecial.setToolTipText(
+                "Exporta PlanContSaldos.txt com todos os campos reais da tabela planodecontas");
 
-    jlblCasoEspecial.setFont(new java.awt.Font("Dialog", 1, 11));
-    jlblCasoEspecial.setHorizontalAlignment(SwingConstants.CENTER);
-    jlblCasoEspecial.setText("Caso Especial");
-    jlblCasoEspecial.setBounds(new Rectangle(44, 28, 138, 12));
-    jlblCasoEspecial.setFont(new java.awt.Font("Dialog", 0, 11));
+        jbtnParametrosFixos = criarBotao("Parâmetros Fixos (F5)");
+        jbtnParametrosFixos.setToolTipText("Exporta ParamFix.txt com todos os campos de parametrosfixos");
 
-    contentPane.add(jPanel2, null);
-    jPanel2.add(jbtnExportarComSaldos, null);
-    jPanel2.add(jlblCasoEspecial, null);
-    jPanel1.add(jbtnExportarParamtrosFixos, null);
-    jPanel1.add(jbtnExportarParametrosVariaveis, null);
-    contentPane.add(jPanel3, null);
-    jPanel3.add(jbtnExportarPlanoDeContas, null);
-    jPanel3.add(jlblCasoNormal, null);
-    contentPane.add(jbtnVoltar, null);
-    contentPane.add(jPanel1, null);
+        jbtnParametrosVariaveis = criarBotao("Parâmetros Variáveis (F6)");
+        jbtnParametrosVariaveis.setToolTipText("Exporta ParamVar.txt com todos os campos de parametrosvariaveis");
 
-    //.......................................
-    //this.setVisible(true);
+        jbtnCasoNormal.addActionListener(e -> exportarCasoNormal());
+        jbtnCasoEspecial.addActionListener(e -> exportarCasoEspecial());
+        jbtnParametrosFixos.addActionListener(e -> exportarParametrosFixos());
+        jbtnParametrosVariaveis.addActionListener(e -> exportarParametrosVariaveis());
 
+        painelBotoes.add(jbtnCasoNormal);
+        painelBotoes.add(jbtnCasoEspecial);
+        painelBotoes.add(jbtnParametrosFixos);
+        painelBotoes.add(jbtnParametrosVariaveis);
 
-    jbtnVoltar.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-        voltar(); 
-        //dispose();  //System.exit(0);
-      }
-    });
-    //.......................................
-    jbtnExportarPlanoDeContas.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-        jbtnExportarPlanoDeContas_actionPerformed(ev);
-      }
-    });
-    //.......................................
-    jbtnExportarParametrosVariaveis.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-        jbtnExportarParametrosVariaveis_actionPerformed(ev);
-      }
-    });
-    //.......................................
-    jbtnExportarParamtrosFixos.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-        jbtnExportarParamtrosFixos_actionPerformed(ev);
-      }
-    });
-    //.......................................
+        jlblStatus = new JLabel("Pronto para exportar.", SwingConstants.LEFT);
+        jlblStatus.setFont(FONTE_STATUS);
+        jlblStatus.setForeground(new Color(45, 70, 95));
+        jlblStatus.setBorder(BorderFactory.createEmptyBorder(4, 4, 2, 4));
 
-    jbtnExportarComSaldos.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-        jbtnExportarComSaldos_actionPerformed(ev);
-      }
-    });
-    //.......................................
-    this.setVisible(true);
+        painelCentro.add(painelBotoes, BorderLayout.CENTER);
+        painelCentro.add(jlblStatus, BorderLayout.SOUTH);
+        add(painelCentro, BorderLayout.CENTER);
 
-  } //Fim jbInit
+        // Rodapé
+        JPanel painelRodape = new JPanel(new FlowLayout(FlowLayout.RIGHT, 16, 10));
+        jbtnVoltar = new JButton("Voltar (F4)");
+        jbtnVoltar.setFont(FONTE_BOTAO);
+        jbtnVoltar.setPreferredSize(new Dimension(120, 32));
+        jbtnVoltar.addActionListener(e -> voltar());
+        painelRodape.add(jbtnVoltar);
+        add(painelRodape, BorderLayout.SOUTH);
 
-  //=============================================== 01110
-  void jbtnExportarPlanoDeContas_actionPerformed(ActionEvent ev)
-  { //ok
-    Runnable updater = new Runnable()
-    {
-      public void run()
-      {
-        exportarPlanoDeContas();     
-        //UPlanoContas planodecontas = new UPlanoContas(); 
-        //planodecontas.exportarPlanoDeContas(conn);
-      }
-    };
-    SwingUtilities.invokeLater(updater);
-  }
-  //===============================================
-  void jbtnExportarParametrosVariaveis_actionPerformed(ActionEvent ev)
-  { //ok
-    Runnable updater = new Runnable()
-    {
-      public void run()
-      {
-        exportarParametrosVariaveis();
-        //UParamVar paramvar = new UParamVar(); 
-        //paramvar.exportarParametrosVariaveis(conn);
-      }
-    };
-    SwingUtilities.invokeLater(updater);
-  }
-  //===============================================
-  void jbtnExportarParamtrosFixos_actionPerformed(ActionEvent ev)
-  { //ok
-    Runnable updater = new Runnable()
-    {
-      public void run()
-      {
-        exportarParamtrosFixos();
-        //UParamFix paramfix = new UParamFix(); 
-        //paramfix.exportarParametrosFixos(conn);
-      }
-    };
-    SwingUtilities.invokeLater(updater);
-  }
-  //===============================================
-  void jbtnExportarComSaldos_actionPerformed(ActionEvent ev)
-  { //ok
-    Runnable updater = new Runnable()
-    {
-      public void run()
-      {
-        exportarComSaldos();
-        //UPlanoContas planodecontas = new UPlanoContas(); 
-        //planodecontas.exportarPlanoDeContasComSaldos(conn);
-      }
-    };
-    SwingUtilities.invokeLater(updater);
-  }
-  //===============================================
+        configurarAtalhos();
 
-
-
-
-
-  //Overridden so we can exit when window is closed
-  protected void processWindowEvent(WindowEvent e) {
-    super.processWindowEvent(e);
-    if (e.getID() == WindowEvent.WINDOW_CLOSING) {
-      System.exit(0);
+        setSize(470, 375);
+        setLocationRelativeTo(getOwner());
+        setVisible(true);
     }
-  }
 
-  public static void main(String argv[])
-  {
-    try
-    {
-      UIManager.setLookAndFeel("javax.swing.plaf.metal.MetalLookAndFeel");
+    private JButton criarBotao(String texto) {
+        JButton btn = new JButton(texto);
+        btn.setFont(FONTE_BOTAO);
+        btn.setPreferredSize(new Dimension(360, 36));
+        btn.setFocusPainted(false);
+        return btn;
     }
-    catch(Exception e)
-    {
+
+    private void configurarAtalhos() {
+        registrarAtalho(KeyEvent.VK_F2, "casoNormal", this::exportarCasoNormal);
+        registrarAtalho(KeyEvent.VK_F3, "casoEspecial", this::exportarCasoEspecial);
+        registrarAtalho(KeyEvent.VK_F5, "paramFixos", this::exportarParametrosFixos);
+        registrarAtalho(KeyEvent.VK_F6, "paramVariaveis", this::exportarParametrosVariaveis);
+        registrarAtalho(KeyEvent.VK_F4, "voltar", this::voltar);
+        registrarAtalho(KeyEvent.VK_ESCAPE, "voltarEsc", this::voltar);
     }
-    //........................................
-    final JFrame f = new JFrame("Test SimpleConfirmDialog");
-    f.addWindowListener(new WindowAdapter() 
-    {
-      public void windowClosing(WindowEvent evt) 
-      {
-        System.exit(0);
-      }
-    });
-    JButton button = new JButton("Press for dialog");
-    f.getContentPane().add(button, BorderLayout.CENTER);
-    final Connection con = null;
 
-    button.addActionListener(new java.awt.event.ActionListener() 
-    {
-       public void actionPerformed(ActionEvent evt) 
-       {
-          ExportarPlanoDeContasGui d = new ExportarPlanoDeContasGui(f, "Exportar Plano De Contas",
-                                  "Versao JDialog", con); //"Teste");  
-       }
-    });
-     f.pack();
-     f.setVisible(true);
-    //.........................................
-
-    //ExportarPlanoDeContasGui frame = new ExportarPlanoDeContasGui();
-    //frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-    //frame.setVisible(true);
-  }
-
-  //============================================================================
- 
-  class MyOwnFocusTraversalPolicy extends FocusTraversalPolicy 
-  { 
-
-       public Component getComponentAfter(Container focusCycleRoot, Component aComponent) 
-       {
-        if(
-             aComponent.equals(jbtnVoltar)                      || // F4
-             aComponent.equals(jbtnExportarPlanoDeContas)        || // F5
-             aComponent.equals(jbtnExportarParamtrosFixos)      || // F6
-             aComponent.equals(jbtnExportarParametrosVariaveis) || // F7
-             aComponent.equals(jbtnExportarComSaldos)              // F8
-          )
-        {
-           return ExportarPlanoDeContasGui.this;
-        } 
-        return ExportarPlanoDeContasGui.this;
-     } 
-
-     public Component getComponentBefore(Container focusCycleRoot, Component aComponent) 
-     {
-        if(
-             aComponent.equals(jbtnVoltar)                      || // F4
-             aComponent.equals(jbtnExportarPlanoDeContas)        || // F5
-             aComponent.equals(jbtnExportarParamtrosFixos)      || // F6
-             aComponent.equals(jbtnExportarParametrosVariaveis) || // F7
-             aComponent.equals(jbtnExportarComSaldos)              // F8
-          )
-        {
-           return ExportarPlanoDeContasGui.this;
-        } 
-        return ExportarPlanoDeContasGui.this;
-     }
-
-     public Component getDefaultComponent(Container focusCycleRoot) 
-     {
-         return ExportarPlanoDeContasGui.this;
-     } 
-     
-     public Component getLastComponent(Container focusCycleRoot) 
-     {
-       return ExportarPlanoDeContasGui.this; 
-     }
-
-     public Component getFirstComponent(Container focusCycleRoot) 
-     { 
-         return ExportarPlanoDeContasGui.this;
-     }
-
-   }
-
-  //=================================================
-  //=================================================
-
-  private class KeyHandler implements KeyListener
-  {
-    public void keyPressed(KeyEvent event)
-    {
-      int keyCode = event.getKeyCode();
-           if(keyCode == KeyEvent.VK_F4)   {voltar()                     ; }
-      else if(keyCode == KeyEvent.VK_F5)   {exportarPlanoDeContas()      ; }
-      else if(keyCode == KeyEvent.VK_F6)   {exportarParamtrosFixos()     ; }
-      else if(keyCode == KeyEvent.VK_F7)   {exportarParametrosVariaveis(); }
-      else if(keyCode == KeyEvent.VK_F8)   {exportarComSaldos()          ; }
-    }
-    public void keyReleased(KeyEvent event)
-    {
-    }
-    public void keyTyped(KeyEvent event)
-    {
-       //JOptionPane.showMessageDialog(null,"Algo est� sendo preenchido " );
-    }
-  } //Fim class KeyHandler
-  //-------------------------------------------------------------------
-  //  jbtnVoltar               F4
-  public void voltar()
-  {
-    dispose();  //System.exit(0);
-  }
-  //----------------------------------------------------------
-  //                      F5
-  public void exportarPlanoDeContas()
-  {
-    //JOptionPane.showMessageDialog(null,"Apertou F5" );
-    UPlanoContas planodecontas = new UPlanoContas(); 
-    planodecontas.exportarPlanoDeContas(conn);
-  }
-  //-------------------------------------------------------------------  
-  //               F6
-  public void exportarParamtrosFixos()
-  {
-    //JOptionPane.showMessageDialog(null,"Apertou F6" );
-    UParamFix paramfix = new UParamFix(); 
-    paramfix.exportarParametrosFixos(conn);
-  }
-  //-------------------------------------------------------------------  
-  //               F7
-  public void exportarParametrosVariaveis()
-  {
-    //JOptionPane.showMessageDialog(null,"Apertou F7" );
-    UParamVar paramvar = new UParamVar(); 
-    paramvar.exportarParametrosVariaveis(conn);
-  }
-  //-------------------------------------------------------------------  
-  //               F8
-  public void exportarComSaldos()
-  {
-    //JOptionPane.showMessageDialog(null,"Apertou F8" );
-    UPlanoContas planodecontas = new UPlanoContas(); 
-    planodecontas.exportarPlanoDeContasComSaldos(conn);
-  }
-  //-------------------------------------------------------------------  
-
-
-  //=================================================
-
-
-  //=========================================================
-  public void ativarConexaoFirebirdLancamentos() //Connection con)
-  {
-     //int intErro = 0;
-     try
-     {
-       //...............................................
-       if(conn == null)
-       {
-         //...............................................................
-         try 
-         {
-            ConectarFirebird fireBird  = new ConectarFirebird();
-            conn = fireBird.abrirBD();
-            if(conn == null)
-            {
-              System.out.println("1. UParamVar conn igual null");
+    private void registrarAtalho(int keyCode, String nome, Runnable acao) {
+        getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(KeyStroke.getKeyStroke(keyCode, 0), nome);
+        getRootPane().getActionMap().put(nome, new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                acao.run();
             }
-            else
-            {
-              System.out.println("2. UParamVar conn NOT igual null");
-            }
-         }
-         catch(Exception ex) 
-         {
-           ex.printStackTrace();
-         }
-         //.............................................
-       } 
-       else
-       {
-         //System.out.println("3. UParamVar conn diferente de null");
-       }  //fim if..else
-       //......................................................
-     }  //Fim Try
-     catch(Exception ex)  //SQLException ex) //
-     {
-       System.out.println("(4) SQL Exception... 6. Erro dos Bravos -- UParamVar");
-       ex.printStackTrace();
-     }
-     //--------------------------------------------------------
+        });
+    }
 
-  } //Fim ativarConexaoFirebird
-  //==================================================================
+    // ==================== Ações dos 4 Botões ====================
 
+    public void exportarCasoNormal() {
+        if (!confirmar("Deseja exportar o Plano de Contas (Caso Normal) para "
+                + UExportacao.ARQ_PLANO_NORMAL + "?")) {
+            return;
+        }
+        exibirResultado(exportacao.exportarPlanoDeContasCasoNormal());
+    }
 
+    public void exportarCasoEspecial() {
+        if (!confirmar("Deseja exportar o Plano de Contas completo (Caso Especial) para "
+                + UExportacao.ARQ_PLANO_ESPECIAL + "?")) {
+            return;
+        }
+        exibirResultado(exportacao.exportarPlanoDeContasCasoEspecial());
+    }
 
+    public void exportarParametrosFixos() {
+        if (!confirmar("Deseja exportar os Parâmetros Fixos para "
+                + UExportacao.ARQ_PARAM_FIXOS + "?")) {
+            return;
+        }
+        exibirResultado(exportacao.exportarParametrosFixos());
+    }
+
+    public void exportarParametrosVariaveis() {
+        if (!confirmar("Deseja exportar os Parâmetros Variáveis para "
+                + UExportacao.ARQ_PARAM_VAR + "?")) {
+            return;
+        }
+        exibirResultado(exportacao.exportarParametrosVariaveis());
+    }
+
+    public void voltar() {
+        dispose();
+    }
+
+    private boolean confirmar(String pergunta) {
+        return JOptionPane.showConfirmDialog(
+                this,
+                pergunta,
+                "Confirmar Exportação",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.QUESTION_MESSAGE) == JOptionPane.YES_OPTION;
+    }
+
+    private void exibirResultado(UExportacao.ResultadoExportacao res) {
+        if (res.sucesso()) {
+            jlblStatus.setForeground(new Color(20, 110, 45));
+            jlblStatus.setText("Exportado: " + res.nomeArquivo() + " (" + res.quantidadeRegistros() + " registro(s))");
+            JOptionPane.showMessageDialog(
+                    this,
+                    res.mensagem()
+                            + "\n\nArquivo: " + res.caminhoCompleto()
+                            + "\nRegistros exportados: " + res.quantidadeRegistros(),
+                    "Exportação Concluída",
+                    JOptionPane.INFORMATION_MESSAGE);
+        } else {
+            jlblStatus.setForeground(new Color(175, 30, 30));
+            jlblStatus.setText("Falha na exportação (" + res.nomeArquivo() + ").");
+            JOptionPane.showMessageDialog(
+                    this,
+                    res.mensagem(),
+                    "Aviso de Exportação",
+                    JOptionPane.WARNING_MESSAGE);
+        }
+    }
 }

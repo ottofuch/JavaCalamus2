@@ -1,915 +1,517 @@
 package javacalamusteste;
 
-//DungaGui 23-01-2006 Dialog
-
-import java.awt.*;
-import java.awt.event.*;
-import javax.swing.*;
-import javax.swing.border.*;
-
-import java.util.*;
-import java.io.*;
-import java.text.*;
-import java.util.Date;
-import java.sql.*;
-
-import javax.swing.event.*;
-import javax.swing.table.*;
-
-
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Cursor;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.Frame;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.GridLayout;
+import java.awt.Insets;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.SQLException;
+import javax.swing.AbstractAction;
+import javax.swing.BorderFactory;
+import javax.swing.ButtonGroup;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JRadioButton;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
+import javax.swing.JTextArea;
+import javax.swing.JTextField;
+import javax.swing.KeyStroke;
+import javax.swing.SwingConstants;
+import javax.swing.border.TitledBorder;
+import javax.swing.table.DefaultTableCellRenderer;
+import javax.swing.table.TableColumn;
 
 /**
- * <p>Title: </p>
- * <p>Description: </p>
- * <p>Copyright: Copyright (c) 2004</p>
- * <p>Company: </p>
- * @author not attributable
- * @version 1.0
+ * Módulo Folha: Exportar Dunga — Saldo Inicial / Movimento / Saldo Final
+ * (Java 17 LTS + Swing puro + H2 + BigDecimal).
+ *
+ * - Exibe no topo à esquerda a Data Inicial e a Data Final do período atual.
+ * - Ao lado, três JRadioButton em ButtonGroup: Saldo Inicial, Movimento e Saldo Final
+ *   (padrão usual: Saldo Final, para inicializar o exercício seguinte).
+ * - Campo de texto para informar o Complemento (até 70 caracteres) gravado em todos os registros exportados.
+ * - Gera DungInic.txt, DungMov.txt ou DungFin.txt com separador ';' e datas AAAAMMDD.
  */
+public class DungaGui extends JDialog {
 
-public class DungaGui extends JDialog //JFrame 
-{
-  String strDataInicial = "";
-  String strDataFinal   = "";
-  String strConsultaSQL = "";
-  protected JTable       m_table;
-  PlanoDeContasTableData m_data;
-  protected JLabel m_title;
-  String strTextoDoComplemento = ""; // m�ximo 70 caracteres
+    private static final Color COR_CABECALHO = new Color(34, 74, 108);
+    private static final Color COR_PAINEL_DATAS = new Color(234, 246, 236);
+    private static final Color COR_PAINEL_OPCOES = new Color(234, 246, 250);
+    private static final Color COR_PAINEL_INFO = new Color(248, 249, 252);
+    private static final Font FONTE_TITULO = new Font("Dialog", Font.BOLD, 15);
+    private static final Font FONTE_BOTAO = new Font("Dialog", Font.BOLD, 12);
 
+    private final UExportacao exportacao = new UExportacao();
 
-  JPanel contentPane;
-  JPanel jpnlDatasDoPeriodo = new JPanel();
-  JPanel jpnlExportar = new JPanel();
-  JPanel jpnlArquivosGerados = new JPanel();
-  JScrollPane jscrollpps = new JScrollPane(); // jscrollpps
-  JLabel jlblSaldoEscolhido = new JLabel();
-  Border border1;
-  JLabel jlblDigiteAquiOTextoDoComplemento = new JLabel();
-  JTextField jtxfTextoDoComplemento = new JTextField();
-  JButton jbtnVoltar = new JButton();
-  Border border2;
-  TitledBorder titledBorder1;
-  Border border3;
-  TitledBorder titledBorder2;
-  Border border4;
-  JTextPane jtxpArquivosGerados  = new JTextPane();
-  JLabel jlblDataInicial         = new JLabel();
-  JTextField jtxfDataInicial     = new JTextField();
-  JLabel jlblDataFinal           = new JLabel();
-  JTextField jtxfDataFinal       = new JTextField();
-  JRadioButton jrbtnSaldoInicial = new JRadioButton();
-  JButton jbtnAtivar             = new JButton();
-  JRadioButton jrbtnMovimento    = new JRadioButton();
-  JRadioButton jrbtnSaldoFinal   = new JRadioButton();
-  JLabel jlblTabelaDeContas      = new JLabel();
-  final ButtonGroup group        = new ButtonGroup();
+    private JTextField jtxfDataInicial;
+    private JTextField jtxfDataFinal;
+    private JLabel jlblSaldoEscolhido;
 
-//  jrbtnSaldoInicial I
-//  jrbtnMovimento    M
-//  jrbtnSaldoFinal   F
+    private ButtonGroup grupoOpcoes;
+    private JRadioButton jrbtnSaldoInicial;
+    private JRadioButton jrbtnMovimento;
+    private JRadioButton jrbtnSaldoFinal;
 
+    private JTextField jtxfComplemento;
+    private JButton jbtnAtivar;
+    private JButton jbtnVoltar;
+    private JLabel jlblStatus;
 
-  private Action SaldoInicial = new SaldoInicial();
-  private Action Movimento    = new Movimento();
-  private Action SaldoFinal   = new SaldoFinal();
+    private PlanoDeContasTableData tableModel;
+    private JTable tabelaContas;
 
-  Connection conn = null;
-  String strMensagem = "";
-
-  static MyOwnFocusTraversalPolicy newPolicy; 
-
-  //==================================================
-  public DungaGui(Frame f, String title, String message) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     executarDungaGui(conn); 
-  }
-  //--------------------------------------------------
-  public DungaGui(Frame f, String title, String message, Connection con) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     conn = con;
-     executarDungaGui(conn); 
-  }
-  //--------------------------------------------------
-  public DungaGui(JDialog f, String title, String message, Connection con) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     conn = con;
-     executarDungaGui(conn); 
-  }
-  //--------------------------------------------------
-  public void executarDungaGui(Connection con) 
-  {
-      Connection conn = null;
-    enableEvents(AWTEvent.WINDOW_EVENT_MASK);
-    newPolicy = new MyOwnFocusTraversalPolicy();
-
-    KeyHandler listener = new KeyHandler();
-    this.addKeyListener(listener);
-    this.setFocusable(true);
-
-    try 
-    {
-      //JOptionPane.showMessageDialog(null, strMensagem);
-      //---------------------- Acessando o Firebird -----------------------
-      if(conn == null)
-      try 
-      {
-          conn = SelectApp.connect();
-        //ativarConexaoFirebirdLancamentos();
-      }  //Fim Try
-      catch(Exception ex)  //SQLException ex) //
-      {
-        System.out.println("(2) SQL Exception... 6. Erro dos Bravos");
-        ex.printStackTrace();
-      }
-      //--------------------------------------------------------
-      Set forwardKeys = getFocusTraversalKeys( KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
-      Set newForwardKeys = new HashSet(forwardKeys);
-      newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
-      setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
-      this.setFocusTraversalPolicy(newPolicy);
-      //-------------------------------------------------
-
-      jbInit();
-      jtxfTextoDoComplemento.requestFocus();
-
-      //if(conn == null)
-      // {
-      //   //...............................................................
-      //   try 
-      //   {
-      //      ConectarFirebird fireBird  = new ConectarFirebird();
-      //      conn = fireBird.abrirBD();
-      //      if(conn == null)
-      //      {
-      //        System.out.println("1. GerarDadosBasicosGui conec igual null");
-      //      }
-      //      else
-      //      {
-      //        System.out.println("2. GerarDadosBasicosGui conec NOT igual null");
-      //      }
-      //   }
-      //   catch(Exception ex) 
-      //   {
-      //     ex.printStackTrace();
-      //   }
-      // } 
-      // else
-      // {
-      //   System.out.println("GerarDadosBasicosGui conn diferente de null");
-      // }  //fim if..else
-       //.................................................
-
-/*
-      //...................................................
-
-         strConsultaSQL = "SELECT * from planodecontas where tipodeconta = 'A'";
-         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-         try
-         {
-           m_data.retrieveDataPCLTD(strConsultaSQL, conn);
-         }
-         catch(Exception ex)
-         {
-           JOptionPane.showMessageDialog(DungaGui.this, "Error retrieving data: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-         }
-
-         setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-         //JOptionPane.showMessageDialog(MostrarPlanoDeContasGui.this, "Ponto 3" , "Error", JOptionPane.ERROR_MESSAGE);
-
-         m_table.tableChanged(new TableModelEvent(m_data));
-        //.............................
-        UPlanoContas planodecontas = new UPlanoContas();
-        strDataInicial = planodecontas.obterDataInicial(conn,"/");
-        jtxfDataInicial.setText(strDataInicial.trim());
-
-        strDataFinal   = planodecontas.obterDataFinal(conn,"/");
-        jtxfDataFinal.setText(strDataFinal.trim());
-        //.............................
-*/
-       //Set forwardKeys = getFocusTraversalKeys( KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
-       //Set newForwardKeys = new HashSet(forwardKeys);
-       //newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
-       //setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
-       //this.setFocusTraversalPolicy(newPolicy);
-       //.................................................
-
-    }
-    catch(Exception e) 
-    {
-      e.printStackTrace();
+    public DungaGui(Frame owner, String title, String message) {
+        super(owner, title == null || title.isBlank() ? "Exportar Dunga" : title, true);
+        inicializarInterface();
     }
 
-
-
-
-  }
- 
-  //==================================================  
-  private void jbInit() throws Exception  
-  {
-    contentPane = (JPanel) this.getContentPane();
-
-    jtxfDataFinal.setText("00-00-0000");
-    jtxfDataFinal.setBounds(new Rectangle(26, 83, 104, 21));
-    jtxfDataFinal.setFocusable(false);
-    jtxfDataFinal.setBackground(Color.orange);
-
-    jlblDataFinal.setFont(new java.awt.Font("Dialog", 1, 11));
-    jlblDataFinal.setText("Data Final");
-    jlblDataFinal.setBounds(new Rectangle(16, 63, 110, 15));
-    jlblDataFinal.setFont(new java.awt.Font("Dialog", 0, 11));
-
-    border1 = BorderFactory.createBevelBorder(BevelBorder.LOWERED,Color.white,Color.white,new Color(103, 101, 98),new Color(148, 145, 140));
-
-    border2 = BorderFactory.createEtchedBorder(Color.white,new Color(148, 145, 140));
-//  titledBorder1 = new TitledBorder(border2, " Datas do Per�odo ");
-    titledBorder1 = new TitledBorder(border2, " Datas do Per�odo ",0,0,new java.awt.Font("Dialog", 0, 11)); 
-
-    border3 = BorderFactory.createEtchedBorder(Color.white,new Color(148, 145, 140));
-//  titledBorder2 = new TitledBorder(border3," Exportar");
-    titledBorder2 = new TitledBorder(border3, " Exportar ",0,0,new java.awt.Font("Dialog", 0, 11)); 
-
-    border4 = new EtchedBorder(EtchedBorder.RAISED,Color.white,new Color(148, 145, 140));
-    contentPane.setLayout(null);
-
-    this.setSize(new Dimension(717, 424));
-    this.setTitle("Dunga: Exportar Saldo Inicial, ou Movimento, ou Saldo Final  23-01-2006 Dialog");
-
-    //............................................
-    Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
-    Dimension frameSize = this.getSize();
-    if (frameSize.height > screenSize.height) 
-    {
-      frameSize.height = screenSize.height;
+    public DungaGui(Frame owner, String title, String message, Connection con) {
+        this(owner, title, message);
     }
-    if (frameSize.width > screenSize.width) 
-    {
-      frameSize.width = screenSize.width;
+
+    public DungaGui(JDialog owner, String title, String message) {
+        super(owner, title == null || title.isBlank() ? "Exportar Dunga" : title, true);
+        inicializarInterface();
     }
-    //this.setLocation(100,100); //(screenSize.width - frameSize.width) / 2, (screenSize.height - frameSize.height) / 2);
-    this.setLocation((screenSize.width - frameSize.width) / 2, (screenSize.height - frameSize.height) / 2);
-    //..........................................................
 
+    public DungaGui(JDialog owner, String title, String message, Connection con) {
+        this(owner, title, message);
+    }
 
-    jpnlDatasDoPeriodo.setBackground(Color.green);
-    jpnlDatasDoPeriodo.setBorder(titledBorder1);
-    jpnlDatasDoPeriodo.setBounds(new Rectangle(19, 19, 149, 121));
-    jpnlDatasDoPeriodo.setLayout(null);
-    jpnlExportar.setBackground(Color.cyan);
-    jpnlExportar.setBorder(titledBorder2);
-    jpnlExportar.setBounds(new Rectangle(213, 18, 148, 158));
-    jpnlExportar.setLayout(null);
-    jpnlArquivosGerados.setBorder(border4);
-    jpnlArquivosGerados.setBounds(new Rectangle(400, 11, 276, 177));
-    jpnlArquivosGerados.setLayout(null);
-    jscrollpps.setBounds(new Rectangle(19, 248, 657, 121));
+    private void inicializarInterface() {
+        setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        setResizable(true);
+        setLayout(new BorderLayout(8, 8));
 
-    jlblSaldoEscolhido.setFont(new java.awt.Font("Dialog", 1, 13));
-    jlblSaldoEscolhido.setForeground(Color.blue);
-    jlblSaldoEscolhido.setBorder(border1);
-    jlblSaldoEscolhido.setHorizontalAlignment(SwingConstants.CENTER);
-    jlblSaldoEscolhido.setText("SALDO FINAL");
-    jlblSaldoEscolhido.setBounds(new Rectangle(20, 150, 141, 27));
+        // Cabeçalho
+        JPanel painelTopo = new JPanel(new BorderLayout(4, 4));
+        painelTopo.setBackground(COR_CABECALHO);
+        painelTopo.setBorder(BorderFactory.createEmptyBorder(10, 16, 10, 16));
 
-    jlblDigiteAquiOTextoDoComplemento.setFont(new java.awt.Font("Dialog", 1, 11));
-    jlblDigiteAquiOTextoDoComplemento.setText("Digite aqu� o Texto do Complemento (at� 70 caracteres) F12");
-    jlblDigiteAquiOTextoDoComplemento.setBounds(new Rectangle(20, 181, 350, 17));
-    jlblDigiteAquiOTextoDoComplemento.setFont(new java.awt.Font("Dialog", 0, 11));
+        JLabel lblTitulo = new JLabel(
+                "Exportar Dunga — Saldo Inicial / Movimento / Saldo Final", SwingConstants.CENTER);
+        lblTitulo.setFont(FONTE_TITULO);
+        lblTitulo.setForeground(Color.WHITE);
 
-    jtxfTextoDoComplemento.setText("");
-    jtxfTextoDoComplemento.setBounds(new Rectangle(21, 197, 465, 24));
+        JLabel lblSub = new JLabel(
+                "Exporta saldos/movimentos das contas analíticas no formato de lançamentos (separador ';', datas AAAAMMDD)",
+                SwingConstants.CENTER);
+        lblSub.setFont(new Font("Dialog", Font.PLAIN, 12));
+        lblSub.setForeground(new Color(220, 232, 245));
 
-    jbtnVoltar.setBounds(new Rectangle(545, 197, 73, 25));
-    jbtnVoltar.setFont(new java.awt.Font("Dialog", 1, 11));
-    jbtnVoltar.setMargin(new Insets(2, 1, 2, 1));
-    jbtnVoltar.setText("Voltar F4");
-    jbtnVoltar.setFocusable(false);
-    jbtnVoltar.setFont(new java.awt.Font("Dialog", 0, 11));
+        painelTopo.add(lblTitulo, BorderLayout.NORTH);
+        painelTopo.add(lblSub, BorderLayout.SOUTH);
+        add(painelTopo, BorderLayout.NORTH);
 
-    jtxpArquivosGerados.setForeground(Color.blue);                                                                      //"\n" +            
-    jtxpArquivosGerados.setText("   Arquivos Gerados:\n" + "       DunigInic.txt\n" + "       DungMov.txt\n" + "       DungFin.txt\n" + " Para poderem ser novamente importados\n" + " estes arquivos devem ser renomeados para\n" +  "\n" + "       Lancamen.txt\n");
-    jtxpArquivosGerados.setBounds(new Rectangle(15, 7, 250, 160)); //245
-    jtxpArquivosGerados.setFocusable(false);
+        // Corpo central
+        JPanel painelCorpo = new JPanel(new BorderLayout(8, 8));
+        painelCorpo.setBorder(BorderFactory.createEmptyBorder(4, 14, 4, 14));
 
-    jlblDataInicial.setFont(new java.awt.Font("Dialog", 1, 11));
-    jlblDataInicial.setText("Data Inicial");
-    jlblDataInicial.setBounds(new Rectangle(13, 20, 78, 15));
-    jlblDataInicial.setFont(new java.awt.Font("Dialog", 0, 11));
+        // Linha superior: Datas do Período (esquerda) | Opções Radio (centro) | Info Arquivos (direita)
+        JPanel painelControlesTopo = new JPanel(new GridLayout(1, 3, 10, 0));
+        painelControlesTopo.add(criarPainelDatasPeriodo());
+        painelControlesTopo.add(criarPainelOpcoesDunga());
+        painelControlesTopo.add(criarPainelArquivosGerados());
 
-    jtxfDataInicial.setText("00-00-0000");
-    jtxfDataInicial.setBounds(new Rectangle(23, 35, 108, 21));
-    jtxfDataInicial.setFocusable(false);
-    jtxfDataInicial.setBackground(Color.orange);
+        // Painel intermediário: Complemento
+        JPanel painelComplemento = criarPainelComplemento();
 
-    jbtnAtivar.setBounds(new Rectangle(26, 113, 81, 25));
-    jbtnAtivar.setFont(new java.awt.Font("Dialog", 1, 11));
-    jbtnAtivar.setMargin(new Insets(2, 1, 2, 1));
-    jbtnAtivar.setText("Ativar F8");
-    jbtnAtivar.setFocusable(false);
-    jbtnAtivar.setFont(new java.awt.Font("Dialog", 0, 11));
+        JPanel painelSuperiorCompleto = new JPanel(new BorderLayout(8, 8));
+        painelSuperiorCompleto.add(painelControlesTopo, BorderLayout.CENTER);
+        painelSuperiorCompleto.add(painelComplemento, BorderLayout.SOUTH);
 
-    jrbtnSaldoInicial = new JRadioButton(SaldoInicial);
-    jrbtnSaldoInicial.setBackground(Color.cyan);
-    jrbtnSaldoInicial.setFont(new java.awt.Font("Dialog", 1, 11));
-    jrbtnSaldoInicial.setMargin(new Insets(2, 1, 2, 1));
-    //jrbtnSaldoInicial.setText("Saldo Inicial F2");
-    jrbtnSaldoInicial.setBounds(new Rectangle(16, 25, 110, 23));
-    jrbtnSaldoInicial.setFocusable(false);
-    jrbtnSaldoInicial.setFont(new java.awt.Font("Dialog", 0, 11));
+        painelCorpo.add(painelSuperiorCompleto, BorderLayout.NORTH);
+        painelCorpo.add(criarPainelTabelaAnaliticas(), BorderLayout.CENTER);
 
-    jrbtnMovimento = new JRadioButton(Movimento); 
-    jrbtnMovimento.setBackground(Color.cyan);
-    jrbtnMovimento.setFont(new java.awt.Font("Dialog", 1, 11));
-    //jrbtnMovimento.setText("Movimento F3");
-    jrbtnMovimento.setBounds(new Rectangle(17, 54, 110, 23));
-    jrbtnMovimento.setFocusable(false);
-    jrbtnMovimento.setFont(new java.awt.Font("Dialog", 0, 11));
+        add(painelCorpo, BorderLayout.CENTER);
 
-    jrbtnSaldoFinal= new JRadioButton(SaldoFinal);
-    jrbtnSaldoFinal.setBackground(Color.cyan);
-    jrbtnSaldoFinal.setSelected(true);
-    jrbtnSaldoFinal.setFont(new java.awt.Font("Dialog", 1, 11));
-    jrbtnSaldoFinal.setSelected(true);
-    //jrbtnSaldoFinal.setText("Saldo Final F5");
-    jrbtnSaldoFinal.setBounds(new Rectangle(17, 84, 114, 23));
-    jrbtnSaldoFinal.setFocusable(false);
-    jrbtnSaldoFinal.setFont(new java.awt.Font("Dialog", 0, 11));
+        // Rodapé
+        JPanel painelRodape = new JPanel(new BorderLayout(10, 0));
+        painelRodape.setBorder(BorderFactory.createEmptyBorder(2, 14, 10, 14));
 
-    jrbtnSaldoInicial.setActionCommand("inicial");
-    jrbtnMovimento.setActionCommand("movimento");
-    jrbtnSaldoFinal.setActionCommand("final");  
+        jlblStatus = new JLabel("Selecione o tipo (padrão: Saldo Final), informe o Complemento e clique em Ativar (F8).");
+        jlblStatus.setFont(new Font("Dialog", Font.PLAIN, 12));
+        jlblStatus.setForeground(new Color(45, 70, 95));
 
+        JPanel botoesRodape = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        jbtnAtivar = new JButton("Ativar / Exportar (F8)");
+        jbtnAtivar.setFont(FONTE_BOTAO);
+        jbtnAtivar.setPreferredSize(new Dimension(180, 32));
+        jbtnAtivar.addActionListener(e -> ativar());
 
-    group.add(jrbtnSaldoInicial);
-    group.add(jrbtnMovimento);
-    group.add(jrbtnSaldoFinal);
+        jbtnVoltar = new JButton("Voltar (F4)");
+        jbtnVoltar.setFont(FONTE_BOTAO);
+        jbtnVoltar.setPreferredSize(new Dimension(115, 32));
+        jbtnVoltar.addActionListener(e -> voltar());
 
+        botoesRodape.add(jbtnAtivar);
+        botoesRodape.add(jbtnVoltar);
 
-    jlblTabelaDeContas.setFont(new java.awt.Font("Dialog", 1, 11));
-    jlblTabelaDeContas.setText("Tabela de Contas");
-    jlblTabelaDeContas.setBounds(new Rectangle(19, 232, 112, 15));
-    jlblTabelaDeContas.setFont(new java.awt.Font("Dialog", 0, 11));
+        painelRodape.add(jlblStatus, BorderLayout.CENTER);
+        painelRodape.add(botoesRodape, BorderLayout.EAST);
+        add(painelRodape, BorderLayout.SOUTH);
 
-    contentPane.add(jpnlArquivosGerados, null);
+        configurarAtalhos();
+        carregarDadosIniciais();
 
-    jpnlArquivosGerados.add(jtxpArquivosGerados, null);
-    jpnlDatasDoPeriodo.add(jlblDataInicial, null);
-    jpnlDatasDoPeriodo.add(jtxfDataInicial, null);
-    jpnlDatasDoPeriodo.add(jlblDataFinal, null);
-    jpnlDatasDoPeriodo.add(jtxfDataFinal, null);
+        setSize(860, 560);
+        setMinimumSize(new Dimension(780, 500));
+        setLocationRelativeTo(getOwner());
+        setVisible(true);
+    }
 
-    contentPane.add(jlblSaldoEscolhido, null);
-    contentPane.add(jlblDigiteAquiOTextoDoComplemento, null);
-    contentPane.add(jtxfTextoDoComplemento, null);
-    contentPane.add(jpnlDatasDoPeriodo, null);
+    private JPanel criarPainelDatasPeriodo() {
+        JPanel painel = new JPanel(new GridBagLayout());
+        painel.setBackground(COR_PAINEL_DATAS);
+        painel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createTitledBorder(
+                        BorderFactory.createEtchedBorder(),
+                        " Período Atual ",
+                        TitledBorder.LEFT,
+                        TitledBorder.TOP,
+                        new Font("Dialog", Font.BOLD, 12)),
+                BorderFactory.createEmptyBorder(6, 10, 6, 10)));
 
-    jpnlExportar.add(jrbtnSaldoInicial, null);
-    jpnlExportar.add(jrbtnMovimento, null);
-    jpnlExportar.add(jrbtnSaldoFinal, null);
-    jpnlExportar.add(jbtnAtivar, null);
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.gridx = 0;
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        gbc.weightx = 1.0;
+        gbc.insets = new Insets(2, 2, 2, 2);
 
-    contentPane.add(jbtnVoltar, null);
-    contentPane.add(jlblTabelaDeContas, null);
-    contentPane.add(jscrollpps, null);
-    contentPane.add(jpnlExportar, null);
+        gbc.gridy = 0;
+        painel.add(new JLabel("Data Inicial:"), gbc);
 
-    //......................................
-    m_data = new PlanoDeContasTableData();
-    m_table = new JTable();
-    m_table.setAutoCreateColumnsFromModel(false); //true); //false); //
-    //
-    //-----------------
-    m_table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
-    ///m_table.setColumnSelectionAllowed(true);
-    m_table.setColumnSelectionAllowed(false) ;
-    //-----------------------
-    //
-    m_table.setModel(m_data);
-    for(int k=0; k< m_data.getColumnCount(); k++)
-    {
-      DefaultTableCellRenderer renderer = new DefaultTableCellRenderer();
-      renderer.setHorizontalAlignment(PlanoDeContasTableData.m_columns[k].m_alignment);
-      TableColumn column = new TableColumn(k, PlanoDeContasTableData.m_columns[k].m_width, renderer, null);
-      m_table.addColumn(column);
-      //intK += 1;
-    } 
-    JTableHeader header = m_table.getTableHeader();
-    header.setUpdateTableInRealTime(false);
-    //
-    jscrollpps.getViewport().setBackground(m_table.getBackground());
-    jscrollpps.getViewport().add(m_table);
+        gbc.gridy = 1;
+        jtxfDataInicial = new JTextField();
+        jtxfDataInicial.setEditable(false);
+        jtxfDataInicial.setFocusable(false);
+        jtxfDataInicial.setHorizontalAlignment(SwingConstants.CENTER);
+        jtxfDataInicial.setFont(new Font("Monospaced", Font.BOLD, 13));
+        jtxfDataInicial.setBackground(new Color(255, 243, 210));
+        painel.add(jtxfDataInicial, gbc);
 
+        gbc.gridy = 2;
+        painel.add(new JLabel("Data Final:"), gbc);
 
-    //.......................................
-    //this.setVisible(true);
+        gbc.gridy = 3;
+        jtxfDataFinal = new JTextField();
+        jtxfDataFinal.setEditable(false);
+        jtxfDataFinal.setFocusable(false);
+        jtxfDataFinal.setHorizontalAlignment(SwingConstants.CENTER);
+        jtxfDataFinal.setFont(new Font("Monospaced", Font.BOLD, 13));
+        jtxfDataFinal.setBackground(new Color(255, 243, 210));
+        painel.add(jtxfDataFinal, gbc);
 
+        gbc.gridy = 4;
+        gbc.insets = new Insets(8, 2, 2, 2);
+        jlblSaldoEscolhido = new JLabel("SALDO FINAL", SwingConstants.CENTER);
+        jlblSaldoEscolhido.setFont(new Font("Dialog", Font.BOLD, 13));
+        jlblSaldoEscolhido.setForeground(new Color(20, 65, 140));
+        jlblSaldoEscolhido.setOpaque(true);
+        jlblSaldoEscolhido.setBackground(Color.WHITE);
+        jlblSaldoEscolhido.setBorder(BorderFactory.createLineBorder(new Color(140, 165, 195)));
+        painel.add(jlblSaldoEscolhido, gbc);
 
-       jbtnVoltar.addActionListener(new java.awt.event.ActionListener()
-       {
-         public void actionPerformed(ActionEvent ev)
-         {
-           dispose();  //System.exit(0);
-         }
-       });
-       //.......................................
-       jbtnAtivar.addActionListener(new java.awt.event.ActionListener()
-       {
-         public void actionPerformed(ActionEvent ev)
-         {
-           jbtnAtivar_actionPerformed(ev);
-         }
-       });
-       //.......................................
+        return painel;
+    }
 
-      //...................................................
+    private JPanel criarPainelOpcoesDunga() {
+        JPanel painel = new JPanel(new GridLayout(3, 1, 4, 6));
+        painel.setBackground(COR_PAINEL_OPCOES);
+        painel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createTitledBorder(
+                        BorderFactory.createEtchedBorder(),
+                        " Exportar Valores de ",
+                        TitledBorder.LEFT,
+                        TitledBorder.TOP,
+                        new Font("Dialog", Font.BOLD, 12)),
+                BorderFactory.createEmptyBorder(8, 12, 8, 12)));
 
-         strConsultaSQL = "SELECT * from planodecontas where tipodeconta = 'A'";
-         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-         try
-         {
-           m_data.retrieveDataPCLTD(strConsultaSQL, conn);
-         }
-         catch(Exception ex)
-         {
-           JOptionPane.showMessageDialog(DungaGui.this, "Error retrieving data: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-         }
+        jrbtnSaldoInicial = new JRadioButton("Saldo Inicial (F2)");
+        jrbtnMovimento = new JRadioButton("Movimento (F3)");
+        jrbtnSaldoFinal = new JRadioButton("Saldo Final (F5)");
 
-         setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-         //JOptionPane.showMessageDialog(MostrarPlanoDeContasGui.this, "Ponto 3" , "Error", JOptionPane.ERROR_MESSAGE);
+        jrbtnSaldoInicial.setMnemonic(KeyEvent.VK_I);
+        jrbtnMovimento.setMnemonic(KeyEvent.VK_M);
+        jrbtnSaldoFinal.setMnemonic(KeyEvent.VK_F);
 
-         m_table.tableChanged(new TableModelEvent(m_data));
-        //.............................
-        UPlanoContas planodecontas = new UPlanoContas();
-        strDataInicial = planodecontas.obterDataInicial(conn,"/");
-        jtxfDataInicial.setText(strDataInicial.trim());
-
-        strDataFinal   = planodecontas.obterDataFinal(conn,"/");
-        jtxfDataFinal.setText(strDataFinal.trim());
-        //.............................
-
-        this.setVisible(true);
-
-
-
-  } //Fim Init
-  //==============================================
-
-  void jbtnAtivar_actionPerformed(ActionEvent ev)
-  {
-    Runnable updater = new Runnable()
-    {
-      public void run()
-      {
-        ativar();
-
- /* ativar
-        int intErro = 0;
-
-        //----------------------------------------------
-        if(JOptionPane.showConfirmDialog(null, //DialogBoxes.this,
-              "Deseja mesmo exportar?",
-               null, //BOX_TITLE,
-               JOptionPane.YES_NO_OPTION) == JOptionPane.NO_OPTION)
-        {
-          return;
+        for (JRadioButton rb : new JRadioButton[]{jrbtnSaldoInicial, jrbtnMovimento, jrbtnSaldoFinal}) {
+            rb.setBackground(COR_PAINEL_OPCOES);
+            rb.setFont(new Font("Dialog", Font.BOLD, 12));
+            rb.setFocusPainted(false);
         }
-        
-        strTextoDoComplemento = jtxfTextoDoComplemento.getText(); 
-        strTextoDoComplemento = strTextoDoComplemento.trim();
-        if(strTextoDoComplemento.length() > 70)
-        {
-          strTextoDoComplemento = strTextoDoComplemento.substring(0,70);
-          if(JOptionPane.showConfirmDialog(null, //DialogBoxes.this,
-              "O texto complemento tem mais de 70 caracteres e ser� truncado.\nDeseja continuar assim mesmo?",
-               null, //BOX_TITLE,
-               JOptionPane.YES_NO_OPTION) == JOptionPane.NO_OPTION)
-          {
-            return;
-          }
-        }         
-        if(strTextoDoComplemento.length() < 1)
-        {
-          if(JOptionPane.showConfirmDialog(null, //DialogBoxes.this,
-              "O texto complemento est� vazio e ser� usado texto padr�o.\nDeseja continuar assim mesmo?",
-               null, //BOX_TITLE,
-               JOptionPane.YES_NO_OPTION) == JOptionPane.NO_OPTION)
-          {
-            return;
-          }
-        }         
 
-        //^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-        UPlanoContas planodecontas = new UPlanoContas();
-        UCalamGeral  calamgeral    = new UCalamGeral();
-//01110
-        String choice = group.getSelection().getActionCommand();
-        
-        //.................................  
-        if(choice.equals("inicial") == true)   // 1
-        {
-          jlblSaldoEscolhido.setText("SALDO INICIAL");
-          intErro = planodecontas.dunga(conn, 1, strTextoDoComplemento);
-          if(intErro > 0) 
-          {
-             JOptionPane.showMessageDialog(DungaGui.this, "Error " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);
-             jlblSaldoEscolhido.setText("SALDO FINAL");
-             return;
-          }
-        } 
-        if(choice.equals("movimento") == true) // 2
-        {
-          jlblSaldoEscolhido.setText("MOVIMENTO");
-          intErro = planodecontas.dunga(conn, 2, strTextoDoComplemento);
-          if(intErro > 0) 
-          {
-             JOptionPane.showMessageDialog(DungaGui.this, "Error " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);
-             jlblSaldoEscolhido.setText("SALDO FINAL");
-             return;
-          }
+        // Padrão usual: Saldo Final (para inicializar o exercício seguinte)
+        jrbtnSaldoFinal.setSelected(true);
+
+        jrbtnSaldoInicial.addActionListener(e -> atualizarIndicadorTipo());
+        jrbtnMovimento.addActionListener(e -> atualizarIndicadorTipo());
+        jrbtnSaldoFinal.addActionListener(e -> atualizarIndicadorTipo());
+
+        grupoOpcoes = new ButtonGroup();
+        grupoOpcoes.add(jrbtnSaldoInicial);
+        grupoOpcoes.add(jrbtnMovimento);
+        grupoOpcoes.add(jrbtnSaldoFinal);
+
+        painel.add(jrbtnSaldoInicial);
+        painel.add(jrbtnMovimento);
+        painel.add(jrbtnSaldoFinal);
+        return painel;
+    }
+
+    private JPanel criarPainelArquivosGerados() {
+        JPanel painel = new JPanel(new BorderLayout());
+        painel.setBackground(COR_PAINEL_INFO);
+        painel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createTitledBorder(
+                        BorderFactory.createEtchedBorder(),
+                        " Arquivos Gerados ",
+                        TitledBorder.LEFT,
+                        TitledBorder.TOP,
+                        new Font("Dialog", Font.BOLD, 12)),
+                BorderFactory.createEmptyBorder(6, 10, 6, 10)));
+
+        JTextArea txtInfo = new JTextArea(
+                "Arquivos conforme a opção:\n"
+                        + " • Saldo Inicial -> DungInic.txt\n"
+                        + " • Movimento     -> DungMov.txt\n"
+                        + " • Saldo Final   -> DungFin.txt\n\n"
+                        + "Para importar no exercício seguinte,\n"
+                        + "renomeie o arquivo gerado para:\n"
+                        + "   Lancamen.txt");
+        txtInfo.setEditable(false);
+        txtInfo.setFocusable(false);
+        txtInfo.setBackground(COR_PAINEL_INFO);
+        txtInfo.setForeground(new Color(25, 60, 120));
+        txtInfo.setFont(new Font("Dialog", Font.PLAIN, 12));
+
+        painel.add(txtInfo, BorderLayout.CENTER);
+        return painel;
+    }
+
+    private JPanel criarPainelComplemento() {
+        JPanel painel = new JPanel(new BorderLayout(8, 4));
+        painel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createTitledBorder(
+                        BorderFactory.createEtchedBorder(),
+                        " Complemento Gravado em Todos os Registros (até 70 caracteres) — F12 ",
+                        TitledBorder.LEFT,
+                        TitledBorder.TOP,
+                        new Font("Dialog", Font.BOLD, 12)),
+                BorderFactory.createEmptyBorder(4, 8, 6, 8)));
+
+        jtxfComplemento = new JTextField();
+        jtxfComplemento.setFont(new Font("Dialog", Font.PLAIN, 13));
+        jtxfComplemento.setToolTipText("Texto gravado no campo Complemento de todos os registros exportados");
+        painel.add(jtxfComplemento, BorderLayout.CENTER);
+
+        return painel;
+    }
+
+    private JPanel criarPainelTabelaAnaliticas() {
+        JPanel painel = new JPanel(new BorderLayout(4, 4));
+        painel.setBorder(BorderFactory.createTitledBorder(
+                BorderFactory.createEtchedBorder(),
+                " Contas Analíticas do Plano de Contas ",
+                TitledBorder.LEFT,
+                TitledBorder.TOP,
+                new Font("Dialog", Font.BOLD, 12)));
+
+        tableModel = new PlanoDeContasTableData();
+        tabelaContas = new JTable();
+        tabelaContas.setAutoCreateColumnsFromModel(false);
+        tabelaContas.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+        tabelaContas.setColumnSelectionAllowed(false);
+        tabelaContas.setModel(tableModel);
+
+        for (int k = 0; k < tableModel.getColumnCount(); k++) {
+            DefaultTableCellRenderer renderer = new DefaultTableCellRenderer();
+            renderer.setHorizontalAlignment(PlanoDeContasTableData.m_columns[k].m_alignment);
+            TableColumn col = new TableColumn(k, PlanoDeContasTableData.m_columns[k].m_width, renderer, null);
+            tabelaContas.addColumn(col);
         }
-        if(choice.equals("final") == true)     // 3
-        {
-          jlblSaldoEscolhido.setText("SALDO FINAL");
-          intErro = planodecontas.dunga(conn, 3, strTextoDoComplemento);
-          if(intErro > 0) 
-          {
-             JOptionPane.showMessageDialog(DungaGui.this, "Error " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);
-             jlblSaldoEscolhido.setText("SALDO FINAL");
-             return;
-          }
-        }
-*/
-      //^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-      }
-    };
-    SwingUtilities.invokeLater(updater);
-  }
 
-  //==============================================
+        JScrollPane scroll = new JScrollPane(tabelaContas);
+        scroll.setPreferredSize(new Dimension(800, 175));
+        painel.add(scroll, BorderLayout.CENTER);
 
-  //Overridden so we can exit when window is closed
-  protected void processWindowEvent(WindowEvent e) {
-    super.processWindowEvent(e);
-    if (e.getID() == WindowEvent.WINDOW_CLOSING) {
-      System.exit(0);
-    }
-  }
-  //DungaGui
-
-  public static void main(String argv[])
-    {
-      try
-      {
-        UIManager.setLookAndFeel("javax.swing.plaf.metal.MetalLookAndFeel");
-      }
-      catch(Exception e)
-      {
-      }
-    //........................................
-    final JFrame f = new JFrame("Test SimpleConfirmDialog");
-    f.addWindowListener(new WindowAdapter() 
-    {
-      public void windowClosing(WindowEvent evt) 
-      {
-        System.exit(0);
-      }
-    });
-    JButton button = new JButton("Press for dialog");
-    f.getContentPane().add(button, BorderLayout.CENTER);
-    final Connection con = null;
-
-    button.addActionListener(new java.awt.event.ActionListener() 
-    {
-       public void actionPerformed(ActionEvent evt) 
-       {
-          DungaGui d = new DungaGui(f, "Dunga",
-                                  "Versao JDialog", con); //"Teste");  
-       }
-    });
-     f.pack();
-     f.setVisible(true);
-    //.........................................
-
-      //DungaGui frame = new DungaGui();
-      //frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-      //frame.setVisible(true);
+        return painel;
     }
 
-  //============================================================================
- 
-  class MyOwnFocusTraversalPolicy extends FocusTraversalPolicy 
-  { 
-
-       public Component getComponentAfter(Container focusCycleRoot, Component aComponent) 
-       {
-        if(
-             aComponent.equals(jtxpArquivosGerados)    ||
-             aComponent.equals(jtxfTextoDoComplemento) ||
-             aComponent.equals(jtxfDataInicial)        ||
-             aComponent.equals(jtxfDataFinal)          ||
-             aComponent.equals(jbtnVoltar)             || // F4
-             aComponent.equals(jbtnAtivar)             || // F8
-             aComponent.equals(jrbtnSaldoInicial)      || // Alt+I
-             aComponent.equals(jrbtnMovimento)         || // Alt+M
-             aComponent.equals(jrbtnSaldoFinal)           // Alt+F
-          )
-        {
-           return DungaGui.this;
-        } 
-        return DungaGui.this;
-     } 
-
-     public Component getComponentBefore(Container focusCycleRoot, Component aComponent) 
-     {
-        if(
-             aComponent.equals(jtxpArquivosGerados)    ||
-             aComponent.equals(jtxfTextoDoComplemento) ||
-             aComponent.equals(jtxfDataInicial)        ||
-             aComponent.equals(jtxfDataFinal)          ||
-             aComponent.equals(jbtnVoltar)             || // F4
-             aComponent.equals(jbtnAtivar)             || // F8
-             aComponent.equals(jrbtnSaldoInicial)      || // Alt+I
-             aComponent.equals(jrbtnMovimento)         || // Alt+M
-             aComponent.equals(jrbtnSaldoFinal)           // Alt+F
-          )
-        {
-           return DungaGui.this;
-        } 
-        return DungaGui.this;
-     }
-
-     public Component getDefaultComponent(Container focusCycleRoot) 
-     {
-         return DungaGui.this;
-     } 
-     
-     public Component getLastComponent(Container focusCycleRoot) 
-     {
-       return DungaGui.this; 
-     }
-
-     public Component getFirstComponent(Container focusCycleRoot) 
-     { 
-         return DungaGui.this;
-     }
-
-   }
-
-  //=================================================
-
-  private class KeyHandler implements KeyListener
-  {
-    public void keyPressed(KeyEvent event)
-    {
-      int keyCode = event.getKeyCode();
-      if(     keyCode == KeyEvent.VK_F4)   {voltar()      ;}
-      else if(keyCode == KeyEvent.VK_F2)   {saldoInicial();} // Alt+I  F2
-      else if(keyCode == KeyEvent.VK_F3)   {movimento()   ;} // Alt+M  F3
-      else if(keyCode == KeyEvent.VK_F5)   {saldoFinal()  ;} // Alt+F  F5
-      else if(keyCode == KeyEvent.VK_F8)   {ativar()      ;}
-      else if(keyCode == KeyEvent.VK_F12)  {jtxfTextoDoComplemento.requestFocus(); }
+    private void configurarAtalhos() {
+        registrarAtalho(KeyEvent.VK_F2, "saldoInicial", () -> {
+            jrbtnSaldoInicial.setSelected(true);
+            atualizarIndicadorTipo();
+        });
+        registrarAtalho(KeyEvent.VK_F3, "movimento", () -> {
+            jrbtnMovimento.setSelected(true);
+            atualizarIndicadorTipo();
+        });
+        registrarAtalho(KeyEvent.VK_F5, "saldoFinal", () -> {
+            jrbtnSaldoFinal.setSelected(true);
+            atualizarIndicadorTipo();
+        });
+        registrarAtalho(KeyEvent.VK_F8, "ativar", this::ativar);
+        registrarAtalho(KeyEvent.VK_F12, "focarComplemento", () -> jtxfComplemento.requestFocusInWindow());
+        registrarAtalho(KeyEvent.VK_F4, "voltar", this::voltar);
+        registrarAtalho(KeyEvent.VK_ESCAPE, "voltarEsc", this::voltar);
     }
-    public void keyReleased(KeyEvent event)
-    {
-    }
-    public void keyTyped(KeyEvent event)
-    {
-    }
-  } //Fim class KeyHandler
 
-
-/*
-  .jtxpArquivosGerados
-  .jtxfTextoDoComplemento
-  .jtxfDataInicial
-  .jtxfDataFinal
-  .jrbtnSaldoInicial I
-  .jrbtnMovimento    M
-  .jrbtnSaldoFinal   F
-  .jbtnVoltar        F4
-  jbtnAtivar        F8
-*/
-
-  //------------------------------------------------------------------- 
-  //                           F2
-  public void saldoInicial()
-  {
-    //JOptionPane.showMessageDialog(null,"Apertou F2" );
-    jrbtnSaldoInicial.setSelected(true);
-    jlblSaldoEscolhido.setText("SALDO INICIAL");
-  }
-  //-------------------------------------------------------------------
-  //                           F3
-  public void movimento()
-  {
-    //JOptionPane.showMessageDialog(null,"Apertou F3" );
-    jrbtnMovimento.setSelected(true);
-    jlblSaldoEscolhido.setText("MOVIMENTO");
-  }
-  //-------------------------------------------------------------------
-  //                           F5
-  public void saldoFinal()
-  {
-    //JOptionPane.showMessageDialog(null,"Apertou F5" );
-    jrbtnSaldoFinal.setSelected(true);
-    jlblSaldoEscolhido.setText("SALDO FINAL");
-  }
-  //-------------------------------------------------------------------
-  //  jbtnVoltar               F4
-  public void voltar()
-  { 
-    dispose();  //System.exit(0);
-  }
-  //----------------------------------------------------------
-  //               F8
-  public void ativar()
-  {
-    //JOptionPane.showMessageDialog(null,"Apertou F8 Falta Implementar" );
-
-        int intErro = 0;
-
-        //----------------------------------------------
-        if(JOptionPane.showConfirmDialog(null, //DialogBoxes.this,
-              "Deseja mesmo exportar?",
-               null, //BOX_TITLE,
-               JOptionPane.YES_NO_OPTION) == JOptionPane.NO_OPTION)
-        {
-          return;
-        }
-        
-        strTextoDoComplemento = jtxfTextoDoComplemento.getText(); 
-        strTextoDoComplemento = strTextoDoComplemento.trim();
-        if(strTextoDoComplemento.length() > 70)
-        {
-          strTextoDoComplemento = strTextoDoComplemento.substring(0,70);
-          if(JOptionPane.showConfirmDialog(null, //DialogBoxes.this,
-              "O texto complemento tem mais de 70 caracteres e ser� truncado.\nDeseja continuar assim mesmo?",
-               null, //BOX_TITLE,
-               JOptionPane.YES_NO_OPTION) == JOptionPane.NO_OPTION)
-          {
-            return;
-          }
-        }         
-        if(strTextoDoComplemento.length() < 1)
-        {
-          if(JOptionPane.showConfirmDialog(null, //DialogBoxes.this,
-              "O texto complemento est� vazio e ser� usado texto padr�o.\nDeseja continuar assim mesmo?",
-               null, //BOX_TITLE,
-               JOptionPane.YES_NO_OPTION) == JOptionPane.NO_OPTION)
-          {
-            return;
-          }
-        }         
-
-        //^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-        UPlanoContas planodecontas = new UPlanoContas();
-        UCalamGeral  calamgeral    = new UCalamGeral();
-        String choice = group.getSelection().getActionCommand();
-        
-        //.................................  
-        if(choice.equals("inicial") == true)   // 1
-        {
-          jlblSaldoEscolhido.setText("SALDO INICIAL");
-          intErro = planodecontas.dunga(conn, 1, strTextoDoComplemento);
-          if(intErro > 0) 
-          {
-             JOptionPane.showMessageDialog(DungaGui.this, "Error " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);
-             jlblSaldoEscolhido.setText("SALDO FINAL");
-             return;
-          }
-        } 
-        if(choice.equals("movimento") == true) // 2
-        {
-          jlblSaldoEscolhido.setText("MOVIMENTO");
-          intErro = planodecontas.dunga(conn, 2, strTextoDoComplemento);
-          if(intErro > 0) 
-          {
-             JOptionPane.showMessageDialog(DungaGui.this, "Error " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);
-             jlblSaldoEscolhido.setText("SALDO FINAL");
-             return;
-          }
-        }
-        if(choice.equals("final") == true)     // 3
-        {
-          jlblSaldoEscolhido.setText("SALDO FINAL");
-          intErro = planodecontas.dunga(conn, 3, strTextoDoComplemento);
-          if(intErro > 0) 
-          {
-             JOptionPane.showMessageDialog(DungaGui.this, "Error " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);
-             jlblSaldoEscolhido.setText("SALDO FINAL");
-             return;
-          }
-        }
-  }
-  //-------------------------------------------------------------------  
-
-  //=================================================
-  //====================== Alt + Tecla ==============
-  //jrbtnSaldoInicial I  F2
-  //jrbtnMovimento    M  F3
-  //jrbtnSaldoFinal   F  F5
-  //.......................................................
-  //  SaldoInicial                    I
-  public class SaldoInicial extends AbstractAction 
-  {
-    public SaldoInicial() 
-    {
-      putValue(NAME, "Saldo Inicial F2");
-      putValue(MNEMONIC_KEY, new Integer(KeyEvent.VK_I));
-    }
-    public void actionPerformed(ActionEvent ae) 
-    {
-      //JOptionPane.showMessageDialog(null, "Apertou Alt+I");
-      jlblSaldoEscolhido.setText("SALDO INICIAL");
-    }
-  }
-  //------------------------------------------------------
-  //   Movimento                      M
-  public class Movimento extends AbstractAction 
-  {
-    public Movimento() 
-    {
-      putValue(NAME, "Movimento F3");
-      putValue(MNEMONIC_KEY, new Integer(KeyEvent.VK_M));
-    }
-    public void actionPerformed(ActionEvent ae) 
-    {
-      //JOptionPane.showMessageDialog(null, "Apertou Alt+M");
-      jlblSaldoEscolhido.setText("MOVIMENTO");
-    }
-  }
-  //------------------------------------------------------
-  //  SaldoFinal                        F
-  public class SaldoFinal extends AbstractAction 
-  {
-    public SaldoFinal() 
-    {
-      putValue(NAME, "Saldo Final F5");
-      putValue(MNEMONIC_KEY, new Integer(KeyEvent.VK_F));
-    }
-    public void actionPerformed(ActionEvent ae) 
-    {
-      //JOptionPane.showMessageDialog(null, "Apertou Alt+F");
-      jlblSaldoEscolhido.setText("SALDO FINAL");
-    }
-  }
-  //------------------------------------------------------
-
-  //======================================================
-
-
-
-  //=========================================================
-  public void ativarConexaoFirebirdLancamentos() //Connection con)
-  {
-     //int intErro = 0;
-     try
-     {
-       //...............................................
-       if(conn == null)
-       {
-         //...............................................................
-         try 
-         {
-            ConectarFirebird fireBird  = new ConectarFirebird();
-            conn = fireBird.abrirBD();
-            if(conn == null)
-            {
-              System.out.println("1. UParamVar conn igual null");
+    private void registrarAtalho(int keyCode, String nome, Runnable acao) {
+        getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(KeyStroke.getKeyStroke(keyCode, 0), nome);
+        getRootPane().getActionMap().put(nome, new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                acao.run();
             }
-            else
-            {
-              System.out.println("2. UParamVar conn NOT igual null");
+        });
+    }
+
+    private void carregarDadosIniciais() {
+        // Carrega datas do período (prioriza planodecontas; fallback parametrosvariaveis)
+        UPlanoContas uPlano = new UPlanoContas();
+        UParamVar uParamVar = new UParamVar();
+
+        String dataIni = uPlano.obterDataInicial(null, "/");
+        if (dataIni == null || dataIni.isBlank()) {
+            dataIni = ValidadorData.formatarParaExibicao(uParamVar.obterDataInicial());
+        }
+        String dataFin = uPlano.obterDataFinal(null, "/");
+        if (dataFin == null || dataFin.isBlank()) {
+            dataFin = ValidadorData.formatarParaExibicao(uParamVar.obterDataFinal());
+        }
+
+        jtxfDataInicial.setText(dataIni.isBlank() ? "--/--/----" : dataIni);
+        jtxfDataFinal.setText(dataFin.isBlank() ? "--/--/----" : dataFin);
+
+        // Carrega tabela de contas analíticas via H2
+        setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+        try {
+            String sql = """
+                    SELECT codigoreduzido, TIPODECONTA, CODIGODECLASSIFICACAO, NOMEDACONTA,
+                           SALDOINICIACAO, GRAU, DATAINIC, DATAFIN,
+                           SALDINICDEB, SALDINICCRED, MOVDEB, MOVCRED, SALDFINDEB, SALDFINCRED
+                    FROM planodecontas
+                    WHERE UPPER(TRIM(TIPODECONTA)) = 'A'
+                    ORDER BY codigoreduzido
+                    """;
+            tableModel.retrieveDataPCLTD(sql);
+        } catch (SQLException ex) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Erro ao carregar contas analíticas do Plano de Contas:\n" + ex.getMessage(),
+                    "Erro de Consulta",
+                    JOptionPane.ERROR_MESSAGE);
+        } finally {
+            setCursor(Cursor.getDefaultCursor());
+        }
+
+        atualizarIndicadorTipo();
+    }
+
+    private UExportacao.TipoDunga obterTipoSelecionado() {
+        if (jrbtnSaldoInicial.isSelected()) {
+            return UExportacao.TipoDunga.SALDO_INICIAL;
+        }
+        if (jrbtnMovimento.isSelected()) {
+            return UExportacao.TipoDunga.MOVIMENTO;
+        }
+        return UExportacao.TipoDunga.SALDO_FINAL;
+    }
+
+    private void atualizarIndicadorTipo() {
+        UExportacao.TipoDunga tipo = obterTipoSelecionado();
+        jlblSaldoEscolhido.setText(tipo.getDescricao().toUpperCase());
+    }
+
+    public void ativar() {
+        UExportacao.TipoDunga tipo = obterTipoSelecionado();
+        atualizarIndicadorTipo();
+
+        String complemento = jtxfComplemento.getText() == null ? "" : jtxfComplemento.getText().trim();
+
+        if (complemento.length() > 70) {
+            int respTrunc = JOptionPane.showConfirmDialog(
+                    this,
+                    "O texto do Complemento possui mais de 70 caracteres (" + complemento.length()
+                            + ") e será truncado.\nDeseja continuar assim mesmo?",
+                    "Complemento Acima de 70 Caracteres",
+                    JOptionPane.YES_NO_OPTION,
+                    JOptionPane.WARNING_MESSAGE);
+            if (respTrunc != JOptionPane.YES_OPTION) {
+                jtxfComplemento.requestFocusInWindow();
+                return;
             }
-         }
-         catch(Exception ex) 
-         {
-           ex.printStackTrace();
-         }
-         //.............................................
-       } 
-       else
-       {
-         //System.out.println("3. UParamVar conn diferente de null");
-       }  //fim if..else
-       //......................................................
-     }  //Fim Try
-     catch(Exception ex)  //SQLException ex) //
-     {
-       System.out.println("(4) SQL Exception... 6. Erro dos Bravos -- UParamVar");
-       ex.printStackTrace();
-     }
-     //--------------------------------------------------------
+            complemento = complemento.substring(0, 70);
+            jtxfComplemento.setText(complemento);
+        } else if (complemento.isEmpty()) {
+            int respPadrao = JOptionPane.showConfirmDialog(
+                    this,
+                    "O campo Complemento está vazio. Será utilizado o texto padrão '"
+                            + tipo.getComplementoPadrao() + "'.\nDeseja continuar?",
+                    "Complemento Padrão",
+                    JOptionPane.YES_NO_OPTION,
+                    JOptionPane.QUESTION_MESSAGE);
+            if (respPadrao != JOptionPane.YES_OPTION) {
+                jtxfComplemento.requestFocusInWindow();
+                return;
+            }
+        }
 
-  } //Fim ativarConexaoFirebird
-  //==================================================================
+        int respConf = JOptionPane.showConfirmDialog(
+                this,
+                "Deseja exportar Dunga (" + tipo.getDescricao() + ") para o arquivo "
+                        + tipo.getNomeArquivo() + "?",
+                "Confirmar Exportação Dunga",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.QUESTION_MESSAGE);
+        if (respConf != JOptionPane.YES_OPTION) {
+            return;
+        }
 
+        UExportacao.ResultadoExportacao res = exportacao.exportarDunga(tipo, complemento);
+        if (res.sucesso()) {
+            BigDecimal dif = res.diferenca();
+            jlblStatus.setForeground(new Color(20, 110, 45));
+            jlblStatus.setText("Exportado: " + res.nomeArquivo()
+                    + " (" + res.quantidadeRegistros() + " partida(s))");
+            JOptionPane.showMessageDialog(
+                    this,
+                    res.mensagem()
+                            + "\n\nArquivo: " + res.caminhoCompleto()
+                            + "\nRegistros exportados: " + res.quantidadeRegistros()
+                            + "\nTotal Débitos: R$ " + UExportacao.formatarMoedaBR(res.somaDebitos())
+                            + "\nTotal Créditos: R$ " + UExportacao.formatarMoedaBR(res.somaCreditos())
+                            + "\nDiferença: R$ " + UExportacao.formatarMoedaBR(dif),
+                    "Exportação Dunga Concluída",
+                    JOptionPane.INFORMATION_MESSAGE);
+        } else {
+            jlblStatus.setForeground(new Color(175, 30, 30));
+            jlblStatus.setText("Exportação Dunga não concluída.");
+            JOptionPane.showMessageDialog(
+                    this,
+                    res.mensagem(),
+                    "Aviso de Exportação Dunga",
+                    JOptionPane.WARNING_MESSAGE);
+        }
+    }
 
+    public void voltar() {
+        dispose();
+    }
 }

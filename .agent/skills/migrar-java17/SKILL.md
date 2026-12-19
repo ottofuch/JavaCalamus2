@@ -111,4 +111,45 @@ Aplicável a todos os módulos cadastrais (Parâmetros, Plano de Contas, Histór
 - **Finalidade:** Permite inspecionar e editar registros temporariamente armazenados na tabela `LancamAux` (sem a tabela/grade inferior).
 - **Controles:** Segue o mesmo padrão de botões (`Incluir`, `Alterar`, `Cancelar`, `Excluir`, `Gravar`), máquina de estados (`statusOperacao`: `0 = INATIVO`, `1 = INCLUINDO`, `2 = ALTERANDO`), navegação (`[«]`, `[<]`, `[>]`, `[»]`) e botões de consulta (`Lançamentos`, `Plano de Contas`, `Históricos`).
 - **Botão `Voltar`:** Apenas sai do módulo; se houver edição não gravada (`statusOperacao != 0`), alertar o usuário que a edição em curso será perdida antes de fechar.
+
+## 9. Arquitetura de Módulos e Regras de Negócio — Módulo Ramo Exportação e Módulos Folha
+
+### 9.1 Arquitetura e Nomenclatura Oficial
+- **Módulo Raiz:** Tela principal de entrada (`JavaCalamusTeste.java`).
+- **Módulos Ramos:** Telas intermediárias que apenas chamam outros módulos (ex.: módulo `Exportação` — `ExportarGui.java`).
+- **Módulos Folhas:** Telas que executam as funções finais do sistema (mesmo quando chamam telas auxiliares ou de consulta).
+
+### 9.2 Regras Gerais de Exportação
+- **Separador de Campos:** Ponto e vírgula (`;`) em **todas** as exportações.
+- **Datas:** Sempre tratadas como `String` (`AAAAMMDD`) via `ValidadorData.java`, sem `java.sql.Date` / Firebird.
+- **Valores Numéricos:** Sempre manipulados com `BigDecimal` (escala fixa de 2 casas decimais para valores monetários).
+- **Tecnologia:** Swing 100% em código Java puro (sem `.form`), acesso ao H2 via `SelectApp` / `PreparedStatement` com `try-with-resources`.
+
+### 9.3 Estrutura do Módulo Ramo `Exportação` (`ExportarGui.java`)
+- Chamado pelo botão `Exportação` do Módulo Raiz (`JavaCalamusTeste.java`).
+- Contém os botões que chamam os 5 Módulos Folha de exportação:
+  1. **Plano de Contas**
+  2. **Históricos**
+  3. **Lançamentos**
+  4. **Dunga**
+  5. **Tabela Auxiliar de Lançamentos (`LancamAux`)**
+
+### 9.4 Especificação dos Módulos Folha de Exportação
+- **Exportar Plano de Contas (`ExportarPlanoDeContasGui.java`) — 4 botões:**
+  - `Caso Normal`: exporta `planodecontas` com os campos cadastrais (`codigoreduzido`, `TIPODECONTA`, `CODIGODECLASSIFICACAO`, `NOMEDACONTA`, `SALDOINICIACAO`, `GRAU`), exportando `DATAINIC` e `DATAFIN` como vazio `""` e os campos `SALDINICDEB`, `SALDINICCRED`, `MOVDEB`, `MOVCRED`, `SALDFINDEB`, `SALDFINCRED` e `vazio` como `0.0`.
+  - `Caso Especial`: exporta todos os campos de `planodecontas` com seus conteúdos reais.
+  - `Parâmetros Fixos`: exporta o conteúdo completo da tabela `parametrosfixos`.
+  - `Parâmetros Variáveis`: exporta o conteúdo completo da tabela `parametrosvariaveis`.
+- **Exportar Históricos (`ExportarHistoricosGui.java`):**
+  - Exporta o conteúdo completo da tabela `historicos`.
+- **Exportar Lançamentos (`ExportarLancamentosGui.java` / `ExcportarLancamentosGui.java`) — 3 opções/modos:**
+  - `Toda Tabela`: exporta toda a tabela `lancamentos`.
+  - `De um Período`: exibe os campos de data inicial e data final (aceitando `aaaammdd`, `ddmmaa` ou `ddmmaaaa` via `ValidadorData`) e um botão de confirmação para exportar apenas o período informado.
+  - `De um Lançamento Múltiplo`: torna visível um campo para informar o código `CNPF` (`naoprimeiraformula`) e um botão para localizar e exportar os lançamentos daquele lote.
+- **Exportar Dunga (`DungaGui.java`) — Saldo Inicial / Movimento / Saldo Final:**
+  - Exibe no topo à esquerda a data inicial e a data final do período atual.
+  - Ao lado, três `JRadioButton` (em `ButtonGroup`) para escolher entre `Saldo Inicial`, `Movimento` ou `Saldo Final` (padrão usual: `Saldo Final`, para inicializar o exercício seguinte).
+  - Campo de texto para informar o `Complemento` que será gravado em todos os registros exportados.
+- **Exportar Tabela Auxiliar de Lançamentos (`ExportarLancamAuxGui.java`):**
+  - Exporta os registros momentaneamente armazenados na tabela `Lancamaux` (mesmo padrão `;`, Java 17 + H2 + `BigDecimal`).
 EOF

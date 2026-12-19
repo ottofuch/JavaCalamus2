@@ -1351,31 +1351,8 @@ public class ULancamAux {
     }
 
     public int exportarTabelaAuxiliarDeLancamentos(Connection con) {
-        try (BufferedWriter writer = new BufferedWriter(
-                new FileWriter("Lancamen.txt", StandardCharsets.UTF_8))) {
-            for (LancamentosDados d : listarTodos()) {
-                writer.write("\" "
-                        + d.getClave() + "^"
-                        + d.getDataLancamFormatada() + "^"
-                        + d.getDebitoreduzido() + "^"
-                        + d.getDebitolongo() + "^"
-                        + d.getCreditoreduzido() + "^"
-                        + d.getCreditolongo() + "^"
-                        + ULancamentos.formatarValorPartida(d.getValordebito()) + "^"
-                        + ULancamentos.formatarValorPartida(d.getValorcredito()) + "^"
-                        + d.getCodigohistorico() + "^"
-                        + d.getComplemento() + "^"
-                        + d.getNaoprimeiraformula() + "^"
-                        + d.getNomecontadebito() + "^"
-                        + d.getNomecontacredito() + "^"
-                        + d.getTextocodigohistorio() + "^"
-                        + d.getValorpartida() + "\"\n");
-            }
-            return 0;
-        } catch (IOException | SQLException e) {
-            System.err.println("Erro ao exportar Lancamaux: " + e.getMessage());
-            return 428;
-        }
+        UExportacao.ResultadoExportacao res = new UExportacao().exportarTabelaAuxiliarLancamAux();
+        return res.sucesso() ? 0 : res.codigoErro();
     }
 
     public int importarLancamAux(Connection con) {

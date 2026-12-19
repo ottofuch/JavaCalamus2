@@ -414,27 +414,8 @@ public class UHistoricos {
     }
 
     public int exportarHistoricos(Connection con) {
-        if (contarLinhasTabelaHistoricos() < 1) {
-            return 103;
-        }
-        String sql = "SELECT codigohistorico, textohistorico FROM historicos ORDER BY codigohistorico";
-        try (Connection conn = SelectApp.connect();
-             BufferedWriter writer = new BufferedWriter(
-                     new FileWriter("Historic.txt", StandardCharsets.UTF_8))) {
-            if (conn == null) {
-                return 104;
-            }
-            try (PreparedStatement ps = conn.prepareStatement(sql);
-                 ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    writer.write("\" " + rs.getInt(1) + "^" + limpar(rs.getString(2)) + "\"\n");
-                }
-            }
-            return 0;
-        } catch (IOException | SQLException e) {
-            System.err.println("Erro ao exportar Historic.txt: " + e.getMessage());
-            return 104;
-        }
+        UExportacao.ResultadoExportacao res = new UExportacao().exportarHistoricos();
+        return res.sucesso() ? 0 : res.codigoErro();
     }
 
     public int importarHistoricos() {
@@ -456,7 +437,8 @@ public class UHistoricos {
                     if (limpa.isEmpty()) {
                         continue;
                     }
-                    String[] partes = limpa.split("\\^", -1);
+                    String sep = limpa.contains(";") ? ";" : "\\^";
+                    String[] partes = limpa.split(sep, -1);
                     if (partes.length < 2) {
                         continue;
                     }

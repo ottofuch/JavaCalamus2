@@ -505,29 +505,8 @@ public class UParamVar {
     // ==================== Exportação / Importação (ParamVar.txt) ====================
 
     public int exportarParametrosVariaveis(Connection con) {
-        ParamVarData d = buscarParametrosVariaveis();
-        if (d == null) {
-            return 700;
-        }
-        String inicioExib = ValidadorData.formatarParaExibicao(d.getPERIODOCONTABILINICIO());
-        String fimExib = ValidadorData.formatarParaExibicao(d.getPERIODOCONTABILFIM());
-        String linha = "\" "
-                + d.getMascara()          + "^"
-                + d.getULTIMACONTA()      + "^"
-                + d.getULTIMOHISTORICO()  + "^"
-                + d.getULTIMACLAVE()      + "^"
-                + inicioExib              + "^"
-                + fimExib
-                + "\"\n";
-
-        try (BufferedWriter writer = new BufferedWriter(
-                new FileWriter("ParamVar.txt", StandardCharsets.UTF_8))) {
-            writer.write(linha);
-            return 0;
-        } catch (IOException e) {
-            System.err.println("Erro ao gravar arquivo ParamVar.txt: " + e.getMessage());
-            return 704;
-        }
+        UExportacao.ResultadoExportacao res = new UExportacao().exportarParametrosVariaveis();
+        return res.sucesso() ? 0 : res.codigoErro();
     }
 
     public int importarParametrosVariaveis(Connection con) {
@@ -551,7 +530,8 @@ public class UParamVar {
                     if (limpa.isEmpty()) {
                         continue;
                     }
-                    String[] partes = limpa.split("\\^", -1);
+                    String sep = limpa.contains(";") ? ";" : "\\^";
+                    String[] partes = limpa.split(sep, -1);
                     String mascara = obterParte(partes, 0);
                     int ultimaConta = parseIntSeguro(obterParte(partes, 1));
                     int ultimoHist = parseIntSeguro(obterParte(partes, 2));
