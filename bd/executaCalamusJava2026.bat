@@ -1,1 +1,0 @@
-java -jar C:/JavaCalamus2026/JavaCalamusTeste/dist/JavaCalamusTeste.jar

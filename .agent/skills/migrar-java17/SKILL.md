@@ -196,4 +196,17 @@ Aplicável a todos os módulos cadastrais (Parâmetros, Plano de Contas, Histór
   - **Arquivos externos (`.csv` de outros sistemas, ex.: folha de pagamento, materiais):** aplica exatamente as mesmas validações, mas **sempre** gera novas `claves` sequenciais a partir de `MAX(clave) + 1` da tabela `lancamentos` (ajustando também `naoprimeiraformula` dos lotes múltiplos para as novas claves correspondentes).
 - **Compatibilidade com Arquivos Dunga:** o fluxo legado de preparação de arquivos Dunga (`DungInic.txt`, `DungMov.txt`, `DungFin.txt`) é suportado sem operações destrutivas (`renameTo`), permitindo selecionar/carregar diretamente arquivos Dunga ou `.csv`/`.txt` para `LancamAux`.
 
+## 11. Regras de Negócio — Módulo Consultar Geral (`P1014SwingTable.java`)
+- **Acionamento:** Aberto pelo botão **F8 Consultar Geral** no Módulo Raiz (`JavaCalamusTeste.java`), preservando intacto o botão **Mostrar Tabela de Lançamentos** dentro de *Partida Simples* (`LancamentosGui.java`).
+- **Tecnologia e Janela:** `JFrame` em Java Swing 100% código puro (sem `.form`), abrindo maximizado (`JFrame.MAXIMIZED_BOTH`) com `DISPOSE_ON_CLOSE` (nunca `EXIT_ON_CLOSE`, para não encerrar o Módulo Raiz).
+- **Conexão H2:** Utiliza exclusivamente `SelectApp` (`jdbc:h2:./bd/Calamus`), exibindo a URL em campo `hostField` somente leitura (zero referências a `jdbc:sqlite`).
+- **Listagem Dinâmica de Tabelas:** Ao abrir, consulta dinamicamente os metadados do banco H2 (`DatabaseMetaData.getTables` / `INFORMATION_SCHEMA.TABLES` no schema `PUBLIC`) para popular a `JComboBox` de tabelas, além da opção `"Consulta SQL personalizada"` (modo edição).
+- **Carregamento Imediato e Grade:** Ao selecionar uma tabela na `JComboBox`, preenche automaticamente `SELECT * FROM <tabela>` no editor SQL (`JTextArea` monoespaçado em `JScrollPane`) e executa a consulta de imediato, exibindo os resultados em `JTable` com `AUTO_RESIZE_OFF` dentro de `JScrollPane` e modelo `QueryTableModel` não editável.
+- **Atalhos:** **Executar SELECT** (`F5` / `Ctrl+Enter`) e **Voltar** (`F4`).
+- **Segurança Estrita (Somente Leitura / Anti-SQL Injection):**
+  - Permite exclusivamente consultas `SELECT` ou `WITH ... SELECT`.
+  - Bloqueia múltiplos statements (`;`), comentários SQL (`--`, `/*`, `*/`) e palavras-chave de escrita, DDL ou execução de scripts (`INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `TRUNCATE`, `CREATE`, `MERGE`, `GRANT`, `REVOKE`, `CALL`, `SCRIPT`, `RUNSCRIPT`, `EXECUTE`, `EXEC`, `SHUTDOWN`, `BACKUP`, `CSVWRITE`, `FILE_WRITE`).
+  - Todas as consultas são executadas com `conn.setReadOnly(true)`, `ResultSet.CONCUR_READ_ONLY` e `try-with-resources`.
+- **Higiene da Pasta `bd/`:** A pasta `bd/` deve conter apenas os arquivos do banco H2 (`Calamus.mv.db` e `Calamus.trace.db`), sem arquivos legados SQLite (`.s3db`) ou temporários (`.txt`, `.csv`, `.bat`, `.xls`, `.ods`).
+
 EOF

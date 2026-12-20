@@ -569,16 +569,7 @@ public class JavaCalamusTeste extends JFrame {
         if (!jbtnConsultarGeral.isEnabled()) {
             return;
         }
-        try (Connection dialogConn = SelectApp.connect()) {
-            new ConsultarLancamentosGui(
-                    JavaCalamusTeste.this,
-                    "Consultar Lancamentos",
-                    "Versao JDialog",
-                    dialogConn
-            );
-        } catch (SQLException e) {
-            System.err.println("Erro ao fechar conexão após ConsultarLancamentosGui: " + e.getMessage());
-        }
+        new P1014SwingTable(JavaCalamusTeste.this);
     }
 
     public void consultarContas() {
