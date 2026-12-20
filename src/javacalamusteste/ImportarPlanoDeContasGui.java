@@ -1,1101 +1,448 @@
 package javacalamusteste;
 
-//ImportarPlanoDeContasGui 23-01-2006 Dialog
-
-import java.awt.*;
-import java.awt.event.*;
-import javax.swing.*;
-import javax.swing.border.*;
-
-//..............................
-import java.util.*;
-import java.io.*;
-import java.text.*;
-import java.util.Date;
-import java.sql.*;
-import javax.swing.event.*;
-import javax.swing.table.*;
-//..............................
-
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Cursor;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.Frame;
+import java.awt.GridLayout;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
+import java.io.File;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.List;
+import javax.swing.AbstractAction;
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
+import javax.swing.JFileChooser;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
+import javax.swing.JTextArea;
+import javax.swing.KeyStroke;
+import javax.swing.SwingConstants;
+import javax.swing.border.TitledBorder;
+import javax.swing.filechooser.FileNameExtensionFilter;
+import javax.swing.table.DefaultTableCellRenderer;
+import javax.swing.table.TableColumn;
 
 /**
- * <p>Title: </p>
- * <p>Description: </p>
- * <p>Copyright: Copyright (c) 2004</p>
- * <p>Company: </p>
- * @author not attributable
- * @version 1.0
+ * Módulo Folha: Importar Plano de Contas (Java 17 LTS + Swing puro + H2).
+ *
+ * Regras oficiais (Etapa 9):
+ * - 3 botões: Importar Parâmetros Fixos, Importar Parâmetros Variáveis e Importar Plano de Contas.
+ * - Cada tabela só pode ser importada se estiver vazia.
+ * - Pré-condição: planodecontas só pode ser importada após parametrosfixos e parametrosvariaveis.
+ * - Validação estrita de máscara: se qualquer conta divergir da máscara configurada, nenhum registro
+ *   é gravado (bloqueio/rollback total) e todos os detalhes são exibidos para correção.
  */
+public class ImportarPlanoDeContasGui extends JDialog {
 
-public class ImportarPlanoDeContasGui extends JDialog //JFrame 
-{
-  JPanel contentPane;
-  JButton jbtnImportarPlanoDeContas = new JButton();
-  JButton jbtnVoltar = new JButton();
-  JPanel jpnlParametros = new JPanel();
-  Border border1;
-  TitledBorder titledBorder1;
-  JScrollPane jscrollpps = new JScrollPane();
-  JButton jbtnImportarParametrosFixos = new JButton();
-  JButton jbtnImportarParametrosVariaveis = new JButton();
-  Border border2;
-  JPanel jpnlNavegar = new JPanel();
-  Border border3;
-  JButton jbtnInicio = new JButton();
-  JButton jbtnAnterior = new JButton();
-  JButton jbtnSeguinte = new JButton();
-  JButton jbtnFim = new JButton();
-  JLabel jlblPlanoDeContas = new JLabel();
+    private static final Color COR_CABECALHO = new Color(34, 74, 108);
+    private static final Color COR_PAINEL_STATUS = new Color(242, 246, 250);
+    private static final Color COR_VERDE = new Color(20, 115, 45);
+    private static final Color COR_VERMELHO = new Color(175, 30, 30);
+    private static final Font FONTE_TITULO = new Font("Dialog", Font.BOLD, 15);
+    private static final Font FONTE_BOTAO = new Font("Dialog", Font.BOLD, 12);
 
-  Connection conn = null;
-  String strMensagem = "";
+    private final UImportacao importacao = new UImportacao();
+    private final UParamFix uParamFix = new UParamFix();
+    private final UParamVar uParamVar = new UParamVar();
+    private final UPlanoContas uPlano = new UPlanoContas();
 
-  protected JTable m_table;
-  protected PlanoDeContasTableData m_data;
-  protected JLabel m_title;
+    private JButton jbtnImportarParamFixos;
+    private JButton jbtnImportarParamVariaveis;
+    private JButton jbtnImportarPlanoDeContas;
+    private JButton jbtnVoltar;
 
+    private JLabel jlblSitParamFixos;
+    private JLabel jlblSitParamVariaveis;
+    private JLabel jlblSitPlanoContas;
+    private JLabel jlblStatus;
 
-  String strConsultaSQL = ""; // = "SELECT * from lancamentos"; 
+    private PlanoDeContasTableData tableModel;
+    private JTable tabelaPlano;
 
-  static MyOwnFocusTraversalPolicy newPolicy; 
-
-  //================================================
-  public ImportarPlanoDeContasGui(Frame f, String title, String message) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     executarImportarPlanoDeContasGui(conn);
-  }
-  //-----------------------------------------------
-  public ImportarPlanoDeContasGui(Frame f, String title, String message, Connection con) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     //conn = con;
-     Connection conn = null;
-     
-     executarImportarPlanoDeContasGui(conn);
-  }
-  //-----------------------------------------------
-  public ImportarPlanoDeContasGui(JDialog f, String title, String message, Connection con) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     //conn = con;
-     Connection conn = null;
-     
-     executarImportarPlanoDeContasGui(conn);
-  }
-  //-----------------------------------------------
-  public void executarImportarPlanoDeContasGui(Connection con) 
-  {
-    enableEvents(AWTEvent.WINDOW_EVENT_MASK);
-    newPolicy = new MyOwnFocusTraversalPolicy();
-    Connection conn = null;
-    
-    KeyHandler listener = new KeyHandler();
-    this.addKeyListener(listener);
-    this.setFocusable(true);
-
-    try 
-    {
-      //JOptionPane.showMessageDialog(null, strMensagem);
-      //---------------------- Acessando o Firebird -----------------------
-      if(conn == null)
-      try 
-      {
-         conn = SelectApp.connect();
-        //ativarConexaoFirebirdLancamentos();
-      }  //Fim Try
-      catch(Exception ex)  //SQLException ex) //
-      {
-        System.out.println("(2) SQL Exception... 6. Erro dos Bravos");
-        ex.printStackTrace();
-      }
-      //--------------------------------------------------------
-      Set forwardKeys = getFocusTraversalKeys( KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
-      Set newForwardKeys = new HashSet(forwardKeys);
-      newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
-      setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
-      this.setFocusTraversalPolicy(newPolicy);
-      //-------------------------------------------------
-
-      jbInit();
-
-      //if(conn == null)
-      // {
-      //   //...............................................................
-      //   try 
-      //   {
-      //      ConectarFirebird fireBird  = new ConectarFirebird();
-      //      conn = fireBird.abrirBD();
-      //      if(conn == null)
-      //      {
-      //        System.out.println("1. ExportarGui conn igual null");
-      //      }
-      //      else
-      //      {
-      //        System.out.println("2. ExportarGui conn NOT igual null");
-      //      }
-      //   }
-      //   catch(Exception ex) 
-      //   {
-      //     ex.printStackTrace();
-      //   }
-      // } 
-      // else
-      // {
-      //   System.out.println("ExportarGui conn conn diferente de null");
-      // }  //fim if..else
-
-/*
-      //...........................................
-         strConsultaSQL = "SELECT * from planodecontas";
-         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-         try
-         {
-           m_data.retrieveDataPCLTD(strConsultaSQL, conn);
-         }
-         catch(Exception ex)
-         {
-           JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "Error retrieving data: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-         }
-         if(conn == null){JOptionPane.showMessageDialog(null, "*** conn = null ***" , "Error", JOptionPane.ERROR_MESSAGE); return;} 
-         setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-         m_title.setText(m_data.getTitle());
-         m_table.tableChanged(new TableModelEvent(m_data));
-      //...........................................
-       //.................................................
-*/
-
-       //Set forwardKeys = getFocusTraversalKeys( KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
-       //Set newForwardKeys = new HashSet(forwardKeys);
-       //newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
-       //setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
-       //this.setFocusTraversalPolicy(newPolicy);
-       //.................................................
-
+    public ImportarPlanoDeContasGui(Frame owner, String title, String message) {
+        super(owner, title == null || title.isBlank() ? "Importar Plano de Contas" : title, true);
+        inicializarInterface();
     }
-    catch(Exception e) 
-    {
-      e.printStackTrace();
+
+    public ImportarPlanoDeContasGui(Frame owner, String title, String message, Connection con) {
+        this(owner, title, message);
     }
-  }
 
-  //=======================================================
-
-
-
-
-  private void jbInit() throws Exception  
-  {
-    contentPane = (JPanel) this.getContentPane();
-
-    border1 = new TitledBorder(BorderFactory.createEtchedBorder(Color.white,new Color(148, 145, 140))," Importar tamb�m " ,0,0,new java.awt.Font("Dialog", 0, 11)); 
-
-    border2 = BorderFactory.createEtchedBorder(Color.white,new Color(148, 145, 140));
-    border3 = BorderFactory.createEtchedBorder(Color.white,new Color(148, 145, 140));
-
-    jbtnImportarPlanoDeContas.setBounds(new Rectangle(50, 53, 212, 35));
-    jbtnImportarPlanoDeContas.setFont(new java.awt.Font("Dialog", 1, 11));
-    jbtnImportarPlanoDeContas.setMargin(new Insets(2, 1, 2, 4));
-    jbtnImportarPlanoDeContas.setText("Importar Plano de Contas F8");
-    jbtnImportarPlanoDeContas.setFocusable(false); 
-    jbtnImportarPlanoDeContas.setFont(new java.awt.Font("Dialog", 0, 11));
- 
-    contentPane.setLayout(null);
-
-    this.setSize(new Dimension(694, 424));
-    this.setTitle("Importar Plano de Contas  23-01-2006 Dialog");
-
-    //............................................
-    Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
-    Dimension frameSize = this.getSize();
-    if (frameSize.height > screenSize.height) 
-    {
-      frameSize.height = screenSize.height;
+    public ImportarPlanoDeContasGui(JDialog owner, String title, String message) {
+        super(owner, title == null || title.isBlank() ? "Importar Plano de Contas" : title, true);
+        inicializarInterface();
     }
-    if (frameSize.width > screenSize.width) 
-    {
-      frameSize.width = screenSize.width;
+
+    public ImportarPlanoDeContasGui(JDialog owner, String title, String message, Connection con) {
+        this(owner, title, message);
     }
-    //this.setLocation(100,100); //(screenSize.width - frameSize.width) / 2, (screenSize.height - frameSize.height) / 2);
-    this.setLocation((screenSize.width - frameSize.width) / 2, (screenSize.height - frameSize.height) / 2);
-    //..........................................................
 
-    //=======================================================
-    m_data = new PlanoDeContasTableData();
-    
-    m_title = new JLabel(m_data.getTitle(), new ImageIcon("money.gif"), SwingConstants.CENTER);
-    m_title.setFont(new Font("Helvetica", Font.PLAIN, 24));
-    getContentPane().add(m_title, BorderLayout.NORTH);
+    private void inicializarInterface() {
+        setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        setResizable(true);
+        setLayout(new BorderLayout(8, 8));
 
-    m_table = new JTable();
-    m_table.setAutoCreateColumnsFromModel(true); //false); //
+        // Cabeçalho
+        JPanel painelTopo = new JPanel(new BorderLayout(4, 4));
+        painelTopo.setBackground(COR_CABECALHO);
+        painelTopo.setBorder(BorderFactory.createEmptyBorder(10, 16, 10, 16));
 
-    //-----------------
-    m_table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
-    m_table.setColumnSelectionAllowed(true);
-    //-----------------------
+        JLabel lblTitulo = new JLabel("Importar Plano de Contas e Parâmetros", SwingConstants.CENTER);
+        lblTitulo.setFont(FONTE_TITULO);
+        lblTitulo.setForeground(Color.WHITE);
 
-    m_table.setModel(m_data);
+        JLabel lblSub = new JLabel(
+                "Ordem obrigatória: 1º Parâmetros Fixos e Variáveis  →  2º Plano de Contas (com validação estrita de máscara)",
+                SwingConstants.CENTER);
+        lblSub.setFont(new Font("Dialog", Font.PLAIN, 12));
+        lblSub.setForeground(new Color(220, 232, 245));
 
-    JTableHeader header = m_table.getTableHeader();
-    header.setUpdateTableInRealTime(false);
+        painelTopo.add(lblTitulo, BorderLayout.NORTH);
+        painelTopo.add(lblSub, BorderLayout.SOUTH);
+        add(painelTopo, BorderLayout.NORTH);
 
-    //.................................
-                
-    //setJMenuBar(createMenuBar());
-    //.................................
-    //jscrollpps
-    //JScrollPane ps = new JScrollPane();
-    jscrollpps.getViewport().setBackground(m_table.getBackground());
-    jscrollpps.getViewport().add(m_table);
- 
-    //getContentPane().add(ps, BorderLayout.CENTER);
+        // Corpo
+        JPanel painelCorpo = new JPanel(new BorderLayout(8, 8));
+        painelCorpo.setBorder(BorderFactory.createEmptyBorder(4, 14, 4, 14));
 
-    //=======================================================
+        JPanel painelSuperior = new JPanel(new GridLayout(1, 2, 10, 0));
+        painelSuperior.add(criarPainelBotoes());
+        painelSuperior.add(criarPainelSituacao());
 
+        painelCorpo.add(painelSuperior, BorderLayout.NORTH);
+        painelCorpo.add(criarPainelTabela(), BorderLayout.CENTER);
+        add(painelCorpo, BorderLayout.CENTER);
 
+        // Rodapé
+        JPanel painelRodape = new JPanel(new BorderLayout(10, 0));
+        painelRodape.setBorder(BorderFactory.createEmptyBorder(2, 14, 10, 14));
 
-    jbtnVoltar.setBounds(new Rectangle(111, 111, 97, 29));
-    jbtnVoltar.setFont(new java.awt.Font("Dialog", 1, 11));
-    jbtnVoltar.setMargin(new Insets(2, 1, 2, 1));
-    jbtnVoltar.setText("Voltar F4");
-    jbtnVoltar.setFocusable(false); 
-    jbtnVoltar.setFont(new java.awt.Font("Dialog", 0, 11));
+        jlblStatus = new JLabel("Pronto para importar (somente tabelas vazias podem receber importação).");
+        jlblStatus.setFont(new Font("Dialog", Font.PLAIN, 12));
+        jlblStatus.setForeground(new Color(45, 70, 95));
 
-    jpnlParametros.setBorder(border1);
-    jpnlParametros.setBounds(new Rectangle(337, 20, 223, 135));
-    jpnlParametros.setLayout(null);
+        jbtnVoltar = new JButton("Voltar (F4)");
+        jbtnVoltar.setFont(FONTE_BOTAO);
+        jbtnVoltar.setPreferredSize(new Dimension(120, 32));
+        jbtnVoltar.addActionListener(e -> voltar());
 
-    jscrollpps.setBorder(border2);
-    jscrollpps.setBounds(new Rectangle(29, 219, 621, 136));
+        painelRodape.add(jlblStatus, BorderLayout.CENTER);
+        painelRodape.add(jbtnVoltar, BorderLayout.EAST);
+        add(painelRodape, BorderLayout.SOUTH);
 
-    jbtnImportarParametrosFixos.setBounds(new Rectangle(19, 33, 183, 25));
-    jbtnImportarParametrosFixos.setFont(new java.awt.Font("Dialog", 1, 11));
-    jbtnImportarParametrosFixos.setMargin(new Insets(2, 1, 2, 1));
-    jbtnImportarParametrosFixos.setText("Par�metros Fixos F5");
-    jbtnImportarParametrosFixos.setFocusable(false); 
-    jbtnImportarParametrosFixos.setFont(new java.awt.Font("Dialog", 0, 11));
+        configurarAtalhos();
+        atualizarSituacaoETabela();
 
-    jbtnImportarParametrosVariaveis.setBounds(new Rectangle(20, 79, 180, 25));
-    jbtnImportarParametrosVariaveis.setFont(new java.awt.Font("Dialog", 1, 11));
-    jbtnImportarParametrosVariaveis.setMargin(new Insets(2, 1, 2, 1));
-    jbtnImportarParametrosVariaveis.setText("Parametros Vari�veis F6");
-    jbtnImportarParametrosVariaveis.setFocusable(false); 
-    jbtnImportarParametrosVariaveis.setFont(new java.awt.Font("Dialog", 0, 11));
+        setSize(820, 520);
+        setMinimumSize(new Dimension(740, 460));
+        setLocationRelativeTo(getOwner());
+        setVisible(true);
+    }
 
-    jpnlNavegar.setBorder(border3);
-    jpnlNavegar.setBounds(new Rectangle(449, 176, 200, 41));
-    jpnlNavegar.setLayout(null);
+    private JPanel criarPainelBotoes() {
+        JPanel painel = new JPanel(new GridLayout(3, 1, 6, 8));
+        painel.setBackground(COR_PAINEL_STATUS);
+        painel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createTitledBorder(
+                        BorderFactory.createEtchedBorder(),
+                        " Ações de Importação ",
+                        TitledBorder.LEFT,
+                        TitledBorder.TOP,
+                        new Font("Dialog", Font.BOLD, 12)),
+                BorderFactory.createEmptyBorder(8, 12, 8, 12)));
 
-    jbtnInicio.setBounds(new Rectangle(12, 7, 36, 25));
-    jbtnInicio.setFont(new java.awt.Font("Dialog", 1, 11));
-    jbtnInicio.setMargin(new Insets(2, 1, 2, 1));
-    jbtnInicio.setText("<<");
-    jbtnInicio.setFocusable(false); 
+        jbtnImportarParamFixos = new JButton("Importar Parâmetros Fixos (F5)");
+        jbtnImportarParamVariaveis = new JButton("Importar Parâmetros Variáveis (F6)");
+        jbtnImportarPlanoDeContas = new JButton("Importar Plano de Contas (F8)");
 
-    jbtnAnterior.setBounds(new Rectangle(56, 7, 35, 25));
-    jbtnAnterior.setFont(new java.awt.Font("Dialog", 1, 11));
-    jbtnAnterior.setMargin(new Insets(2, 1, 2, 1));
-    jbtnAnterior.setText("<");
-    jbtnAnterior.setFocusable(false); 
-
-    jbtnSeguinte.setBounds(new Rectangle(102, 7, 37, 25));
-    jbtnSeguinte.setFont(new java.awt.Font("Dialog", 1, 11));
-    jbtnSeguinte.setMargin(new Insets(2, 1, 2, 1));
-    jbtnSeguinte.setText(">");
-    jbtnSeguinte.setFocusable(false); 
-
-    jbtnFim.setBounds(new Rectangle(148, 7, 40, 25));
-    jbtnFim.setFont(new java.awt.Font("Dialog", 1, 11));
-    jbtnFim.setMargin(new Insets(2, 1, 2, 1));
-    jbtnFim.setText(">>");
-    jbtnFim.setFocusable(false); 
-
-    jlblPlanoDeContas.setFont(new java.awt.Font("Dialog", 1, 11));
-    jlblPlanoDeContas.setText("Plano de Contas");
-    jlblPlanoDeContas.setBounds(new Rectangle(32, 202, 203, 15));
-    jlblPlanoDeContas.setFont(new java.awt.Font("Dialog", 0, 11));
-
-    jpnlParametros.add(jbtnImportarParametrosFixos, null);
-    jpnlParametros.add(jbtnImportarParametrosVariaveis, null);
-    contentPane.add(jbtnImportarPlanoDeContas, null);
-    contentPane.add(jbtnVoltar, null);
-    contentPane.add(jscrollpps, null);
-    contentPane.add(jpnlNavegar, null);
-    jpnlNavegar.add(jbtnInicio, null);
-    jpnlNavegar.add(jbtnAnterior, null);
-    jpnlNavegar.add(jbtnSeguinte, null);
-    jpnlNavegar.add(jbtnFim, null);
-    contentPane.add(jpnlParametros, null);
-    contentPane.add(jlblPlanoDeContas, null);
-
-    //.......................................
-    //this.setVisible(true);
-
-    //=======================================================
-/*
-    m_data = new PlanoDeContasTableData();
-    
-    m_title = new JLabel(m_data.getTitle(), new ImageIcon("money.gif"), SwingConstants.CENTER);
-    m_title.setFont(new Font("Helvetica", Font.PLAIN, 24));
-    getContentPane().add(m_title, BorderLayout.NORTH);
-
-    m_table = new JTable();
-    m_table.setAutoCreateColumnsFromModel(true); //false); //
-
-    //-----------------
-    m_table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
-    m_table.setColumnSelectionAllowed(true);
-    //-----------------------
-
-    m_table.setModel(m_data);
-
-    //JTableHeader header = m_table.getTableHeader();
-    header.setUpdateTableInRealTime(false);
-
-    //.................................
-                
-    //setJMenuBar(createMenuBar());
-    //.................................
-    //jscrollpps
-    //JScrollPane ps = new JScrollPane();
-    jscrollpps.getViewport().setBackground(m_table.getBackground());
-    jscrollpps.getViewport().add(m_table);
- 
-    //getContentPane().add(ps, BorderLayout.CENTER);
-*/
-    //=======================================================
-
-
-    jbtnVoltar.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-        voltar();
-        //dispose();  //System.exit(0);
-      }
-    });
-    //.......................................
-    jbtnImportarPlanoDeContas.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-        jbtnImportarPlanoDeContas_actionPerformed(ev);
-      }
-    });
-    //.......................................
-    jbtnImportarParametrosFixos.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-        jbtnImportarParametrosFixos_actionPerformed(ev);
-      }
-    });
-    //.......................................
-    jbtnImportarParametrosVariaveis.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-        jbtnImportarParametrosVariaveis_actionPerformed(ev);
-      }
-    });
-    //.......................................
-    Connection conn = null;
-      //...........................................
-         strConsultaSQL = "SELECT * from planodecontas";
-         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-         try
-         {
-           conn = SelectApp.connect();  
-           m_data.retrieveDataPCLTD(strConsultaSQL, conn);
-         }
-         catch(Exception ex)
-         {
-           JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "Error retrieving data: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-         }
-         if(conn == null){JOptionPane.showMessageDialog(null, "*** PC conn = null ***" , "Error", JOptionPane.ERROR_MESSAGE); return;} 
-         setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-         m_title.setText(m_data.getTitle());
-         m_table.tableChanged(new TableModelEvent(m_data));
-      //...........................................
-       //.................................................
-
-      this.setVisible(true);
-
-
-  }  //Fim Init
-
-  //=================================================
-
-  void jbtnImportarPlanoDeContas_actionPerformed(ActionEvent e) 
-  {
-    Runnable updater = new Runnable()
-    {
-      public void run()
-      {
-        //- - - - - - - - - - - - - - - - - - - - - - -
-        UPlanoContas planocontas = new UPlanoContas();
-        ULancamentos lancamentos = new ULancamentos();
-        // Verificar de a tabela Lancamentos est� vazia
-
-         //------------------------------
-         if(conn == null)
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "conn = null", "Erro", JOptionPane.ERROR_MESSAGE);
-         } 
-         //-----------------------------
-         if(planocontas.contarLinhasTabelaPlanoDeContas(conn) > 0)
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "A Tabela PlanoDeContas n�o est� vazia", "Erro", JOptionPane.ERROR_MESSAGE);
-            return;            
-         }    
-         else
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "A Tabela PlanoDeContas est� vazia", "Tudo Bem", JOptionPane.ERROR_MESSAGE);
-         }
-
-         //-----------------------------
-         if(lancamentos.contarLinhasTabelaLancamentos(conn) > 0 )
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "A Tabela PlanoDeContas s� pode receber importa��o\nse a Tabela Lancamentos estiver vazia", "Erro", JOptionPane.ERROR_MESSAGE);
-            return;            
-         }    
-         else
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "A Tabela Lancamentos est� vazia", "Tudo Bem", JOptionPane.ERROR_MESSAGE);
-         }
-         //------------------------------------------------------
-         try
-         {
-            planocontas.importarPlanoDeContas(conn);
-            //..............................................
-            strConsultaSQL = "SELECT * from planodecontas";
-            setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-            try
-            {
-              m_data.retrieveDataPCLTD(strConsultaSQL, conn);
-            }
-            catch(Exception ex)
-            {
-              JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "Error retrieving data: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-            }
-            if(conn == null)
-            {
-              JOptionPane.showMessageDialog(null, "*** conn = null ***" , "Error", JOptionPane.ERROR_MESSAGE);
-              return;
-            } 
-            setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-            //..............................................           
-            m_title.setText(m_data.getTitle());
-            m_table.tableChanged(new TableModelEvent(m_data));
-
-         }
-         catch(Exception ex)
-         {
-           ex.printStackTrace();
+        for (JButton b : new JButton[]{jbtnImportarParamFixos, jbtnImportarParamVariaveis, jbtnImportarPlanoDeContas}) {
+            b.setFont(FONTE_BOTAO);
+            b.setFocusPainted(false);
+            b.setPreferredSize(new Dimension(280, 34));
         }
 
-        //- - - - - - - - - - - - - - - - - - - - - - -
-      }
-    };
-    SwingUtilities.invokeLater(updater);
-  }
-  //=================================================
+        jbtnImportarParamFixos.addActionListener(e -> importarParametrosFixos());
+        jbtnImportarParamVariaveis.addActionListener(e -> importarParametrosVariaveis());
+        jbtnImportarPlanoDeContas.addActionListener(e -> importarPlanoDeContas());
 
-  void jbtnImportarParametrosFixos_actionPerformed(ActionEvent e) 
-  {
-    Runnable updater = new Runnable()
-    {
-      public void run()
-      {
-        //- - - - - - - - - - - - - - - - - - - - - - -
-        UParamFix paramfix = new UParamFix();
-        ULancamentos lancamentos = new ULancamentos();
-        // Verificar de a tabela Lancamentos est� vazia
-
-         //------------------------------
-         if(conn == null)
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "conn = null", "Erro", JOptionPane.ERROR_MESSAGE);
-         } 
-         //-----------------------------
-         if(paramfix.contarLinhasTabelaParamFix(conn) > 0)
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "A Tabela ParametrosFixos n�o est� vazia", "Erro", JOptionPane.ERROR_MESSAGE);
-            return;            
-         }    
-         else
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "A Tabela ParametrosFixos est� vazia", "Tudo Bem", JOptionPane.ERROR_MESSAGE);
-         }
-
-         //-----------------------------
-         if(lancamentos.contarLinhasTabelaLancamentos(conn) > 0 )
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "A Tabela PlanoDeContas s� pode receber importa��o\nse a Tabela Lancamentos estiver vazia", "Erro", JOptionPane.ERROR_MESSAGE);
-            return;            
-         }    
-         else
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "A Tabela Lancamentos est� vazia", "Tudo Bem", JOptionPane.ERROR_MESSAGE);
-         }
-         //------------------------------------------------------
-         try
-         {
-            paramfix.importarParametrosFixos(conn);   
-         }
-         catch(Exception ex)
-         {
-           ex.printStackTrace();
-        }
-
-        //- - - - - - - - - - - - - - - - - - - - - - -
-      }
-    };
-    SwingUtilities.invokeLater(updater);
-  }
-  //=================================================
-
-  void jbtnImportarParametrosVariaveis_actionPerformed(ActionEvent e) 
-  {
-    Runnable updater = new Runnable()
-    {
-      public void run()
-      {
-        //- - - - - - - - - - - - - - - - - - - - - - -
-        UParamVar paramvar = new UParamVar();
-        ULancamentos lancamentos = new ULancamentos();
-        // Verificar de a tabela Lancamentos est� vazia
-
-         //------------------------------
-         if(conn == null)
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "conn = null", "Erro", JOptionPane.ERROR_MESSAGE);
-         } 
-         //-----------------------------
-         if(paramvar.contarLinhasTabelaParamVar() > 0) ///conn
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "A Tabela ParametrosVariaveis n�o est� vazia", "Erro", JOptionPane.ERROR_MESSAGE);
-            return;            
-         }    
-         else
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "A Tabela ParametrosVariaveis est� vazia", "Tudo Bem", JOptionPane.ERROR_MESSAGE);
-         }
-
-         //-----------------------------
-         if(lancamentos.contarLinhasTabelaLancamentos(conn) > 0 )
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "A Tabela PlanoDeContas s� pode receber importa��o\nse a Tabela Lancamentos estiver vazia", "Erro", JOptionPane.ERROR_MESSAGE);
-            return;            
-         }    
-         else
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "A Tabela Lancamentos est� vazia", "Tudo Bem", JOptionPane.ERROR_MESSAGE);
-         }
-         //------------------------------------------------------
-         try
-         {
-            paramvar.importarParametrosVariaveis(conn);   
-         }
-         catch(Exception ex)
-         {
-           ex.printStackTrace();
-        }
-
-        //- - - - - - - - - - - - - - - - - - - - - - -
-      }
-    };
-    SwingUtilities.invokeLater(updater);
-  } //Fim ImportarParametrosVariaeis
-  //=================================================
-
-
-  //Overridden so we can exit when window is closed
-  protected void processWindowEvent(WindowEvent e) {
-    super.processWindowEvent(e);
-    if (e.getID() == WindowEvent.WINDOW_CLOSING) {
-      System.exit(0);
+        painel.add(jbtnImportarParamFixos);
+        painel.add(jbtnImportarParamVariaveis);
+        painel.add(jbtnImportarPlanoDeContas);
+        return painel;
     }
-  }
 
-  public static void main(String argv[])
-  {
-      try
-      {
-        UIManager.setLookAndFeel("javax.swing.plaf.metal.MetalLookAndFeel");
-      }
-      catch(Exception e)
-      {
-      }
-    //........................................
-    final JFrame f = new JFrame("Test SimpleConfirmDialog");
-    f.addWindowListener(new WindowAdapter() 
-    {
-      public void windowClosing(WindowEvent evt) 
-      {
-        System.exit(0);
-      }
-    });
-    JButton button = new JButton("Press for dialog");
-    f.getContentPane().add(button, BorderLayout.CENTER);
-    final Connection con = null;
+    private JPanel criarPainelSituacao() {
+        JPanel painel = new JPanel(new GridLayout(3, 1, 6, 6));
+        painel.setBackground(Color.WHITE);
+        painel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createTitledBorder(
+                        BorderFactory.createEtchedBorder(),
+                        " Situação Atual das Tabelas (H2) ",
+                        TitledBorder.LEFT,
+                        TitledBorder.TOP,
+                        new Font("Dialog", Font.BOLD, 12)),
+                BorderFactory.createEmptyBorder(8, 12, 8, 12)));
 
-    button.addActionListener(new java.awt.event.ActionListener() 
-    {
-       public void actionPerformed(ActionEvent evt) 
-       {
-          ImportarPlanoDeContasGui d = new ImportarPlanoDeContasGui(f, "Importar Plano De Contas",
-                                  "Versao JDialog", con); //"Teste");  
-       }
-    });
-     f.pack();
-     f.setVisible(true);
-    //.........................................
+        jlblSitParamFixos = new JLabel();
+        jlblSitParamVariaveis = new JLabel();
+        jlblSitPlanoContas = new JLabel();
 
-      //ImportarPlanoDeContasGui frame = new ImportarPlanoDeContasGui();
-      //frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-      //frame.setVisible(true);
-  }
+        Font f = new Font("Dialog", Font.BOLD, 12);
+        jlblSitParamFixos.setFont(f);
+        jlblSitParamVariaveis.setFont(f);
+        jlblSitPlanoContas.setFont(f);
 
-  //==================================================================================
-  class MyOwnFocusTraversalPolicy extends FocusTraversalPolicy 
-  { 
-       public Component getComponentAfter(Container focusCycleRoot, Component aComponent) 
-       {
-        if(
-             aComponent.equals(jscrollpps)                      ||  
-             aComponent.equals(jbtnVoltar)                      || // F4 
-             aComponent.equals(jbtnImportarParametrosFixos)     || // F5
-             aComponent.equals(jbtnImportarParametrosVariaveis) || // F6
-             aComponent.equals(jbtnImportarPlanoDeContas)       || // F8
-             aComponent.equals(jbtnInicio)                      || // Home
-             aComponent.equals(jbtnAnterior)                    || // PageDown
-             aComponent.equals(jbtnSeguinte)                    || // PageUp
-             aComponent.equals(jbtnFim)                            // End
-          )
-        {
-           return ImportarPlanoDeContasGui.this;
-        } 
-        return ImportarPlanoDeContasGui.this;
-     } 
-
-     public Component getComponentBefore(Container focusCycleRoot, Component aComponent) 
-     {
-        if(
-             aComponent.equals(jscrollpps)                      ||  
-             aComponent.equals(jbtnVoltar)                      || // F4 
-             aComponent.equals(jbtnImportarParametrosFixos)     || // F5
-             aComponent.equals(jbtnImportarParametrosVariaveis) || // F6
-             aComponent.equals(jbtnImportarPlanoDeContas)       || // F8
-             aComponent.equals(jbtnInicio)                      || // Home
-             aComponent.equals(jbtnAnterior)                    || // PageDown
-             aComponent.equals(jbtnSeguinte)                    || // PageUp
-             aComponent.equals(jbtnFim)                            // End
-          )
-        {
-           return ImportarPlanoDeContasGui.this;
-        } 
-        return ImportarPlanoDeContasGui.this;
-     }
-
-     public Component getDefaultComponent(Container focusCycleRoot) 
-     {
-       return ImportarPlanoDeContasGui.this;
-     } 
-     
-     public Component getLastComponent(Container focusCycleRoot) 
-     {
-       return ImportarPlanoDeContasGui.this; 
-     }
-
-     public Component getFirstComponent(Container focusCycleRoot) 
-     { 
-         return ImportarPlanoDeContasGui.this;
-     }
-
-   }
-
-  //=================================================
-  //=================================================
-
-
-  private class KeyHandler implements KeyListener
-  {
-    public void keyPressed(KeyEvent event)
-    {
-      int keyCode = event.getKeyCode();
-      if(    
-                keyCode == KeyEvent.VK_F4)        {voltar()                     ; }                     
-        else if(keyCode == KeyEvent.VK_F5)        {importarParametrosFixos()    ; }    
-        else if(keyCode == KeyEvent.VK_F6)        {importarParametrosVariaveis(); }
-        else if(keyCode == KeyEvent.VK_F8)        {importarPlanoDeContas()      ; }      
-        else if(keyCode == KeyEvent.VK_PAGE_UP)   {seguinte()                   ; }
-        else if(keyCode == KeyEvent.VK_PAGE_DOWN) {anterior()                   ; }
-        else if(keyCode == KeyEvent.VK_HOME)      {inicio()                     ; }
-        else if(keyCode == KeyEvent.VK_END)       {fim()                        ; }
+        painel.add(jlblSitParamFixos);
+        painel.add(jlblSitParamVariaveis);
+        painel.add(jlblSitPlanoContas);
+        return painel;
     }
-    public void keyReleased(KeyEvent event)
-    {
-    }
-    public void keyTyped(KeyEvent event)
-    {
-    }
-  } //Fim class KeyHandler
 
-/*
-  jbtnVoltar                      F4 
-  jbtnImportarParametrosFixos     F5
-  jbtnImportarParametrosVariaveis F6
-  jbtnImportarPlanoDeContas       F8
-  jbtnInicio                      Home
-  jbtnAnterior                    PageDown
-  jbtnSeguinte                    PageUp
-  jbtnFim                         End
-*/
+    private JPanel criarPainelTabela() {
+        JPanel painel = new JPanel(new BorderLayout(4, 4));
+        painel.setBorder(BorderFactory.createTitledBorder(
+                BorderFactory.createEtchedBorder(),
+                " Plano de Contas no Banco H2 ",
+                TitledBorder.LEFT,
+                TitledBorder.TOP,
+                new Font("Dialog", Font.BOLD, 12)));
 
+        JPanel barraNav = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 2));
+        JButton btnIni = criarBotaoNav("<<", () -> moverLinha(0));
+        JButton btnAnt = criarBotaoNav("<", () -> moverLinha(tabelaPlano.getSelectedRow() - 1));
+        JButton btnSeg = criarBotaoNav(">", () -> moverLinha(tabelaPlano.getSelectedRow() + 1));
+        JButton btnFim = criarBotaoNav(">>", () -> moverLinha(tableModel.getRowCount() - 1));
+        barraNav.add(btnIni);
+        barraNav.add(btnAnt);
+        barraNav.add(btnSeg);
+        barraNav.add(btnFim);
 
-  //-------------------------------------------------------------------
-  //  jbtnVoltar          F4
-  public void voltar()
-  {
-    dispose();  //System.exit(0);
-  }
-  //----------------------------------------------------------
-  //                      F5
-  public void importarParametrosFixos()
-  {
-    //JOptionPane.showMessageDialog(null,"Apertou F5" );
+        tableModel = new PlanoDeContasTableData();
+        tabelaPlano = new JTable();
+        tabelaPlano.setAutoCreateColumnsFromModel(false);
+        tabelaPlano.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+        tabelaPlano.setColumnSelectionAllowed(false);
+        tabelaPlano.setModel(tableModel);
 
-        //- - - - - - - - - - - - - - - - - - - - - - -
-        UParamFix paramfix = new UParamFix();
-        ULancamentos lancamentos = new ULancamentos();
-        // Verificar de a tabela Lancamentos est� vazia
-
-         //------------------------------
-         if(conn == null)
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "conn = null", "Erro", JOptionPane.ERROR_MESSAGE);
-         } 
-         //-----------------------------
-         if(paramfix.contarLinhasTabelaParamFix(conn) > 0)
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "A Tabela ParametrosFixos n�o est� vazia", "Erro", JOptionPane.ERROR_MESSAGE);
-            return;            
-         }    
-         else
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "A Tabela ParametrosFixos est� vazia", "Tudo Bem", JOptionPane.ERROR_MESSAGE);
-         }
-
-         //-----------------------------
-         if(lancamentos.contarLinhasTabelaLancamentos(conn) > 0 )
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "A Tabela PlanoDeContas s� pode receber importa��o\nse a Tabela Lancamentos estiver vazia", "Erro", JOptionPane.ERROR_MESSAGE);
-            return;            
-         }    
-         else
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "A Tabela Lancamentos est� vazia", "Tudo Bem", JOptionPane.ERROR_MESSAGE);
-         }
-         //------------------------------------------------------
-         try
-         {
-            paramfix.importarParametrosFixos(conn);   
-         }
-         catch(Exception ex)
-         {
-           ex.printStackTrace();
+        for (int k = 0; k < tableModel.getColumnCount(); k++) {
+            DefaultTableCellRenderer renderer = new DefaultTableCellRenderer();
+            renderer.setHorizontalAlignment(PlanoDeContasTableData.m_columns[k].m_alignment);
+            TableColumn col = new TableColumn(k, PlanoDeContasTableData.m_columns[k].m_width, renderer, null);
+            tabelaPlano.addColumn(col);
         }
 
-        //- - - - - - - - - - - - - - - - - - - - - - -
+        painel.add(barraNav, BorderLayout.NORTH);
+        painel.add(new JScrollPane(tabelaPlano), BorderLayout.CENTER);
+        return painel;
+    }
 
+    private JButton criarBotaoNav(String texto, Runnable acao) {
+        JButton b = new JButton(texto);
+        b.setFont(new Font("Dialog", Font.BOLD, 11));
+        b.setFocusPainted(false);
+        b.addActionListener(e -> acao.run());
+        return b;
+    }
 
-  }
-  //-------------------------------------------------------------------  
-  //----------------------------------------------------------
-  //                      F6
-  public void importarParametrosVariaveis()
-  {
-    //JOptionPane.showMessageDialog(null,"Apertou F6" );
+    private void moverLinha(int linha) {
+        int total = tableModel.getRowCount();
+        if (total <= 0) {
+            return;
+        }
+        int alvo = Math.max(0, Math.min(linha, total - 1));
+        tabelaPlano.setRowSelectionInterval(alvo, alvo);
+        tabelaPlano.scrollRectToVisible(tabelaPlano.getCellRect(alvo, 0, true));
+    }
 
-        //- - - - - - - - - - - - - - - - - - - - - - -
-        UParamVar paramvar = new UParamVar();
-        ULancamentos lancamentos = new ULancamentos();
-        // Verificar de a tabela Lancamentos est� vazia
+    private void configurarAtalhos() {
+        registrarAtalho(KeyEvent.VK_F5, "importarParamFixos", this::importarParametrosFixos);
+        registrarAtalho(KeyEvent.VK_F6, "importarParamVariaveis", this::importarParametrosVariaveis);
+        registrarAtalho(KeyEvent.VK_F8, "importarPlanoContas", this::importarPlanoDeContas);
+        registrarAtalho(KeyEvent.VK_F4, "voltar", this::voltar);
+        registrarAtalho(KeyEvent.VK_ESCAPE, "voltarEsc", this::voltar);
+    }
 
-         //------------------------------
-         if(conn == null)
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "conn = null", "Erro", JOptionPane.ERROR_MESSAGE);
-         } 
-         //-----------------------------
-         if(paramvar.contarLinhasTabelaParamVar() > 0) ////conn
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "A Tabela ParametrosVariaveis n�o est� vazia", "Erro", JOptionPane.ERROR_MESSAGE);
-            return;            
-         }    
-         else
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "A Tabela ParametrosVariaveis est� vazia", "Tudo Bem", JOptionPane.ERROR_MESSAGE);
-         }
+    private void registrarAtalho(int keyCode, String nome, Runnable acao) {
+        getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(KeyStroke.getKeyStroke(keyCode, 0), nome);
+        getRootPane().getActionMap().put(nome, new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                acao.run();
+            }
+        });
+    }
 
-         //-----------------------------
-         if(lancamentos.contarLinhasTabelaLancamentos(conn) > 0 )
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "A Tabela PlanoDeContas s� pode receber importa��o\nse a Tabela Lancamentos estiver vazia", "Erro", JOptionPane.ERROR_MESSAGE);
-            return;            
-         }    
-         else
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "A Tabela Lancamentos est� vazia", "Tudo Bem", JOptionPane.ERROR_MESSAGE);
-         }
-         //------------------------------------------------------
-         try
-         {
-            paramvar.importarParametrosVariaveis(conn);   
-         }
-         catch(Exception ex)
-         {
-           ex.printStackTrace();
+    private void atualizarSituacaoETabela() {
+        long qtdFix = uParamFix.contarLinhasTabelaParamFix();
+        long qtdVar = uParamVar.contarLinhasTabelaParamVar();
+        long qtdPlano = uPlano.contarLinhasTabelaPlanoDeContas();
+
+        if (qtdFix > 0) {
+            jlblSitParamFixos.setForeground(COR_VERDE);
+            jlblSitParamFixos.setText("Parâmetros Fixos: Preenchida (" + uParamFix.obterNomeDaEmpresa() + ")");
+        } else {
+            jlblSitParamFixos.setForeground(COR_VERMELHO);
+            jlblSitParamFixos.setText("Parâmetros Fixos: VAZIA (pronta para importar)");
         }
 
-        //- - - - - - - - - - - - - - - - - - - - - - -
-
-
-  }
-  //-------------------------------------------------------------------  
-  //----------------------------------------------------------
-  //                      F8
-  public void importarPlanoDeContas()
-  {
-    //JOptionPane.showMessageDialog(null,"Apertou F8" );
-        //- - - - - - - - - - - - - - - - - - - - - - -
-        UPlanoContas planocontas = new UPlanoContas();
-        ULancamentos lancamentos = new ULancamentos();
-        // Verificar de a tabela Lancamentos est� vazia
-
-         //------------------------------
-         if(conn == null)
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "conn = null", "Erro", JOptionPane.ERROR_MESSAGE);
-         } 
-         //-----------------------------
-         if(planocontas.contarLinhasTabelaPlanoDeContas(conn) > 0)
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "A Tabela PlanoDeContas n�o est� vazia", "Erro", JOptionPane.ERROR_MESSAGE);
-            return;            
-         }    
-         else
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "A Tabela PlanoDeContas est� vazia", "Tudo Bem", JOptionPane.ERROR_MESSAGE);
-         }
-
-         //-----------------------------
-         if(lancamentos.contarLinhasTabelaLancamentos(conn) > 0 )
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "A Tabela PlanoDeContas s� pode receber importa��o\nse a Tabela Lancamentos estiver vazia", "Erro", JOptionPane.ERROR_MESSAGE);
-            return;            
-         }    
-         else
-         {
-            JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "A Tabela Lancamentos est� vazia", "Tudo Bem", JOptionPane.ERROR_MESSAGE);
-         }
-         //------------------------------------------------------
-         try
-         {
-            planocontas.importarPlanoDeContas(conn);
-            //..............................................
-            strConsultaSQL = "SELECT * from planodecontas";
-            setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-            try
-            {
-              m_data.retrieveDataPCLTD(strConsultaSQL, conn);
-            }
-            catch(Exception ex)
-            {
-              JOptionPane.showMessageDialog(ImportarPlanoDeContasGui.this, "Error retrieving data: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-            }
-            if(conn == null)
-            {
-              JOptionPane.showMessageDialog(null, "*** conn = null ***" , "Error", JOptionPane.ERROR_MESSAGE);
-              return;
-            } 
-            setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-            //..............................................           
-            m_title.setText(m_data.getTitle());
-            m_table.tableChanged(new TableModelEvent(m_data));
-
-         }
-         catch(Exception ex)
-         {
-           ex.printStackTrace();
+        if (qtdVar > 0) {
+            String masc = uParamVar.obterMascara();
+            String ini = ValidadorData.formatarParaExibicao(uParamVar.obterDataInicial());
+            String fim = ValidadorData.formatarParaExibicao(uParamVar.obterDataFinal());
+            jlblSitParamVariaveis.setForeground(COR_VERDE);
+            jlblSitParamVariaveis.setText("Parâmetros Variáveis: Máscara " + masc + " (" + ini + " a " + fim + ")");
+        } else {
+            jlblSitParamVariaveis.setForeground(COR_VERMELHO);
+            jlblSitParamVariaveis.setText("Parâmetros Variáveis: VAZIA (pronta para importar)");
         }
 
-        //- - - - - - - - - - - - - - - - - - - - - - -
+        if (qtdPlano > 0) {
+            jlblSitPlanoContas.setForeground(COR_VERDE);
+            jlblSitPlanoContas.setText("Plano de Contas: " + qtdPlano + " conta(s) cadastrada(s)");
+        } else {
+            jlblSitPlanoContas.setForeground(new Color(45, 70, 95));
+            jlblSitPlanoContas.setText("Plano de Contas: VAZIA"
+                    + (qtdFix > 0 && qtdVar > 0 ? " (pronta para importar)" : " (importe os parâmetros antes)"));
+        }
 
+        setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+        try {
+            tableModel.retrieveDataPCLTD("");
+        } catch (SQLException ex) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Erro ao carregar Plano de Contas:\n" + ex.getMessage(),
+                    "Erro de Consulta",
+                    JOptionPane.ERROR_MESSAGE);
+        } finally {
+            setCursor(Cursor.getDefaultCursor());
+        }
+    }
 
-  }
-  //-------------------------------------------------------------------  
+    // ==================== Ações dos 3 Botões ====================
 
-  //----------------------------------------------------------
-  //  jbtnInicio              Home
-  public void inicio()
-  {
-         //if(intStatus > 0)
-         //{
-    JOptionPane.showMessageDialog(null,"Apertou Home");
-         //  return;
-         //}
+    public void importarParametrosFixos() {
+        if (uParamFix.contarLinhasTabelaParamFix() > 0) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "A tabela Parâmetros Fixos já possui registro.\nA importação só é permitida quando a tabela está vazia.",
+                    "Tabela Não Vazia",
+                    JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        File arquivo = selecionarArquivo("Selecionar Arquivo de Parâmetros Fixos", UExportacao.ARQ_PARAM_FIXOS);
+        if (arquivo == null) {
+            return;
+        }
+        executarEExibirResultado(importacao.importarParametrosFixos(arquivo), "Importação de Parâmetros Fixos");
+    }
 
-        //intPosicao = 0;
+    public void importarParametrosVariaveis() {
+        if (uParamVar.contarLinhasTabelaParamVar() > 0) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "A tabela Parâmetros Variáveis já possui registro.\nA importação só é permitida quando a tabela está vazia.",
+                    "Tabela Não Vazia",
+                    JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        File arquivo = selecionarArquivo("Selecionar Arquivo de Parâmetros Variáveis", UExportacao.ARQ_PARAM_VAR);
+        if (arquivo == null) {
+            return;
+        }
+        executarEExibirResultado(importacao.importarParametrosVariaveis(arquivo), "Importação de Parâmetros Variáveis");
+    }
 
-        //int    intCodRed    =  0; 
-        //String strCodRed    = "";
-        //String strTipoConta = "";   
-        //String strNomeConta = "";
+    public void importarPlanoDeContas() {
+        if (uPlano.contarLinhasTabelaPlanoDeContas() > 0) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "A tabela Plano de Contas não está vazia.\nA importação só é permitida com a tabela vazia.",
+                    "Tabela Não Vazia",
+                    JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        if (uParamFix.contarLinhasTabelaParamFix() < 1 || uParamVar.contarLinhasTabelaParamVar() < 1) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Pré-condição obrigatória:\n"
+                            + "Importe primeiro os Parâmetros Fixos e os Parâmetros Variáveis antes de importar o Plano de Contas.",
+                    "Pré-condição Não Atendida",
+                    JOptionPane.WARNING_MESSAGE);
+            return;
+        }
 
-        //...............................................
-        //PlanContData p = (PlanContData)m_dataPC.getPosicaoAt(intPosicao); //m_vector.get(intPosicao);
-        //----------------------------------------------
-        //jtxfCodRed.setText(strCodRed.valueOf(p.getCodigoReduzido()));
-        //jtxfTipoConta.setText(p.getTipoDeConta());                   
-        //jtxfCodClassif.setText(p.getCodigoClassificacao());          
-        //jtxfNomeConta.setText(p.getNomeDaConta());             
-        //...............................................
+        File arquivo = selecionarArquivo("Selecionar Arquivo do Plano de Contas", UExportacao.ARQ_PLANO_NORMAL);
+        if (arquivo == null) {
+            return;
+        }
+        executarEExibirResultado(importacao.importarPlanoDeContas(arquivo), "Importação do Plano de Contas");
+    }
 
-  }
-  //----------------------------------------------------------
-  //  jbtnSeguinte            Page Up
-  public void seguinte()
-  {
-         //if(intStatus > 0)
-         //{
-    JOptionPane.showMessageDialog(null,"Apertou Page Up");
-         //  return;
-         //}
+    private File selecionarArquivo(String titulo, String nomePadrao) {
+        JFileChooser chooser = new JFileChooser(new File("."));
+        chooser.setDialogTitle(titulo);
+        chooser.setFileFilter(new FileNameExtensionFilter("Arquivos CSV / TXT (*.csv, *.txt)", "csv", "txt"));
+        File padrao = new File(nomePadrao);
+        if (padrao.isFile()) {
+            chooser.setSelectedFile(padrao);
+        }
+        int resp = chooser.showOpenDialog(this);
+        return resp == JFileChooser.APPROVE_OPTION ? chooser.getSelectedFile() : null;
+    }
 
-         //int    intCodRed    =  0; 
-         //String strCodRed    = "";
-         //String strTipoConta = "";   
-         //String strNomeConta = "";
-         //...............................................
-         //intPosicao = intPosicao + 1;
-         //if(intPosicao >= m_dataPC.m_vector.size() ) {intPosicao = m_dataPC.m_vector.size() - 1;}
-         //if(intPosicao >= m_dataPC.getRowCount() ) {intPosicao = m_dataPC.getRowCount() - 1;}
+    private void executarEExibirResultado(UImportacao.ResultadoImportacao res, String titulo) {
+        atualizarSituacaoETabela();
+        if (res.sucesso()) {
+            jlblStatus.setForeground(COR_VERDE);
+            jlblStatus.setText(res.mensagem() + " (" + res.quantidadeRegistros() + " registro(s))");
+            JOptionPane.showMessageDialog(
+                    this,
+                    res.mensagem()
+                            + "\n\nArquivo: " + res.caminhoArquivo()
+                            + "\nRegistros importados: " + res.quantidadeRegistros(),
+                    titulo,
+                    JOptionPane.INFORMATION_MESSAGE);
+        } else {
+            jlblStatus.setForeground(COR_VERMELHO);
+            jlblStatus.setText("Importação bloqueada: verifique os detalhes informados.");
+            exibirMensagemComDetalhes(titulo, res.mensagem(), res.detalhesErros());
+        }
+    }
 
-         //PlanContData p = (PlanContData)m_dataPC.getPosicaoAt(intPosicao); //m_vector.get(intPosicao);
-         //----------------------------------------------
-         //jtxfCodRed.setText(strCodRed.valueOf(p.getCodigoReduzido()));
-         //jtxfTipoConta.setText(p.getTipoDeConta());                   
-         //jtxfCodClassif.setText(p.getCodigoClassificacao());          
-         //jtxfNomeConta.setText(p.getNomeDaConta());             
-         //...............................................
+    private void exibirMensagemComDetalhes(String titulo, String resumo, List<String> detalhes) {
+        if (detalhes == null || detalhes.isEmpty()) {
+            JOptionPane.showMessageDialog(this, resumo, titulo, JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        StringBuilder sb = new StringBuilder(resumo).append("\n\nDetalhes encontrados:\n");
+        for (String d : detalhes) {
+            sb.append(" • ").append(d).append("\n");
+        }
+        JTextArea area = new JTextArea(sb.toString());
+        area.setEditable(false);
+        area.setLineWrap(true);
+        area.setWrapStyleWord(true);
+        area.setFont(new Font("Monospaced", Font.PLAIN, 12));
 
-  }
-  //-----------------------------------------------------------
-  //  jbtnAnterior            Page Down
-  public void anterior()
-  {
-         //if(intStatus > 0)
-         //{
-      JOptionPane.showMessageDialog(null,"Apertou Page Down");
-         //  return;
-         //}
+        JScrollPane scroll = new JScrollPane(area);
+        scroll.setPreferredSize(new Dimension(640, 320));
+        JOptionPane.showMessageDialog(this, scroll, titulo, JOptionPane.ERROR_MESSAGE);
+    }
 
-        //int    intCodRed    =  0; 
-        //String strCodRed    = "";
-        //String strTipoConta = "";   
-        //String strNomeConta = "";
-        //...............................................
-        //intPosicao = intPosicao - 1;
-        //if(intPosicao < 0) {intPosicao = 0;}
-        //PlanContData p = (PlanContData)m_dataPC.getPosicaoAt(intPosicao); //m_vector.get(intPosicao);
-        //----------------------------------------------
-        //jtxfCodRed.setText(strCodRed.valueOf(p.getCodigoReduzido()));
-        //jtxfTipoConta.setText(p.getTipoDeConta());                   
-        //jtxfCodClassif.setText(p.getCodigoClassificacao());          
-        //jtxfNomeConta.setText(p.getNomeDaConta());             
-        //...............................................
-
-  }
-  //-----------------------------------------------------------
-  //  jbtnFim                 End
-  public void fim()
-  {
-         //if(intStatus > 0)
-         //{
-           JOptionPane.showMessageDialog(null,"Apertou End");
-         //  return;
-         //}
-
-        //int    intCodRed    =  0; 
-        //String strCodRed    = "";
-        //String strTipoConta = "";   
-        //String strNomeConta = "";
-        //...............................................
-        //intPosicao = m_dataPC.getRowCount() - 1; //m_vector.size() - 1;
-        //PlanContData p = (PlanContData)m_dataPC.getPosicaoAt(intPosicao); //m_vector.get(intPosicao);
-        //----------------------------------------------
-        //jtxfCodRed.setText(strCodRed.valueOf(p.getCodigoReduzido()));
-        //jtxfTipoConta.setText(p.getTipoDeConta());                   
-        //jtxfCodClassif.setText(p.getCodigoClassificacao());          
-        //jtxfNomeConta.setText(p.getNomeDaConta());             
-        //...............................................
-
-  }
-  //-----------------------------------------------------------  
-  //=================================================
-
-
-  //=========================================================
-  public void ativarConexaoFirebirdLancamentos() //Connection con)
-  {
-     //int intErro = 0;
-     try
-     {
-       //...............................................
-       if(conn == null)
-       {
-         //...............................................................
-         try 
-         {
-            ConectarFirebird fireBird  = new ConectarFirebird();
-            conn = fireBird.abrirBD();
-            if(conn == null)
-            {
-              System.out.println("1. UParamVar conn igual null");
-            }
-            else
-            {
-              System.out.println("2. UParamVar conn NOT igual null");
-            }
-         }
-         catch(Exception ex) 
-         {
-           ex.printStackTrace();
-         }
-         //.............................................
-       } 
-       else
-       {
-         //System.out.println("3. UParamVar conn diferente de null");
-       }  //fim if..else
-       //......................................................
-     }  //Fim Try
-     catch(Exception ex)  //SQLException ex) //
-     {
-       System.out.println("(4) SQL Exception... 6. Erro dos Bravos -- UParamVar");
-       ex.printStackTrace();
-     }
-     //--------------------------------------------------------
-
-  } //Fim ativarConexaoFirebird
-  //==================================================================
-
-
-
+    public void voltar() {
+        dispose();
+    }
 }

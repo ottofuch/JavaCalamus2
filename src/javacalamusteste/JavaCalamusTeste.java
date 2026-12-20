@@ -556,11 +556,7 @@ public class JavaCalamusTeste extends JFrame {
         if (!jbtnImportacao.isEnabled()) {
             return;
         }
-        try (Connection dialogConn = SelectApp.connect()) {
-            new ImportarGui(JavaCalamusTeste.this, "Importar", "Versao JDialog", dialogConn);
-        } catch (SQLException e) {
-            System.err.println("Erro ao fechar conexão após ImportarGui: " + e.getMessage());
-        }
+        new ImportarGui(JavaCalamusTeste.this, "Importação", "Versao JDialog");
         atualizarDadosPainelPrincipal();
     }
 

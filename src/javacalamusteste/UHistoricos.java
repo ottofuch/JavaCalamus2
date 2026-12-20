@@ -423,39 +423,8 @@ public class UHistoricos {
     }
 
     public int importarHistoricos(Connection con) {
-        String sql = "INSERT INTO historicos (codigohistorico, textohistorico) VALUES (?, ?)";
-        try (BufferedReader reader = new BufferedReader(
-                     new FileReader("Historic.txt", StandardCharsets.UTF_8));
-             Connection conn = SelectApp.connect()) {
-            if (conn == null) {
-                return 104;
-            }
-            try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                String linha;
-                while ((linha = reader.readLine()) != null) {
-                    String limpa = linha.replace("\"", "").trim();
-                    if (limpa.isEmpty()) {
-                        continue;
-                    }
-                    String sep = limpa.contains(";") ? ";" : "\\^";
-                    String[] partes = limpa.split(sep, -1);
-                    if (partes.length < 2) {
-                        continue;
-                    }
-                    int cod = parseIntSeguro(partes[0]);
-                    String texto = limpar(partes[1]);
-                    if (cod > 0 && !texto.isEmpty()) {
-                        ps.setInt(1, cod);
-                        ps.setString(2, texto.length() > 40 ? texto.substring(0, 40) : texto);
-                        ps.executeUpdate();
-                    }
-                }
-            }
-            return 0;
-        } catch (IOException | SQLException e) {
-            System.err.println("Erro ao importar Historic.txt: " + e.getMessage());
-            return 104;
-        }
+        UImportacao.ResultadoImportacao res = new UImportacao().importarHistoricos();
+        return res.sucesso() ? 0 : res.codigoErro();
     }
 
     public String textoDeErro(int intCodErro) {

@@ -369,45 +369,8 @@ public class UParamFix {
      * Importa parametrosfixos a partir do arquivo ParamFix.txt delimitado por ';' (ou '^' legado) para o H2.
      */
     public int importarParametrosFixos(Connection con) {
-        String sql = """
-                INSERT INTO parametrosfixos (
-                    nomeempresa, endereco, cep, cidade, Estado, CGC,
-                    inscricaoestadual, inscricaomunicipal, juntacomercial
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """;
-
-        try (BufferedReader reader = new BufferedReader(
-                     new FileReader("ParamFix.txt", StandardCharsets.UTF_8));
-             Connection conn = SelectApp.connect()) {
-            if (conn == null) {
-                return 61;
-            }
-            try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                String linha;
-                while ((linha = reader.readLine()) != null) {
-                    String limpa = linha.replace("\"", "").trim();
-                    if (limpa.isEmpty()) {
-                        continue;
-                    }
-                    String sep = limpa.contains(";") ? ";" : "\\^";
-                    String[] partes = limpa.split(sep, -1);
-                    ps.setString(1, obterParte(partes, 0));
-                    ps.setString(2, obterParte(partes, 1));
-                    ps.setString(3, obterParte(partes, 2));
-                    ps.setString(4, obterParte(partes, 3));
-                    ps.setString(5, obterParte(partes, 4).toUpperCase());
-                    ps.setString(6, obterParte(partes, 5).toUpperCase());
-                    ps.setString(7, obterParte(partes, 6));
-                    ps.setString(8, obterParte(partes, 7));
-                    ps.setString(9, obterParte(partes, 8));
-                    ps.executeUpdate();
-                }
-            }
-            return 0;
-        } catch (IOException | SQLException e) {
-            System.err.println("Erro ao importar ParamFix.txt: " + e.getMessage());
-            return 61;
-        }
+        UImportacao.ResultadoImportacao res = new UImportacao().importarParametrosFixos();
+        return res.sucesso() ? 0 : res.codigoErro();
     }
 
     private static String obterParte(String[] partes, int indice) {

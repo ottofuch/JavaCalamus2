@@ -1356,54 +1356,18 @@ public class ULancamAux {
     }
 
     public int importarLancamAux(Connection con) {
-        return new ULancamentos().importarLancamentos();
+        UImportacao.ResultadoImportacao res = new UImportacao()
+                .importarArquivoParaLancamAux(new java.io.File(UExportacao.ARQ_LANCAMENTOS));
+        return res.sucesso() ? 0 : res.codigoErro();
     }
 
     public int importarLancamAuxNovo() throws FileNotFoundException {
-        String caminho = "./bd/Lancamen.csv";
-        String sql = """
-                INSERT INTO Lancamaux (
-                    clave, datalancam, debitoreduzido, debitolongo, creditoreduzido, creditolongo,
-                    valordebito, valorcredito, codigohistorico, complemento, naoprimeiraformula,
-                    nomecontadebito, nomecontacredito, textocodigohistorio, valorpartida
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """;
-        try (BufferedReader reader = new BufferedReader(
-                     new FileReader(caminho, StandardCharsets.UTF_8));
-             Connection conn = SelectApp.connect()) {
-            if (conn == null) {
-                return 304;
-            }
-            try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    String limpa = line.replace("\"", "").trim();
-                    if (limpa.isEmpty()) {
-                        continue;
-                    }
-                    String sep = limpa.contains("^") ? "\\^" : ";";
-                    String[] p = limpa.split(sep, -1);
-                    if (p.length < 15) {
-                        continue;
-                    }
-                    String dataBanco = ValidadorData.paraAAAAMMDD(p[1]);
-                    if (dataBanco == null) {
-                        continue;
-                    }
-                    LancamentosDados d = montarDadosDeStrings(
-                            p[0], dataBanco, p[2], p[3], p[4], p[5], p[6], p[7],
-                            p[8], p[9], p[10], p[11], p[12], p[13], p[14]);
-                    preencherStatementInsert(ps, d, dataBanco);
-                    ps.executeUpdate();
-                }
-            }
-            return 0;
-        } catch (FileNotFoundException e) {
-            throw e;
-        } catch (IOException | SQLException e) {
-            System.err.println("Erro ao importar Lancamen.csv para Lancamaux: " + e.getMessage());
-            return 304;
+        java.io.File arquivo = new java.io.File("./bd/Lancamen.csv");
+        if (!arquivo.isFile()) {
+            throw new FileNotFoundException(arquivo.getPath());
         }
+        UImportacao.ResultadoImportacao res = new UImportacao().importarArquivoParaLancamAux(arquivo);
+        return res.sucesso() ? 0 : res.codigoErro();
     }
 
     public int gerarLancamentosDeEncerramentoLancAux(

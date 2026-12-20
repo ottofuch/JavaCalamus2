@@ -887,58 +887,9 @@ public class ULancamentos {
     }
 
     public int importarLancamentos(Connection con) {
-        String sql = """
-                INSERT INTO Lancamaux (
-                    clave, datalancam, debitoreduzido, debitolongo, creditoreduzido, creditolongo,
-                    valordebito, valorcredito, codigohistorico, complemento, naoprimeiraformula,
-                    nomecontadebito, nomecontacredito, textocodigohistorio, valorpartida
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """;
-        try (BufferedReader reader = new BufferedReader(
-                     new FileReader("Lancamen.txt", StandardCharsets.UTF_8));
-             Connection conn = SelectApp.connect()) {
-            if (conn == null) {
-                return 304;
-            }
-            try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                String linha;
-                while ((linha = reader.readLine()) != null) {
-                    String limpa = linha.replace("\"", "").trim();
-                    if (limpa.isEmpty()) {
-                        continue;
-                    }
-                    String sep = limpa.contains(";") ? ";" : "\\^";
-                    String[] p = limpa.split(sep, -1);
-                    if (p.length < 15) {
-                        continue;
-                    }
-                    String dataBanco = ValidadorData.paraAAAAMMDD(p[1]);
-                    if (dataBanco == null) {
-                        continue;
-                    }
-                    ps.setLong(1, parseLongSeguro(p[0]));
-                    ps.setString(2, dataBanco);
-                    ps.setInt(3, parseIntSeguro(p[2]));
-                    ps.setString(4, truncar(limpar(p[3]), 20));
-                    ps.setInt(5, parseIntSeguro(p[4]));
-                    ps.setString(6, truncar(limpar(p[5]), 20));
-                    ps.setBigDecimal(7, parseBigDecimalSeguro(p[6]));
-                    ps.setBigDecimal(8, parseBigDecimalSeguro(p[7]));
-                    ps.setInt(9, parseIntSeguro(p[8]));
-                    ps.setString(10, truncar(limpar(p[9]), 70));
-                    ps.setLong(11, parseLongSeguro(p[10]));
-                    ps.setString(12, truncar(limpar(p[11]), 40));
-                    ps.setString(13, truncar(limpar(p[12]), 40));
-                    ps.setString(14, truncar(limpar(p[13]), 60));
-                    ps.setString(15, truncar(limpar(p[14]), 20));
-                    ps.executeUpdate();
-                }
-            }
-            return 0;
-        } catch (IOException | SQLException e) {
-            System.err.println("Erro ao importar Lancamen.txt: " + e.getMessage());
-            return 304;
-        }
+        UImportacao.ResultadoImportacao res = new UImportacao()
+                .importarArquivoParaLancamAux(new java.io.File(UExportacao.ARQ_LANCAMENTOS));
+        return res.sucesso() ? 0 : res.codigoErro();
     }
 
     public int importarTodaTabelaLancamAuxParaTabelaLancamentos(long lngNovaClave) {

@@ -1249,57 +1249,8 @@ public class UPlanoContas {
     }
 
     public int importarPlanoDeContas(Connection con) {
-        String sql = """
-                INSERT INTO planodecontas (
-                    codigoreduzido, TIPODECONTA, CODIGODECLASSIFICACAO, NOMEDACONTA,
-                    SALDOINICIACAO, GRAU, DATAINIC, DATAFIN,
-                    SALDINICDEB, SALDINICCRED, MOVDEB, MOVCRED, SALDFINDEB, SALDFINCRED
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00)
-                """;
-        UParamVar uv = new UParamVar();
-        String dataInicPadrao = uv.obterDataInicial();
-        String dataFinPadrao = uv.obterDataFinal();
-
-        try (BufferedReader reader = new BufferedReader(
-                     new FileReader("PlanCont.txt", StandardCharsets.UTF_8));
-             Connection conn = SelectApp.connect()) {
-            if (conn == null) {
-                return 204;
-            }
-            try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                String linha;
-                while ((linha = reader.readLine()) != null) {
-                    String limpa = linha.replace("\"", "").trim();
-                    if (limpa.isEmpty()) {
-                        continue;
-                    }
-                    String sep = limpa.contains(";") ? ";" : "\\^";
-                    String[] p = limpa.split(sep, -1);
-                    int codRed = parseIntSeguro(parte(p, 0));
-                    String tipo = PlanoContasDados.normalizarTipoConta(parte(p, 1));
-                    String codClassif = parte(p, 2);
-                    String nome = parte(p, 3);
-                    int saldoInic = parseIntSeguro(parte(p, 4));
-                    int grau = determinarOGrauDaConta(codClassif);
-                    String dInic = p.length > 6 ? ValidadorData.paraAAAAMMDD(parte(p, 6)) : dataInicPadrao;
-                    String dFin = p.length > 7 ? ValidadorData.paraAAAAMMDD(parte(p, 7)) : dataFinPadrao;
-
-                    ps.setInt(1, codRed);
-                    ps.setString(2, tipo);
-                    ps.setString(3, codClassif);
-                    ps.setString(4, nome);
-                    ps.setInt(5, saldoInic);
-                    ps.setInt(6, grau);
-                    ps.setString(7, dInic == null ? dataInicPadrao : dInic);
-                    ps.setString(8, dFin == null ? dataFinPadrao : dFin);
-                    ps.executeUpdate();
-                }
-            }
-            return 0;
-        } catch (IOException | SQLException e) {
-            System.err.println("Erro ao importar PlanCont.txt: " + e.getMessage());
-            return 204;
-        }
+        UImportacao.ResultadoImportacao res = new UImportacao().importarPlanoDeContas();
+        return res.sucesso() ? 0 : res.codigoErro();
     }
 
     // ==================== Auxiliares ====================

@@ -152,4 +152,48 @@ Aplicável a todos os módulos cadastrais (Parâmetros, Plano de Contas, Histór
   - Campo de texto para informar o `Complemento` que será gravado em todos os registros exportados.
 - **Exportar Tabela Auxiliar de Lançamentos (`ExportarLancamAuxGui.java`):**
   - Exporta os registros momentaneamente armazenados na tabela `Lancamaux` (mesmo padrão `;`, Java 17 + H2 + `BigDecimal`).
+
+## 10. Regras de Negócio — Módulo Ramo Importação e Módulos Folha
+
+### 10.1 Arquitetura (Raiz → Ramo → Folhas)
+- Botão `Importação` / `Importar` no Módulo Raiz (`JavaCalamusTeste.java`) chama o Módulo Ramo `Importação` (`ImportarGui.java`).
+- O Módulo Ramo `Importação` contém os botões que chamam os 3 Módulos Folha:
+  1. **Importar Plano de Contas** (`ImportarPlanoDeContasGui.java`)
+  2. **Importar Históricos** (`ImportarHistoricosGui.java`)
+  3. **Importar Lançamentos** (`ImportarLancamentosGui.java`)
+
+### 10.2 Regras Gerais de Importação
+- **Tecnologia:** Java 17 LTS, Swing 100% em código puro (sem `.form`), banco H2 via `SelectApp` / `PreparedStatement` com `try-with-resources`.
+- **Datas:** Sempre tratadas como `String` (`AAAAMMDD`) via `ValidadorData.java`.
+- **Valores Monetários:** Sempre manipulados com `BigDecimal` (escala de 2 casas decimais).
+- **Separador de Campos:** Ponto e vírgula (`;`), mantendo leitura compatível caso haja arquivo legado delimitado por `^`.
+
+### 10.3 Módulo Folha `Importar Plano de Contas` (`ImportarPlanoDeContasGui.java` — 3 botões)
+- **Botões:** `Importar Plano de Contas`, `Importar Parâmetros Fixos` e `Importar Parâmetros Variáveis`.
+- **Regra de Tabela Vazia:** Cada tabela (`parametrosfixos`, `parametrosvariaveis`, `planodecontas`) só pode ser importada se estiver **vazia**.
+- **Pré-condição:** `planodecontas` só pode ser importada se as tabelas `parametrosfixos` e `parametrosvariaveis` já tiverem sido importadas (não estiverem vazias).
+- **Validação Estrita de Máscara (Tudo ou Nada / Rollback Total):**
+  - Durante a importação de `planodecontas`, cada código de classificação contábil (`CODIGODECLASSIFICACAO`) deve obedecer **exatamente** à máscara configurada em `parametrosvariaveis` (ex.: para máscara `9.99.99.999`, `1.03.07.127` é válido e `1.024.33.112` é inválido).
+  - Se **qualquer** registro divergir da máscara (ou violar integridade estrutural), **nenhum registro** do plano é gravado (rollback/bloqueio total) e o sistema informa os detalhes de todas as linhas divergentes para correção.
+
+### 10.4 Módulo Folha `Importar Históricos` (`ImportarHistoricosGui.java`)
+- Importa a tabela `historicos` apenas se ela estiver **vazia**.
+
+### 10.5 Módulo Folha `Importar Lançamentos` (`ImportarLancamentosGui.java` — fluxo em 2 estágios via `LancamAux`)
+- **Botões Obrigatórios:**
+  - `Esvaziar Arquivo Auxiliar`: limpa/zera a tabela `LancamAux`.
+  - `Importar Lançamentos`: carrega o arquivo `.csv`/`.txt` selecionado (ou padrão) para a tabela temporária `LancamAux` (**nunca** diretamente para `lancamentos`).
+  - `Validar Dados Importados`: executa todas as validações abaixo sobre os dados em `LancamAux`.
+  - `Transferir Dados`: copia os registros de `LancamAux` para `lancamentos` somente se **todos** os registros forem aprovados na validação.
+- **Regras de Validação em `LancamAux`:**
+  - A soma da coluna de débitos deve ser **exatamente igual** à soma da coluna de créditos (`BigDecimal`, diferença `0,00`), inclusive conferindo o equilíbrio por lote de lançamento múltiplo (`naoprimeiraformula > 0`).
+  - Para cada registro: confirmar que `codigoreduzido`, código contábil (`CODIGODECLASSIFICACAO`) e `NOMEDACONTA` existem em `planodecontas` e conferem entre si (tanto para a conta de débito quanto para a conta de crédito, quando informadas).
+  - Confirmar que cada conta utilizada é **analítica** (`TIPODECONTA = 'A'`).
+  - Confirmar que o código (`codigohistorico`) e o texto do histórico (`textocodigohistorio`, quando preenchido) existem e conferem com `historicos`.
+  - Confirmar que a `data` (`datalancam`) é válida e está dentro do período definido em `parametrosvariaveis` (`[periodocontabilinicio, periodocontabilfim]`).
+- **Modos de Importação e Numeração de `clave`:**
+  - **Exercício inteiro:** requer `lancamentos` vazia; permite escolher entre **manter as `claves` do arquivo** (sem duplicidade) ou **gerar novas `claves` sequenciais começando em `1`**.
+  - **Arquivos externos (`.csv` de outros sistemas, ex.: folha de pagamento, materiais):** aplica exatamente as mesmas validações, mas **sempre** gera novas `claves` sequenciais a partir de `MAX(clave) + 1` da tabela `lancamentos` (ajustando também `naoprimeiraformula` dos lotes múltiplos para as novas claves correspondentes).
+- **Compatibilidade com Arquivos Dunga:** o fluxo legado de preparação de arquivos Dunga (`DungInic.txt`, `DungMov.txt`, `DungFin.txt`) é suportado sem operações destrutivas (`renameTo`), permitindo selecionar/carregar diretamente arquivos Dunga ou `.csv`/`.txt` para `LancamAux`.
+
 EOF

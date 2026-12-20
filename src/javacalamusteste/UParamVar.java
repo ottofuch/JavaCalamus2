@@ -510,52 +510,8 @@ public class UParamVar {
     }
 
     public int importarParametrosVariaveis(Connection con) {
-        String sql = """
-                INSERT INTO parametrosvariaveis (
-                    mascara, ultimaconta, ultimohistorico, ultimaclave,
-                    periodocontabilinicio, periodocontabilfim
-                ) VALUES (?, ?, ?, ?, ?, ?)
-                """;
-
-        try (BufferedReader reader = new BufferedReader(
-                     new FileReader("ParamVar.txt", StandardCharsets.UTF_8));
-             Connection conn = SelectApp.connect()) {
-            if (conn == null) {
-                return 704;
-            }
-            try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                String linha;
-                while ((linha = reader.readLine()) != null) {
-                    String limpa = linha.replace("\"", "").trim();
-                    if (limpa.isEmpty()) {
-                        continue;
-                    }
-                    String sep = limpa.contains(";") ? ";" : "\\^";
-                    String[] partes = limpa.split(sep, -1);
-                    String mascara = obterParte(partes, 0);
-                    int ultimaConta = parseIntSeguro(obterParte(partes, 1));
-                    int ultimoHist = parseIntSeguro(obterParte(partes, 2));
-                    int ultimaClave = parseIntSeguro(obterParte(partes, 3));
-                    String inicio = ValidadorData.paraAAAAMMDD(obterParte(partes, 4));
-                    String fim = ValidadorData.paraAAAAMMDD(obterParte(partes, 5));
-
-                    if (inicio == null || fim == null) {
-                        return 706;
-                    }
-                    ps.setString(1, mascara);
-                    ps.setInt(2, ultimaConta);
-                    ps.setInt(3, ultimoHist);
-                    ps.setInt(4, ultimaClave);
-                    ps.setString(5, inicio);
-                    ps.setString(6, fim);
-                    ps.executeUpdate();
-                }
-            }
-            return 0;
-        } catch (IOException | SQLException e) {
-            System.err.println("Erro ao importar ParamVar.txt: " + e.getMessage());
-            return 704;
-        }
+        UImportacao.ResultadoImportacao res = new UImportacao().importarParametrosVariaveis();
+        return res.sucesso() ? 0 : res.codigoErro();
     }
 
     private static String obterParte(String[] partes, int indice) {

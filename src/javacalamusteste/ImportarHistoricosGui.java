@@ -1,984 +1,311 @@
 package javacalamusteste;
 
-//ImportarHistoricosGui 23-01-2006 Dialog
-
-import java.awt.*;
-import java.awt.event.*;
-import javax.swing.*;
-import javax.swing.border.*;
-
-//..............................
-import java.util.*;
-import java.io.*;
-import java.text.*;
-import java.util.Date;
-import java.sql.*;
-import javax.swing.event.*;
-import javax.swing.table.*;
-//..............................
-
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Cursor;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.Frame;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
+import java.io.File;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.List;
+import javax.swing.AbstractAction;
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
+import javax.swing.JFileChooser;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
+import javax.swing.JTextArea;
+import javax.swing.KeyStroke;
+import javax.swing.SwingConstants;
+import javax.swing.border.TitledBorder;
+import javax.swing.filechooser.FileNameExtensionFilter;
+import javax.swing.table.DefaultTableCellRenderer;
+import javax.swing.table.TableColumn;
 
 /**
- * <p>Title: </p>
- * <p>Description: </p>
- * <p>Copyright: Copyright (c) 2004</p>
- * <p>Company: </p>
- * @author not attributable
- * @version 1.0
+ * Módulo Folha: Importar Históricos (Java 17 LTS + Swing puro + H2).
+ *
+ * Regras oficiais (Etapa 9):
+ * - Importa a tabela historicos somente se ela estiver vazia.
+ * - Separador ';' (com fallback automático para '^' legado).
  */
+public class ImportarHistoricosGui extends JDialog {
 
-public class ImportarHistoricosGui extends JDialog //JFrame 
-{
-  JPanel contentPane;
-  JButton jbtnImportHistoricos = new JButton();
-  JButton jbtnVoltar = new JButton();
-  JPanel jpnlNavegar = new JPanel();
-  Border border1;
-  JScrollPane jscrollpps = new JScrollPane();
-  Border border2;
-  JButton jbtnInicio = new JButton();
-  JButton jbtnAnterior = new JButton();
-  JButton jbtnSeguinte = new JButton();
-  JButton jbtnFim = new JButton();
+    private static final Color COR_CABECALHO = new Color(34, 74, 108);
+    private static final Color COR_VERDE = new Color(20, 115, 45);
+    private static final Color COR_VERMELHO = new Color(175, 30, 30);
+    private static final Font FONTE_TITULO = new Font("Dialog", Font.BOLD, 15);
+    private static final Font FONTE_BOTAO = new Font("Dialog", Font.BOLD, 12);
 
-  String strConsultaSQL = "";
+    private final UImportacao importacao = new UImportacao();
+    private final UHistoricos uHistoricos = new UHistoricos();
 
-  protected JTable m_table;
-  protected HistoricosTableData m_data;
-  protected JLabel m_title;
+    private JLabel jlblContagem;
+    private JLabel jlblStatus;
+    private JButton jbtnImportar;
+    private JButton jbtnVoltar;
 
-  Connection conn = null;
-  String strMensagem = "";
+    private HistoricosTableData tableModel;
+    private JTable tabelaHistoricos;
 
-  static MyOwnFocusTraversalPolicy newPolicy; 
+    public ImportarHistoricosGui(Frame owner, String title, String message) {
+        super(owner, title == null || title.isBlank() ? "Importar Históricos" : title, true);
+        inicializarInterface();
+    }
 
-  //====================================
-  public ImportarHistoricosGui(Frame f, String title, String message) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     executarImportarHistoricosGui(conn); 
-  }
-  //---------------------------------------
-  public ImportarHistoricosGui(Frame f, String title, String message,Connection con) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     conn = con;
-     executarImportarHistoricosGui(conn); 
-  }
-  //-------------------------------------------------------
-  //ImportarHistoricosGui(ImportarGui.this, "Importar Historicos", "Versao JDialog",conn);
-  //---------------------------------------
-  public ImportarHistoricosGui(JDialog f, String title, String message,Connection con) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     conn = con;
-     executarImportarHistoricosGui(conn); 
-  }
-  //---------------------------------------
-    public ImportarHistoricosGui(JDialog f, String title, String message) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     executarImportarHistoricosGui(conn); 
-  }
-  //---------------------------------------
-    //================ executarImportarHistoricosGui sem con ==================
-	public void executarImportarHistoricosGui() 
-	{
-		enableEvents(AWTEvent.WINDOW_EVENT_MASK);
-		newPolicy = new MyOwnFocusTraversalPolicy();
-		KeyHandler listener = new KeyHandler();
-		this.addKeyListener(listener);
-		this.setFocusable(true);
-		try 
-		{
-			//JOptionPane.showMessageDialog(null, strMensagem);
-			//---------------------- Acessando o Firebird -----------------------
-			//--------------------------------------------------------
-			Set forwardKeys = getFocusTraversalKeys( KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
-			Set newForwardKeys = new HashSet(forwardKeys);
-			newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
-			setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
-			this.setFocusTraversalPolicy(newPolicy);
-			//-------------------------------------------------
-			jbInit();
-			//...........................................
-			//.................................................
-		}
-		catch(Exception e) 
-		{
-			e.printStackTrace();
-		}
-		finally {
-			if (conn != null) {
-				try {
-					conn.close(); // <-- This is important
-				} catch (SQLException e) {
-					// handle exception 
-				}
-			}
-		}
-	}  //Fim executarImportarHistoricosGui sem con
-	//========== executarImportarHistoricosGui com con =============================
-  public void executarImportarHistoricosGui(Connection con) 
-  {
-    enableEvents(AWTEvent.WINDOW_EVENT_MASK);
-    newPolicy = new MyOwnFocusTraversalPolicy();
+    public ImportarHistoricosGui(Frame owner, String title, String message, Connection con) {
+        this(owner, title, message);
+    }
 
-    KeyHandler listener = new KeyHandler();
-    this.addKeyListener(listener);
-    this.setFocusable(true);
-    con = null;
-       //-------------- oficial ------------------------------
-        Connection konn = null;
-        try{konn = SelectApp.connect();}
-        catch(Exception ex){}
-		//------------------------------------
-		if(konn == null){System.out.println("1.(:-( Conexao conn igual null");}
-		else{System.out.println("2. (:-)= Conrexao conn NOT null");}
-		//----------------------------------------------------
-    conn = konn;
-    try 
-    {
-      //JOptionPane.showMessageDialog(null, strMensagem);
-    //---------------------- Acessando o Firebird -----------------------
-      if(conn == null)
-      try 
-      {
-        ativarConexaoFirebirdLancamentos();
-      }  //Fim Try
-      catch(Exception ex)  //SQLException ex) //
-      {
-        System.out.println("(2) SQL Exception... 6. Erro dos Bravos");
-        ex.printStackTrace();
-      }
-      //--------------------------------------------------------
-      Set forwardKeys = getFocusTraversalKeys( KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
-      Set newForwardKeys = new HashSet(forwardKeys);
-      newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
-      setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
-      this.setFocusTraversalPolicy(newPolicy);
-      //-------------------------------------------------
+    public ImportarHistoricosGui(JDialog owner, String title, String message) {
+        super(owner, title == null || title.isBlank() ? "Importar Históricos" : title, true);
+        inicializarInterface();
+    }
 
-      jbInit();
+    public ImportarHistoricosGui(JDialog owner, String title, String message, Connection con) {
+        this(owner, title, message);
+    }
 
-      //if(conn == null)
-      // {
-      //   //...............................................................
-      //   try 
-      //   {
-      //      ConectarFirebird fireBird  = new ConectarFirebird();
-      //      conn = fireBird.abrirBD();
-      //      if(conn == null)
-      //      {
-      //        System.out.println("1. ImportarPlanoDeContasGui conn igual null");
-      //      }
-      //      else
-      //      {
-      //        System.out.println("1. ImportarPlanoDeContasGui conn NOT igual null");
-      //      }
-      //      new UPlanoContas(conn);      
-      //   }
-      //   catch(Exception ex) 
-      //   {
-      //     ex.printStackTrace();
-      //   }
-      // } 
-      // else
-      // {
-      //   System.out.println("conn diferente de null");
-      // }  //fim if..else
-      //.................................................
-      //if(conn == null)
-      // {
-      //   JOptionPane.showMessageDialog(ImportarHistoricosGui.this, "conn = null", "Error", JOptionPane.ERROR_MESSAGE);
-      // }
-       //...........................................
+    private void inicializarInterface() {
+        setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        setResizable(true);
+        setLayout(new BorderLayout(8, 8));
 
-/*
-       //...........................................
-         strConsultaSQL = "SELECT * from historicos";
-         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-         try
-         {
-           m_data.retrieveDataHistoricosLTD(strConsultaSQL, conn);
-         }
-         catch(Exception ex)
-         {
-           JOptionPane.showMessageDialog(ImportarHistoricosGui.this, "Error retrieving data: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-         }
-         if(conn == null)
-         {
-            JOptionPane.showMessageDialog(ImportarHistoricosGui.this, "*** conn = null ***" , "Error", JOptionPane.ERROR_MESSAGE); 
+        // Cabeçalho
+        JPanel painelTopo = new JPanel(new BorderLayout(4, 4));
+        painelTopo.setBackground(COR_CABECALHO);
+        painelTopo.setBorder(BorderFactory.createEmptyBorder(10, 16, 10, 16));
+
+        JLabel lblTitulo = new JLabel("Importar Tabela de Históricos", SwingConstants.CENTER);
+        lblTitulo.setFont(FONTE_TITULO);
+        lblTitulo.setForeground(Color.WHITE);
+
+        JLabel lblSub = new JLabel(
+                "A importação é permitida somente quando a tabela historicos está vazia (separador ';' ou '^')",
+                SwingConstants.CENTER);
+        lblSub.setFont(new Font("Dialog", Font.PLAIN, 12));
+        lblSub.setForeground(new Color(220, 232, 245));
+
+        painelTopo.add(lblTitulo, BorderLayout.NORTH);
+        painelTopo.add(lblSub, BorderLayout.SOUTH);
+        add(painelTopo, BorderLayout.NORTH);
+
+        // Corpo
+        JPanel painelCorpo = new JPanel(new BorderLayout(8, 8));
+        painelCorpo.setBorder(BorderFactory.createEmptyBorder(6, 14, 4, 14));
+
+        JPanel painelAcao = new JPanel(new FlowLayout(FlowLayout.LEFT, 14, 8));
+        painelAcao.setBackground(new Color(242, 246, 250));
+        painelAcao.setBorder(BorderFactory.createEtchedBorder());
+
+        jbtnImportar = new JButton("Importar Históricos (F8)");
+        jbtnImportar.setFont(FONTE_BOTAO);
+        jbtnImportar.setPreferredSize(new Dimension(210, 34));
+        jbtnImportar.setFocusPainted(false);
+        jbtnImportar.addActionListener(e -> importarHistoricos());
+
+        jlblContagem = new JLabel();
+        jlblContagem.setFont(new Font("Dialog", Font.BOLD, 12));
+
+        painelAcao.add(jbtnImportar);
+        painelAcao.add(jlblContagem);
+
+        painelCorpo.add(painelAcao, BorderLayout.NORTH);
+        painelCorpo.add(criarPainelTabela(), BorderLayout.CENTER);
+        add(painelCorpo, BorderLayout.CENTER);
+
+        // Rodapé
+        JPanel painelRodape = new JPanel(new BorderLayout(10, 0));
+        painelRodape.setBorder(BorderFactory.createEmptyBorder(2, 14, 10, 14));
+
+        jlblStatus = new JLabel("Pronto para importar.");
+        jlblStatus.setFont(new Font("Dialog", Font.PLAIN, 12));
+        jlblStatus.setForeground(new Color(45, 70, 95));
+
+        jbtnVoltar = new JButton("Voltar (F4)");
+        jbtnVoltar.setFont(FONTE_BOTAO);
+        jbtnVoltar.setPreferredSize(new Dimension(120, 32));
+        jbtnVoltar.addActionListener(e -> voltar());
+
+        painelRodape.add(jlblStatus, BorderLayout.CENTER);
+        painelRodape.add(jbtnVoltar, BorderLayout.EAST);
+        add(painelRodape, BorderLayout.SOUTH);
+
+        configurarAtalhos();
+        atualizarTabela();
+
+        setSize(660, 460);
+        setMinimumSize(new Dimension(600, 400));
+        setLocationRelativeTo(getOwner());
+        setVisible(true);
+    }
+
+    private JPanel criarPainelTabela() {
+        JPanel painel = new JPanel(new BorderLayout(4, 4));
+        painel.setBorder(BorderFactory.createTitledBorder(
+                BorderFactory.createEtchedBorder(),
+                " Registros em historicos (H2) ",
+                TitledBorder.LEFT,
+                TitledBorder.TOP,
+                new Font("Dialog", Font.BOLD, 12)));
+
+        JPanel barraNav = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 2));
+        barraNav.add(criarBotaoNav("<<", () -> moverLinha(0)));
+        barraNav.add(criarBotaoNav("<", () -> moverLinha(tabelaHistoricos.getSelectedRow() - 1)));
+        barraNav.add(criarBotaoNav(">", () -> moverLinha(tabelaHistoricos.getSelectedRow() + 1)));
+        barraNav.add(criarBotaoNav(">>", () -> moverLinha(tableModel.getRowCount() - 1)));
+
+        tableModel = new HistoricosTableData();
+        tabelaHistoricos = new JTable();
+        tabelaHistoricos.setAutoCreateColumnsFromModel(false);
+        tabelaHistoricos.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+        tabelaHistoricos.setColumnSelectionAllowed(false);
+        tabelaHistoricos.setModel(tableModel);
+
+        for (int k = 0; k < tableModel.getColumnCount(); k++) {
+            DefaultTableCellRenderer renderer = new DefaultTableCellRenderer();
+            renderer.setHorizontalAlignment(HistoricosTableData.m_columns[k].m_alignment);
+            TableColumn col = new TableColumn(k, HistoricosTableData.m_columns[k].m_width, renderer, null);
+            tabelaHistoricos.addColumn(col);
+        }
+
+        painel.add(barraNav, BorderLayout.NORTH);
+        painel.add(new JScrollPane(tabelaHistoricos), BorderLayout.CENTER);
+        return painel;
+    }
+
+    private JButton criarBotaoNav(String texto, Runnable acao) {
+        JButton b = new JButton(texto);
+        b.setFont(new Font("Dialog", Font.BOLD, 11));
+        b.setFocusPainted(false);
+        b.addActionListener(e -> acao.run());
+        return b;
+    }
+
+    private void moverLinha(int linha) {
+        int total = tableModel.getRowCount();
+        if (total <= 0) {
             return;
-         } 
-         setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-         m_title.setText(m_data.getTitle());
-         m_table.tableChanged(new TableModelEvent(m_data));
-       //...........................................
-       //.................................................
-*/
-       //Set forwardKeys = getFocusTraversalKeys( KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
-       //Set newForwardKeys = new HashSet(forwardKeys);
-       //newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
-       //setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
-       //this.setFocusTraversalPolicy(newPolicy);
-       //.................................................
-
-
+        }
+        int alvo = Math.max(0, Math.min(linha, total - 1));
+        tabelaHistoricos.setRowSelectionInterval(alvo, alvo);
+        tabelaHistoricos.scrollRectToVisible(tabelaHistoricos.getCellRect(alvo, 0, true));
     }
-    catch(Exception e) 
-    {
-      e.printStackTrace();
+
+    private void configurarAtalhos() {
+        registrarAtalho(KeyEvent.VK_F8, "importarF8", this::importarHistoricos);
+        registrarAtalho(KeyEvent.VK_F2, "importarF2", this::importarHistoricos);
+        registrarAtalho(KeyEvent.VK_F4, "voltar", this::voltar);
+        registrarAtalho(KeyEvent.VK_ESCAPE, "voltarEsc", this::voltar);
     }
-  } //Fim executarImportarHistoricosGui com con
 
-  //=======================================
-  //Component initialization
-  private void jbInit() throws Exception  
-  {
-    contentPane = (JPanel) this.getContentPane();
-    border1 = BorderFactory.createEtchedBorder(Color.white,new Color(148, 145, 140));
-    border2 = BorderFactory.createEtchedBorder(Color.white,new Color(148, 145, 140));
-
-    jbtnImportHistoricos.setBounds(new Rectangle(167, 32, 204, 30));
-    jbtnImportHistoricos.setFont(new java.awt.Font("Dialog", 1, 11));
-    jbtnImportHistoricos.setMargin(new Insets(2, 1, 2, 1));
-    jbtnImportHistoricos.setText("Importar Hist�ricos F8");
-    jbtnImportHistoricos.setFocusable(false); 
-    jbtnImportHistoricos.setFont(new java.awt.Font("Dialog", 0, 11));
-
-    contentPane.setLayout(null);
-
-    this.setSize(new Dimension(561, 424));
-    this.setTitle("Importar Historicos 23-01-2006 Dialog");
-
-    //............................................
-    Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
-    Dimension frameSize = this.getSize();
-    if (frameSize.height > screenSize.height) 
-    {
-      frameSize.height = screenSize.height;
+    private void registrarAtalho(int keyCode, String nome, Runnable acao) {
+        getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(KeyStroke.getKeyStroke(keyCode, 0), nome);
+        getRootPane().getActionMap().put(nome, new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                acao.run();
+            }
+        });
     }
-    if (frameSize.width > screenSize.width) 
-    {
-      frameSize.width = screenSize.width;
+
+    private void atualizarTabela() {
+        long qtd = uHistoricos.contarLinhasTabelaHistoricos();
+        if (qtd == 0) {
+            jlblContagem.setForeground(new Color(45, 70, 95));
+            jlblContagem.setText("Tabela historicos: VAZIA (pronta para importar)");
+        } else {
+            jlblContagem.setForeground(COR_VERDE);
+            jlblContagem.setText("Tabela historicos: " + qtd + " registro(s) cadastrado(s)");
+        }
+
+        setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+        try {
+            tableModel.retrieveDataHistoricosLTD("");
+        } catch (SQLException ex) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Erro ao carregar Históricos:\n" + ex.getMessage(),
+                    "Erro de Consulta",
+                    JOptionPane.ERROR_MESSAGE);
+        } finally {
+            setCursor(Cursor.getDefaultCursor());
+        }
     }
-    //this.setLocation(100,100); //(screenSize.width - frameSize.width) / 2, (screenSize.height - frameSize.height) / 2);
-    this.setLocation((screenSize.width - frameSize.width) / 2, (screenSize.height - frameSize.height) / 2);
-    //..........................................................
-    //=======================================================
-    m_data = new HistoricosTableData();
-    
-    m_title = new JLabel(m_data.getTitle(), new ImageIcon("money.gif"), SwingConstants.CENTER);
-    m_title.setFont(new Font("Helvetica", Font.PLAIN, 24));
-    getContentPane().add(m_title, BorderLayout.NORTH);
 
-    m_table = new JTable();
-    m_table.setAutoCreateColumnsFromModel(true); //false); //
-
-    //-----------------
-    m_table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
-    m_table.setColumnSelectionAllowed(true);
-    //-----------------------
-
-    m_table.setModel(m_data);
-
-    JTableHeader header = m_table.getTableHeader();
-    header.setUpdateTableInRealTime(false);
-
-    //.................................
-                
-    //setJMenuBar(createMenuBar());
-    //.................................
-    //jscrollpps
-    //JScrollPane ps = new JScrollPane();
-    jscrollpps.getViewport().setBackground(m_table.getBackground());
-    jscrollpps.getViewport().add(m_table);
- 
-    //getContentPane().add(ps, BorderLayout.CENTER);
-
-    //=======================================================
-
-
-    jbtnVoltar.setBounds(new Rectangle(208, 76, 124, 31));
-    jbtnVoltar.setFont(new java.awt.Font("Dialog", 1, 11));
-    jbtnVoltar.setMargin(new Insets(2, 1, 2, 1));
-    jbtnVoltar.setText("Voltar F4");
-    jbtnVoltar.setFocusable(false);
-    jbtnVoltar.setFont(new java.awt.Font("Dialog", 0, 11));
-
-    jpnlNavegar.setBorder(border1);
-    jpnlNavegar.setBounds(new Rectangle(47, 143, 231, 43));
-    jpnlNavegar.setLayout(null);
-    jscrollpps.setBorder(border2);
-    jscrollpps.setBounds(new Rectangle(44, 188, 457, 166));
-
-    jbtnInicio.setBounds(new Rectangle(15, 9, 40, 25));
-    jbtnInicio.setFont(new java.awt.Font("Dialog", 1, 11));
-    jbtnInicio.setMargin(new Insets(2, 1, 2, 1));
-    jbtnInicio.setText("<<");
-    jbtnInicio.setFocusable(false);
-
-    jbtnAnterior.setBounds(new Rectangle(71, 9, 41, 25));
-    jbtnAnterior.setFont(new java.awt.Font("Dialog", 1, 11));
-    jbtnAnterior.setMargin(new Insets(2, 1, 2, 1));
-    jbtnAnterior.setText("<");
-    jbtnAnterior.setFocusable(false);
-
-    jbtnSeguinte.setBounds(new Rectangle(128, 8, 40, 25));
-    jbtnSeguinte.setFont(new java.awt.Font("Dialog", 1, 11));
-    jbtnSeguinte.setMargin(new Insets(2, 1, 2, 1));
-    jbtnSeguinte.setText(">");
-    jbtnSeguinte.setFocusable(false);
-
-    jbtnFim.setBounds(new Rectangle(180, 8, 37, 25));
-    jbtnFim.setFont(new java.awt.Font("Dialog", 1, 11));
-    jbtnFim.setMargin(new Insets(2, 1, 2, 1));
-    jbtnFim.setText(">>");
-    jbtnFim.setFocusable(false);
-
-    jpnlNavegar.add(jbtnInicio, null);
-    jpnlNavegar.add(jbtnFim, null);
-    jpnlNavegar.add(jbtnAnterior, null);
-    jpnlNavegar.add(jbtnSeguinte, null);
-
-    contentPane.add(jscrollpps, null);
-    contentPane.add(jbtnImportHistoricos, null);
-    contentPane.add(jbtnVoltar, null);
-    contentPane.add(jpnlNavegar, null);
-
-    //=======================================================
-/*
-    m_data = new HistoricosTableData();
-    
-    m_title = new JLabel(m_data.getTitle(), new ImageIcon("money.gif"), SwingConstants.CENTER);
-    m_title.setFont(new Font("Helvetica", Font.PLAIN, 24));
-    getContentPane().add(m_title, BorderLayout.NORTH);
-
-    m_table = new JTable();
-    m_table.setAutoCreateColumnsFromModel(true); //false); //
-
-    //-----------------
-    m_table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
-    m_table.setColumnSelectionAllowed(true);
-    //-----------------------
-
-    m_table.setModel(m_data);
-
-    //JTableHeader header = m_table.getTableHeader();
-    header.setUpdateTableInRealTime(false);
-
-    //.................................
-                
-    //setJMenuBar(createMenuBar());
-    //.................................
-    //jscrollpps
-    //JScrollPane ps = new JScrollPane();
-    jscrollpps.getViewport().setBackground(m_table.getBackground());
-    jscrollpps.getViewport().add(m_table);
- 
-    //getContentPane().add(ps, BorderLayout.CENTER);
-*/
-    //=======================================================
-
-
-    //.......................................
-    //this.setVisible(true);
-
-
-    jbtnVoltar.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-        dispose();  //System.exit(0);
-      }
-    });
-    //.......................................
-    jbtnImportHistoricos.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-        jbtnImportHistoricos_actionPerformed(ev);
-      }
-    });
-    //.......................................
-         strConsultaSQL = "SELECT * from historicos";
-         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-         try
-         {
-           m_data.retrieveDataHistoricosLTD(strConsultaSQL, conn);
-         }
-         catch(Exception ex)
-         {
-           JOptionPane.showMessageDialog(ImportarHistoricosGui.this, "Error retrieving data: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-         }
-         if(conn == null)
-         {
-            JOptionPane.showMessageDialog(ImportarHistoricosGui.this, "*** conn = null ***" , "Error", JOptionPane.ERROR_MESSAGE); 
+    public void importarHistoricos() {
+        if (uHistoricos.contarLinhasTabelaHistoricos() > 0) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "A tabela de Históricos não está vazia.\nA importação só é permitida quando a tabela está vazia.",
+                    "Tabela Não Vazia",
+                    JOptionPane.WARNING_MESSAGE);
             return;
-         } 
-         setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-         m_title.setText(m_data.getTitle());
-         m_table.tableChanged(new TableModelEvent(m_data));
-       //...........................................
-
-     this.setVisible(true);
-
-  } //Fim Init
-
-
-  //===========================================
-  void jbtnImportHistoricos_actionPerformed(ActionEvent e) 
-  {
-    Runnable updater = new Runnable()
-    {
-      public void run()
-      {
-         importHistoricos();      
-/*
-        //- - - - - - - - - - - - - - - - - - - - - - -
-        UHistoricos historicos = new UHistoricos();
-        ULancamentos lancamentos = new ULancamentos();
-        // Verificar de a tabela Lancamentos est� vazia
-
-         //------------------------------
-         if(conn == null)
-         {
-            JOptionPane.showMessageDialog(ImportarHistoricosGui.this, "conn = null", "Erro", JOptionPane.ERROR_MESSAGE);
-         } 
-         //-----------------------------
-         if(historicos.contarLinhasTabelaHistoricos(conn) > 0)
-         {
-            JOptionPane.showMessageDialog(ImportarHistoricosGui.this, "A Tabela historicos n�o est� vazia", "Erro", JOptionPane.ERROR_MESSAGE);
-            return;            
-         }    
-         else
-         {
-            JOptionPane.showMessageDialog(ImportarHistoricosGui.this, "A Tabela historicos est� vazia", "Tudo Bem", JOptionPane.ERROR_MESSAGE);
-         }
-
-         //-----------------------------
-         if(lancamentos.contarLinhasTabelaLancamentos(conn) > 0 )
-         {
-            JOptionPane.showMessageDialog(ImportarHistoricosGui.this, "A Tabela PlanoDeContas s� pode receber importa��o\nse a Tabela Lancamentos estiver vazia", "Erro", JOptionPane.ERROR_MESSAGE);
-            return;            
-         }    
-         else
-         {
-            JOptionPane.showMessageDialog(ImportarHistoricosGui.this, "A Tabela Lancamentos est� vazia", "Tudo Bem", JOptionPane.ERROR_MESSAGE);
-         }
-         //------------------------------------------------------
-         try
-         {
-            historicos.importarHistoricos(conn);   
-            //...........................................
-            strConsultaSQL = "SELECT * from historicos";
-            setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-            try
-            {
-              m_data.retrieveDataHistoricosLTD(strConsultaSQL, conn);
-            }
-            catch(Exception ex)
-            {
-              JOptionPane.showMessageDialog(ImportarHistoricosGui.this, "Error retrieving data: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-            }
-            if(conn == null)
-            {
-              JOptionPane.showMessageDialog(null, "*** conn = null ***" , "Error", JOptionPane.ERROR_MESSAGE);
-              return;
-            } 
-            setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-            m_title.setText(m_data.getTitle());
-            m_table.tableChanged(new TableModelEvent(m_data));
-         }
-         catch(Exception ex)
-         {
-           ex.printStackTrace();
         }
-        //- - - - - - - - - - - - - - - - - - - - - - -
-*/
-      }
-    };
-    SwingUtilities.invokeLater(updater);
-  } //Fim ImportarHistoricos
-  //=================================================
 
+        JFileChooser chooser = new JFileChooser(new File("."));
+        chooser.setDialogTitle("Selecionar Arquivo de Históricos");
+        chooser.setFileFilter(new FileNameExtensionFilter("Arquivos CSV / TXT (*.csv, *.txt)", "csv", "txt"));
+        File padrao = new File(UExportacao.ARQ_HISTORICOS);
+        if (padrao.isFile()) {
+            chooser.setSelectedFile(padrao);
+        }
+        if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
 
+        File arquivo = chooser.getSelectedFile();
+        UImportacao.ResultadoImportacao res = importacao.importarHistoricos(arquivo);
+        atualizarTabela();
 
-
-  //Overridden so we can exit when window is closed
-  protected void processWindowEvent(WindowEvent e) {
-    super.processWindowEvent(e);
-    if (e.getID() == WindowEvent.WINDOW_CLOSING) {
-      System.exit(0);
+        if (res.sucesso()) {
+            jlblStatus.setForeground(COR_VERDE);
+            jlblStatus.setText("Históricos importados com sucesso (" + res.quantidadeRegistros() + " registro(s)).");
+            JOptionPane.showMessageDialog(
+                    this,
+                    res.mensagem()
+                            + "\n\nArquivo: " + res.caminhoArquivo()
+                            + "\nRegistros importados: " + res.quantidadeRegistros(),
+                    "Importação de Históricos",
+                    JOptionPane.INFORMATION_MESSAGE);
+        } else {
+            jlblStatus.setForeground(COR_VERMELHO);
+            jlblStatus.setText("Importação de Históricos bloqueada.");
+            exibirErros(res.mensagem(), res.detalhesErros());
+        }
     }
-  }
 
-  public static void main(String argv[])
-  {
-      try
-      {
-        UIManager.setLookAndFeel("javax.swing.plaf.metal.MetalLookAndFeel");
-      }
-      catch(Exception e)
-      {
-      }
-    //........................................
-    final JFrame f = new JFrame("Test SimpleConfirmDialog");
-    f.addWindowListener(new WindowAdapter() 
-    {
-      public void windowClosing(WindowEvent evt) 
-      {
-        System.exit(0);
-      }
-    });
-    JButton button = new JButton("Press for dialog");
-    f.getContentPane().add(button, BorderLayout.CENTER);
-    final Connection con = null;
-
-    button.addActionListener(new java.awt.event.ActionListener() 
-    {
-       public void actionPerformed(ActionEvent evt) 
-       {
-          ImportarHistoricosGui d = new ImportarHistoricosGui(f, "Importar Historicos",
-                                  "Versao JDialog", con); //"Teste");  
-       }
-    });
-     f.pack();
-     f.setVisible(true);
-    //.........................................
-
-      //ImportarHistoricosGui frame = new ImportarHistoricosGui();
-      //frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-      //frame.setVisible(true);
-  }
-
-  //==================================================================================
-  class MyOwnFocusTraversalPolicy extends FocusTraversalPolicy 
-  { 
-       public Component getComponentAfter(Container focusCycleRoot, Component aComponent) 
-       {
-        if(
-             aComponent.equals(jscrollpps)                      ||  
-             aComponent.equals(jbtnVoltar)                      || // F4 
-             aComponent.equals(jbtnImportHistoricos     )       || // F8
-             aComponent.equals(jbtnInicio)                      || // Home
-             aComponent.equals(jbtnAnterior)                    || // PageDown
-             aComponent.equals(jbtnSeguinte)                    || // PageUp
-             aComponent.equals(jbtnFim)                            // End
-          )
-        {
-           return ImportarHistoricosGui.this;
-        } 
-        return ImportarHistoricosGui.this;
-     } 
-
-
-     public Component getComponentBefore(Container focusCycleRoot, Component aComponent) 
-     {
-        if(
-             aComponent.equals(jscrollpps)                      ||  
-             aComponent.equals(jbtnVoltar)                      || // F4 
-             aComponent.equals(jbtnImportHistoricos     )       || // F8
-             aComponent.equals(jbtnInicio)                      || // Home
-             aComponent.equals(jbtnAnterior)                    || // PageDown
-             aComponent.equals(jbtnSeguinte)                    || // PageUp
-             aComponent.equals(jbtnFim)                            // End
-          )
-        {
-           return ImportarHistoricosGui.this;
-        } 
-        return ImportarHistoricosGui.this;
-     }
-
-     public Component getDefaultComponent(Container focusCycleRoot) 
-     {
-       return ImportarHistoricosGui.this;
-     } 
-     
-     public Component getLastComponent(Container focusCycleRoot) 
-     {
-       return ImportarHistoricosGui.this; 
-     }
-
-     public Component getFirstComponent(Container focusCycleRoot) 
-     { 
-         return ImportarHistoricosGui.this;
-     }
-
-   }
-
-  //=================================================
-  //=================================================
-
-
-  private class KeyHandler implements KeyListener
-  {
-    public void keyPressed(KeyEvent event)
-    {
-      int keyCode = event.getKeyCode();
-      if(    
-                keyCode == KeyEvent.VK_F4)        {voltar()                     ; }                     
-        else if(keyCode == KeyEvent.VK_F8)        {importHistoricos()           ; }      
-        else if(keyCode == KeyEvent.VK_PAGE_UP)   {seguinte()                   ; }
-        else if(keyCode == KeyEvent.VK_PAGE_DOWN) {anterior()                   ; }
-        else if(keyCode == KeyEvent.VK_HOME)      {inicio()                     ; }
-        else if(keyCode == KeyEvent.VK_END)       {fim()                        ; }
+    private void exibirErros(String resumo, List<String> erros) {
+        if (erros == null || erros.isEmpty()) {
+            JOptionPane.showMessageDialog(this, resumo, "Aviso de Importação", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        StringBuilder sb = new StringBuilder(resumo).append("\n\nDetalhes:\n");
+        for (String e : erros) {
+            sb.append(" • ").append(e).append("\n");
+        }
+        JTextArea area = new JTextArea(sb.toString());
+        area.setEditable(false);
+        area.setLineWrap(true);
+        area.setWrapStyleWord(true);
+        area.setFont(new Font("Monospaced", Font.PLAIN, 12));
+        JScrollPane scroll = new JScrollPane(area);
+        scroll.setPreferredSize(new Dimension(560, 280));
+        JOptionPane.showMessageDialog(this, scroll, "Erros na Importação de Históricos", JOptionPane.ERROR_MESSAGE);
     }
-    public void keyReleased(KeyEvent event)
-    {
+
+    public void voltar() {
+        dispose();
     }
-    public void keyTyped(KeyEvent event)
-    {
-    }
-  } //Fim class KeyHandler
-
-/*
-  jbtnVoltar
-  jbtnImportHistoricos F8
-
-  jbtnInicio
-  jbtnAnterior
-  jbtnSeguinte
-  jbtnFim
-*/
-
-
-  //-------------------------------------------------------------------
-  //  jbtnVoltar          F4
-  public void voltar()
-  {
-    dispose();  //System.exit(0);
-  }
-  ///================ importHistoricos() com con =====================
-  //                      F8
-  public void importHistoricos()
-  {
-    JOptionPane.showMessageDialog(null,"Apertou F8" );
-        //- - - - - - - - - - - - - - - - - - - - - - -
-        UHistoricos historicos = new UHistoricos();
-        ULancamentos lancamentos = new ULancamentos();
-        // Verificar de a tabela Lancamentos est� vazia
-
-         //------------------------------
-         if(conn == null)
-         {
-            JOptionPane.showMessageDialog(ImportarHistoricosGui.this, "conn = null", "Erro", JOptionPane.ERROR_MESSAGE);
-         } 
-         //-----------------------------
-         if(historicos.contarLinhasTabelaHistoricos(conn) > 0)
-         {
-            JOptionPane.showMessageDialog(ImportarHistoricosGui.this, "A Tabela historicos n�o est� vazia", "Erro", JOptionPane.ERROR_MESSAGE);
-            return;            
-         }    
-         else
-         {
-            JOptionPane.showMessageDialog(ImportarHistoricosGui.this, "A Tabela historicos est� vazia", "Tudo Bem", JOptionPane.ERROR_MESSAGE);
-         }
-
-         //-----------------------------
-         if(lancamentos.contarLinhasTabelaLancamentos(conn) > 0 )
-         {
-            JOptionPane.showMessageDialog(ImportarHistoricosGui.this, "A Tabela PlanoDeContas s� pode receber importa��o\nse a Tabela Lancamentos estiver vazia", "Erro", JOptionPane.ERROR_MESSAGE);
-            return;            
-         }    
-         else
-         {
-            JOptionPane.showMessageDialog(ImportarHistoricosGui.this, "A Tabela Lancamentos est� vazia", "Tudo Bem", JOptionPane.ERROR_MESSAGE);
-         }
-         //------------------------------------------------------
-         try
-         {
-            historicos.importarHistoricos();    //conn);
-            //...........................................
-            strConsultaSQL = "SELECT * from historicos";
-            setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-            try
-            {
-              m_data.retrieveDataHistoricosLTD(strConsultaSQL, conn);
-            }
-            catch(Exception ex)
-            {
-              JOptionPane.showMessageDialog(ImportarHistoricosGui.this, "Error retrieving data: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-            }
-            if(conn == null)
-            {
-              JOptionPane.showMessageDialog(null, "*** conn = null ***" , "Error", JOptionPane.ERROR_MESSAGE);
-              return;
-            } 
-            setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-            m_title.setText(m_data.getTitle());
-            m_table.tableChanged(new TableModelEvent(m_data));
-         }
-         catch(Exception ex)
-         {
-           ex.printStackTrace();
-        }
-        //- - - - - - - - - - - - - - - - - - - - - - -
-
-
-  } //Fim importHistoricos() com con
-  //-------------------------------------------------------------------  
-    //================ importHistoricos() sem con =====================
-  //                      F8
-  public void importHistoricos(String semCon)
-  {
-		JOptionPane.showMessageDialog(null,"Apertou F8" );
-        //- - - - - - - - - - - - - - - - - - - - - - -
-        UHistoricos historicos = new UHistoricos();
-        ULancamentos lancamentos = new ULancamentos();
-        // Verificar de a tabela Lancamentos esta vazia
-		
-		//-------------- oficial ------------------------
-        Connection conn =null;
-        try
-        {
-            conn = SelectApp.connect();
-        }
-        catch(Exception ex)
-        {
-             ex.printStackTrace();
-        }
-		//------------------------------------
-		if(conn == null)
-		{
-             System.out.println("1.(:-( Conexao conn igual null");
-		}
-		else
-		{
-             System.out.println("2. (:-)= Conrexao conn NOT null");
-		}
-		//----------------------------------------------------
-
-         //------------------------------
-         //if(conn == null)
-         //{
-         //   JOptionPane.showMessageDialog(ImportarHistoricosGui.this, "conn = null", "Erro", JOptionPane.ERROR_MESSAGE);
-         //} 
-         //-----------------------------
-         if(historicos.contarLinhasTabelaHistoricos() > 0) //conn) > 0)
-         {
-            JOptionPane.showMessageDialog(ImportarHistoricosGui.this, "A Tabela historicos nao esta vazia", "Erro", JOptionPane.ERROR_MESSAGE);
-            return;            
-         }    
-         else
-         {
-            JOptionPane.showMessageDialog(ImportarHistoricosGui.this, "A Tabela historicos esta vazia", "Tudo Bem", JOptionPane.ERROR_MESSAGE);
-         }
-
-         //-----------------------------
-         if(lancamentos.contarLinhasTabelaLancamentos() > 0 ) //conn) > 0 )
-         {
-            JOptionPane.showMessageDialog(ImportarHistoricosGui.this, "A Tabela Historicos so pode receber importacao\nse a Tabela Historicos estiver vazia", "Erro", JOptionPane.ERROR_MESSAGE);
-            return;            
-         }    
-         else
-         {
-            JOptionPane.showMessageDialog(ImportarHistoricosGui.this, "A Tabela Lancamentos esta vazia", "Tudo Bem", JOptionPane.ERROR_MESSAGE);
-         }
-         //------------------------------------------------------
-         try
-         {
-            historicos.importarHistoricos();    //conn); 
-            //...........................................
-            strConsultaSQL = "SELECT * from historicos";
-            setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-            try
-            {
-              m_data.retrieveDataHistoricosLTD(strConsultaSQL);  //, conn);
-            }
-            catch(Exception ex)
-            {
-              JOptionPane.showMessageDialog(ImportarHistoricosGui.this, "Error retrieving data: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-            }
-            //if(conn == null)
-            //{
-            //  JOptionPane.showMessageDialog(null, "*** conn = null ***" , "Error", JOptionPane.ERROR_MESSAGE);
-            //  return;
-            //} 
-            setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-            m_title.setText(m_data.getTitle());
-            m_table.tableChanged(new TableModelEvent(m_data));
-         }
-         catch(Exception ex)
-         {
-           ex.printStackTrace();
-        }
-		finally {
-			if (conn != null) {
-				try {
-					conn.close(); // <-- This is important
-				} catch (SQLException e) {
-					// handle exception 
-				}
-			}
-		}
-        //- - - - - - - - - - - - - - - - - - - - - - -
-
-
-  } //Fim importHistoricos()sem con
-  //=============================================================
-
-
-  //----------------------------------------------------------
-  //  jbtnInicio              Home
-  public void inicio()
-  {
-         //if(intStatus > 0)
-         //{
-    JOptionPane.showMessageDialog(null,"Apertou Home");
-         //  return;
-         //}
-
-        //intPosicao = 0;
-
-        //int    intCodRed    =  0; 
-        //String strCodRed    = "";
-        //String strTipoConta = "";   
-        //String strNomeConta = "";
-
-        //...............................................
-        //PlanContData p = (PlanContData)m_dataPC.getPosicaoAt(intPosicao); //m_vector.get(intPosicao);
-        //----------------------------------------------
-        //jtxfCodRed.setText(strCodRed.valueOf(p.getCodigoReduzido()));
-        //jtxfTipoConta.setText(p.getTipoDeConta());                   
-        //jtxfCodClassif.setText(p.getCodigoClassificacao());          
-        //jtxfNomeConta.setText(p.getNomeDaConta());             
-        //...............................................
-
-  }
-  //----------------------------------------------------------
-  //  jbtnSeguinte            Page Up
-  public void seguinte()
-  {
-         //if(intStatus > 0)
-         //{
-    JOptionPane.showMessageDialog(null,"Apertou Page Up");
-         //  return;
-         //}
-
-         //int    intCodRed    =  0; 
-         //String strCodRed    = "";
-         //String strTipoConta = "";   
-         //String strNomeConta = "";
-         //...............................................
-         //intPosicao = intPosicao + 1;
-         //if(intPosicao >= m_dataPC.m_vector.size() ) {intPosicao = m_dataPC.m_vector.size() - 1;}
-         //if(intPosicao >= m_dataPC.getRowCount() ) {intPosicao = m_dataPC.getRowCount() - 1;}
-
-         //PlanContData p = (PlanContData)m_dataPC.getPosicaoAt(intPosicao); //m_vector.get(intPosicao);
-         //----------------------------------------------
-         //jtxfCodRed.setText(strCodRed.valueOf(p.getCodigoReduzido()));
-         //jtxfTipoConta.setText(p.getTipoDeConta());                   
-         //jtxfCodClassif.setText(p.getCodigoClassificacao());          
-         //jtxfNomeConta.setText(p.getNomeDaConta());             
-         //...............................................
-
-  }
-  //-----------------------------------------------------------
-  //  jbtnAnterior            Page Down
-  public void anterior()
-  {
-         //if(intStatus > 0)
-         //{
-      JOptionPane.showMessageDialog(null,"Apertou Page Down");
-         //  return;
-         //}
-
-        //int    intCodRed    =  0; 
-        //String strCodRed    = "";
-        //String strTipoConta = "";   
-        //String strNomeConta = "";
-        //...............................................
-        //intPosicao = intPosicao - 1;
-        //if(intPosicao < 0) {intPosicao = 0;}
-        //PlanContData p = (PlanContData)m_dataPC.getPosicaoAt(intPosicao); //m_vector.get(intPosicao);
-        //----------------------------------------------
-        //jtxfCodRed.setText(strCodRed.valueOf(p.getCodigoReduzido()));
-        //jtxfTipoConta.setText(p.getTipoDeConta());                   
-        //jtxfCodClassif.setText(p.getCodigoClassificacao());          
-        //jtxfNomeConta.setText(p.getNomeDaConta());             
-        //...............................................
-
-  }
-  //-----------------------------------------------------------
-  //  jbtnFim                 End
-  public void fim()
-  {
-         //if(intStatus > 0)
-         //{
-           JOptionPane.showMessageDialog(null,"Apertou End");
-         //  return;
-         //}
-
-        //int    intCodRed    =  0; 
-        //String strCodRed    = "";
-        //String strTipoConta = "";   
-        //String strNomeConta = "";
-        //...............................................
-        //intPosicao = m_dataPC.getRowCount() - 1; //m_vector.size() - 1;
-        //PlanContData p = (PlanContData)m_dataPC.getPosicaoAt(intPosicao); //m_vector.get(intPosicao);
-        //----------------------------------------------
-        //jtxfCodRed.setText(strCodRed.valueOf(p.getCodigoReduzido()));
-        //jtxfTipoConta.setText(p.getTipoDeConta());                   
-        //jtxfCodClassif.setText(p.getCodigoClassificacao());          
-        //jtxfNomeConta.setText(p.getNomeDaConta());             
-        //...............................................
-
-  }
-  //-----------------------------------------------------------  
-  //=================================================
-
-
-  //=========================================================
-  public void ativarConexaoFirebirdLancamentos() //Connection con)
-  {
-     //int intErro = 0;
-     try
-     {
-       //...............................................
-       if(conn == null)
-       {
-         //...............................................................
-         try 
-         {
-            ConectarFirebird fireBird  = new ConectarFirebird();
-            conn = fireBird.abrirBD();
-            if(conn == null)
-            {
-              System.out.println("1. UParamVar conn igual null");
-            }
-            else
-            {
-              System.out.println("2. UParamVar conn NOT igual null");
-            }
-         }
-         catch(Exception ex) 
-         {
-           ex.printStackTrace();
-         }
-         //.............................................
-       } 
-       else
-       {
-         //System.out.println("3. UParamVar conn diferente de null");
-       }  //fim if..else
-       //......................................................
-     }  //Fim Try
-     catch(Exception ex)  //SQLException ex) //
-     {
-       System.out.println("(4) SQL Exception... 6. Erro dos Bravos -- UParamVar");
-       ex.printStackTrace();
-     }
-     //--------------------------------------------------------
-
-  } //Fim ativarConexaoFirebird
-  //==================================================================
-
-
-
 }
