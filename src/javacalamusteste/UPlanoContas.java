@@ -1,19 +1,18 @@
 package javacalamusteste;
 
-import java.io.BufferedReader;
-import java.io.BufferedWriter;
-import java.io.FileReader;
-import java.io.FileWriter;
-import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * Regras de negócio, validações hierárquicas e persistência da tabela planodecontas
@@ -1112,7 +1111,16 @@ public class UPlanoContas {
 
     public double apurarSaldoFinalTotalContasAnaliticas(
             Connection con, String strCampoAserSomado, String strGruposDeContas) {
-        String campoValidado = switch (limpar(strCampoAserSomado).toUpperCase()) {
+        return apurarSaldoFinalTotalContasAnaliticasBD(strCampoAserSomado, strGruposDeContas).doubleValue();
+    }
+
+    /**
+     * Soma uma das 6 colunas de saldo/movimento das contas analíticas ('A') usando BigDecimal.
+     * O parâmetro grupos aceita dígitos de raízes (ex.: "3", "4", "34" para grupos 3 e 4) ou vazio para todos.
+     */
+    public BigDecimal apurarSaldoFinalTotalContasAnaliticasBD(
+            String strCampoAserSomado, String strGruposDeContas) {
+        String campoValidado = switch (limpar(strCampoAserSomado).toUpperCase(Locale.ROOT)) {
             case "SALDINICDEB"  -> "SALDINICDEB";
             case "SALDINICCRED" -> "SALDINICCRED";
             case "MOVDEB"       -> "MOVDEB";
@@ -1122,24 +1130,69 @@ public class UPlanoContas {
             default -> "";
         };
         if (campoValidado.isEmpty()) {
-            return 0.0;
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         }
-        String filtro = limpar(strGruposDeContas);
-        String sql = "SELECT COALESCE(SUM(" + campoValidado + "), 0) FROM planodecontas "
-                + "WHERE UPPER(TRIM(TIPODECONTA)) = 'A'"
-                + (filtro.isEmpty() ? "" : " AND " + filtro);
+
+        StringBuilder sql = new StringBuilder(
+                "SELECT COALESCE(SUM(" + campoValidado + "), 0) FROM planodecontas "
+                + "WHERE UPPER(TRIM(TIPODECONTA)) = 'A'");
+
+        String grupos = limpar(strGruposDeContas);
+        List<String> prefixos = new ArrayList<>();
+        if (!grupos.isEmpty()) {
+            if (grupos.matches("[1-9]+")) {
+                sql.append(" AND (");
+                for (int i = 0; i < grupos.length(); i++) {
+                    if (i > 0) {
+                        sql.append(" OR ");
+                    }
+                    sql.append("TRIM(CODIGODECLASSIFICACAO) LIKE ?");
+                    prefixos.add(grupos.charAt(i) + "%");
+                }
+                sql.append(")");
+            } else {
+                String[] tokens = grupos.split("[,\\s]+");
+                List<String> validos = new ArrayList<>();
+                for (String tk : tokens) {
+                    if (tk.matches("[1-9]")) {
+                        validos.add(tk + "%");
+                    }
+                }
+                if (!validos.isEmpty()) {
+                    sql.append(" AND (");
+                    for (int i = 0; i < validos.size(); i++) {
+                        if (i > 0) {
+                            sql.append(" OR ");
+                        }
+                        sql.append("TRIM(CODIGODECLASSIFICACAO) LIKE ?");
+                    }
+                    sql.append(")");
+                    prefixos.addAll(validos);
+                }
+            }
+        }
+
         try (Connection conn = SelectApp.connect()) {
             if (conn == null) {
-                return 0.0;
+                return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
             }
-            try (PreparedStatement ps = conn.prepareStatement(sql);
-                 ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? rs.getDouble(1) : 0.0;
+            try (PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+                for (int i = 0; i < prefixos.size(); i++) {
+                    ps.setString(i + 1, prefixos.get(i));
+                }
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        BigDecimal bd = rs.getBigDecimal(1);
+                        return bd == null
+                                ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+                                : bd.setScale(2, RoundingMode.HALF_UP);
+                    }
+                }
             }
         } catch (SQLException e) {
             System.err.println("Erro ao somar saldo de contas analíticas: " + e.getMessage());
-            return 0.0;
         }
+        return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
     }
 
     public double inverterSinalDeContasPares(String strCodigoContabil, double curValorOriginal) {
@@ -1165,18 +1218,205 @@ public class UPlanoContas {
         return gerarPeriodoNovo(con, uv.obterDataInicial(), uv.obterDataFinal());
     }
 
+    /**
+     * Gera os dados básicos do período [strDataInicial, strDataFinal] na tabela planodecontas:
+     * 1) Zera colunas de saldo/movimento e grava DATAINIC/DATAFIN (VARCHAR(8) AAAAMMDD).
+     * 2) Apura Saldo Inicial líquido (antes de DATAINIC), Movimento do Período e Saldo Final líquido
+     *    para todas as contas Analíticas ('A') usando BigDecimal.
+     * 3) Acumula os saldos e movimentos nas contas Sintéticas ('S'/'T') e Raiz ('R') de forma hierárquica.
+     *
+     * @return 0 em sucesso, ou código de erro (> 0)
+     */
     public int gerarPeriodoNovo(Connection con, String strDataInicial, String strDataFinal) {
-        int r = zerarTodosCamposDeValorDoPlanoDeContas(con);
-        if (r != 0) return r;
-        r = gravarDatasInicialeFinaldoPeriodo(con, strDataInicial, strDataFinal);
-        if (r != 0) return r;
-        r = apurarSaldoInicialDebito(con, strDataInicial, strDataFinal);
-        if (r != 0) return r;
-        r = apurarSaldoInicialCredito(con, strDataInicial, strDataFinal);
-        if (r != 0) return r;
-        r = apurarMovimentoDebito(con, strDataInicial, strDataFinal);
-        if (r != 0) return r;
-        return apurarMovimentoCredito(con, strDataInicial, strDataFinal);
+        String dataIni = ValidadorData.paraAAAAMMDD(strDataInicial);
+        String dataFim = ValidadorData.paraAAAAMMDD(strDataFinal);
+        if (dataIni == null || dataFim == null || !ValidadorData.isPeriodoValido(dataIni, dataFim)) {
+            return 204;
+        }
+
+        final BigDecimal zero = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+
+        record ContaResumo(int codRed, String tipo, String codClassif) {}
+
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return 204;
+            }
+
+            boolean autoCommitAnterior = conn.getAutoCommit();
+            conn.setAutoCommit(false);
+            try {
+                // 1. Zera valores e atualiza datas do período em todas as contas
+                String sqlZerar = """
+                        UPDATE planodecontas
+                        SET DATAINIC = ?, DATAFIN = ?,
+                            SALDINICDEB = 0.00, SALDINICCRED = 0.00,
+                            MOVDEB = 0.00, MOVCRED = 0.00,
+                            SALDFINDEB = 0.00, SALDFINCRED = 0.00
+                        """;
+                try (PreparedStatement ps = conn.prepareStatement(sqlZerar)) {
+                    ps.setString(1, dataIni);
+                    ps.setString(2, dataFim);
+                    ps.executeUpdate();
+                }
+
+                // 2. Carrega todas as contas do plano
+                List<ContaResumo> contas = new ArrayList<>();
+                String sqlContas = """
+                        SELECT codigoreduzido, TIPODECONTA, CODIGODECLASSIFICACAO
+                        FROM planodecontas
+                        ORDER BY CODIGODECLASSIFICACAO
+                        """;
+                try (PreparedStatement ps = conn.prepareStatement(sqlContas);
+                     ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        contas.add(new ContaResumo(
+                                rs.getInt("codigoreduzido"),
+                                limpar(rs.getString("TIPODECONTA")).toUpperCase(Locale.ROOT),
+                                limpar(rs.getString("CODIGODECLASSIFICACAO"))
+                        ));
+                    }
+                }
+
+                // 3. Agrega saldos iniciais e movimentos a partir de lancamentos
+                Map<Integer, BigDecimal> inicDebMap = carregarSomaPorConta(
+                        conn,
+                        "SELECT debitoreduzido, COALESCE(SUM(valordebito), 0) FROM lancamentos WHERE datalancam < ? GROUP BY debitoreduzido",
+                        dataIni, null);
+                Map<Integer, BigDecimal> inicCredMap = carregarSomaPorConta(
+                        conn,
+                        "SELECT creditoreduzido, COALESCE(SUM(valorcredito), 0) FROM lancamentos WHERE datalancam < ? GROUP BY creditoreduzido",
+                        dataIni, null);
+                Map<Integer, BigDecimal> movDebMap = carregarSomaPorConta(
+                        conn,
+                        "SELECT debitoreduzido, COALESCE(SUM(valordebito), 0) FROM lancamentos WHERE datalancam >= ? AND datalancam <= ? GROUP BY debitoreduzido",
+                        dataIni, dataFim);
+                Map<Integer, BigDecimal> movCredMap = carregarSomaPorConta(
+                        conn,
+                        "SELECT creditoreduzido, COALESCE(SUM(valorcredito), 0) FROM lancamentos WHERE datalancam >= ? AND datalancam <= ? GROUP BY creditoreduzido",
+                        dataIni, dataFim);
+
+                // 4. Calcula valores líquidos de cada conta Analítica ('A')
+                Map<String, BigDecimal[]> valoresAnaliticas = new HashMap<>();
+                // índice: [0]=saldInicDeb, [1]=saldInicCred, [2]=movDeb, [3]=movCred, [4]=saldFinDeb, [5]=saldFinCred
+                Map<Integer, BigDecimal[]> valoresPorCodRed = new HashMap<>();
+
+                for (ContaResumo c : contas) {
+                    if (!"A".equals(c.tipo())) {
+                        continue;
+                    }
+                    BigDecimal rawInicDeb  = inicDebMap.getOrDefault(c.codRed(), zero);
+                    BigDecimal rawInicCred = inicCredMap.getOrDefault(c.codRed(), zero);
+                    BigDecimal saldoInicLiq = rawInicDeb.subtract(rawInicCred).setScale(2, RoundingMode.HALF_UP);
+
+                    BigDecimal saldInicDeb  = saldoInicLiq.compareTo(BigDecimal.ZERO) > 0 ? saldoInicLiq : zero;
+                    BigDecimal saldInicCred = saldoInicLiq.compareTo(BigDecimal.ZERO) < 0 ? saldoInicLiq.abs() : zero;
+
+                    BigDecimal movDeb  = movDebMap.getOrDefault(c.codRed(), zero);
+                    BigDecimal movCred = movCredMap.getOrDefault(c.codRed(), zero);
+
+                    BigDecimal saldoFinLiq = saldoInicLiq.add(movDeb).subtract(movCred).setScale(2, RoundingMode.HALF_UP);
+                    BigDecimal saldFinDeb  = saldoFinLiq.compareTo(BigDecimal.ZERO) > 0 ? saldoFinLiq : zero;
+                    BigDecimal saldFinCred = saldoFinLiq.compareTo(BigDecimal.ZERO) < 0 ? saldoFinLiq.abs() : zero;
+
+                    BigDecimal[] arr = new BigDecimal[]{
+                        saldInicDeb, saldInicCred, movDeb, movCred, saldFinDeb, saldFinCred
+                    };
+                    valoresAnaliticas.put(c.codClassif(), arr);
+                    valoresPorCodRed.put(c.codRed(), arr);
+                }
+
+                // 5. Acumula contas Sintéticas ('S'/'T') e Raiz ('R') somando todas as analíticas subordinadas
+                for (ContaResumo c : contas) {
+                    if ("A".equals(c.tipo()) || c.codClassif().isEmpty()) {
+                        continue;
+                    }
+                    String prefixo = c.codClassif() + ".";
+                    BigDecimal somaInicLiq = zero;
+                    BigDecimal somaMovDeb  = zero;
+                    BigDecimal somaMovCred = zero;
+
+                    for (Map.Entry<String, BigDecimal[]> entry : valoresAnaliticas.entrySet()) {
+                        if (entry.getKey().startsWith(prefixo)) {
+                            BigDecimal[] v = entry.getValue();
+                            somaInicLiq = somaInicLiq.add(v[0]).subtract(v[1]);
+                            somaMovDeb  = somaMovDeb.add(v[2]);
+                            somaMovCred = somaMovCred.add(v[3]);
+                        }
+                    }
+
+                    somaInicLiq = somaInicLiq.setScale(2, RoundingMode.HALF_UP);
+                    somaMovDeb  = somaMovDeb.setScale(2, RoundingMode.HALF_UP);
+                    somaMovCred = somaMovCred.setScale(2, RoundingMode.HALF_UP);
+                    BigDecimal somaFinLiq = somaInicLiq.add(somaMovDeb).subtract(somaMovCred).setScale(2, RoundingMode.HALF_UP);
+
+                    BigDecimal saldInicDeb  = somaInicLiq.compareTo(BigDecimal.ZERO) > 0 ? somaInicLiq : zero;
+                    BigDecimal saldInicCred = somaInicLiq.compareTo(BigDecimal.ZERO) < 0 ? somaInicLiq.abs() : zero;
+                    BigDecimal saldFinDeb   = somaFinLiq.compareTo(BigDecimal.ZERO) > 0 ? somaFinLiq : zero;
+                    BigDecimal saldFinCred  = somaFinLiq.compareTo(BigDecimal.ZERO) < 0 ? somaFinLiq.abs() : zero;
+
+                    valoresPorCodRed.put(c.codRed(), new BigDecimal[]{
+                        saldInicDeb, saldInicCred, somaMovDeb, somaMovCred, saldFinDeb, saldFinCred
+                    });
+                }
+
+                // 6. Grava todos os valores calculados em lote na tabela planodecontas
+                String sqlUpd = """
+                        UPDATE planodecontas
+                        SET SALDINICDEB = ?, SALDINICCRED = ?,
+                            MOVDEB = ?, MOVCRED = ?,
+                            SALDFINDEB = ?, SALDFINCRED = ?
+                        WHERE codigoreduzido = ?
+                        """;
+                try (PreparedStatement ps = conn.prepareStatement(sqlUpd)) {
+                    for (Map.Entry<Integer, BigDecimal[]> entry : valoresPorCodRed.entrySet()) {
+                        BigDecimal[] v = entry.getValue();
+                        ps.setBigDecimal(1, v[0]);
+                        ps.setBigDecimal(2, v[1]);
+                        ps.setBigDecimal(3, v[2]);
+                        ps.setBigDecimal(4, v[3]);
+                        ps.setBigDecimal(5, v[4]);
+                        ps.setBigDecimal(6, v[5]);
+                        ps.setInt(7, entry.getKey());
+                        ps.addBatch();
+                    }
+                    ps.executeBatch();
+                }
+
+                conn.commit();
+                return 0;
+            } catch (SQLException e) {
+                conn.rollback();
+                System.err.println("Erro ao gerar período novo no H2: " + e.getMessage());
+                return 204;
+            } finally {
+                conn.setAutoCommit(autoCommitAnterior);
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro de conexão ao gerar período novo: " + e.getMessage());
+            return 204;
+        }
+    }
+
+    private Map<Integer, BigDecimal> carregarSomaPorConta(
+            Connection conn, String sql, String p1, String p2) throws SQLException {
+        Map<Integer, BigDecimal> mapa = new HashMap<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, p1);
+            if (p2 != null) {
+                ps.setString(2, p2);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    int codRed = rs.getInt(1);
+                    BigDecimal val = rs.getBigDecimal(2);
+                    if (codRed > 0 && val != null) {
+                        mapa.put(codRed, val.setScale(2, RoundingMode.HALF_UP));
+                    }
+                }
+            }
+        }
+        return mapa;
     }
 
     public int processarImpressaoBalancete(
@@ -1213,27 +1453,94 @@ public class UPlanoContas {
     }
 
     public int batimentoDosTotais(Connection con) {
+        BigDecimal difInic = somarTesteBigDecimal(1, true);
+        BigDecimal movDeb  = somarTesteBigDecimal(2, true);
+        BigDecimal movCred = somarTesteBigDecimal(3, true);
+        BigDecimal difFin  = somarTesteBigDecimal(4, true);
+        if (difInic.compareTo(BigDecimal.ZERO) != 0
+                || movDeb.compareTo(movCred) != 0
+                || difFin.compareTo(BigDecimal.ZERO) != 0) {
+            return 204;
+        }
         return 0;
     }
 
     public int apurarSaldosContasSinteticas(Connection con) {
-        return 0;
+        String dataIni = obterDataInicial(con, "/");
+        String dataFim = obterDataFinal(con, "/");
+        if (dataIni.isEmpty() || dataFim.isEmpty()) {
+            return 0;
+        }
+        return gerarPeriodoNovo(con, dataIni, dataFim);
     }
 
     public int saldarContasSinteticas(Connection con) {
-        return 0;
+        return apurarSaldosContasSinteticas(con);
     }
 
     public int apurarSaldos(Connection con) throws SQLException {
-        return 0;
+        return apurarSaldosContasSinteticas(con);
     }
 
     public String testarSomas(Connection con) {
-        return "";
+        return testarSomas(con, 4, true);
     }
 
+    /**
+     * Executa o Teste de Somas sobre planodecontas usando BigDecimal:
+     *  1 = Saldo Anterior (SUM(SALDINICDEB) - SUM(SALDINICCRED))
+     *  2 = Movimento Débito (SUM(MOVDEB))
+     *  3 = Movimento Crédito (SUM(MOVCRED))
+     *  4 = Saldo Atual (SUM(SALDFINDEB) - SUM(SALDFINCRED))
+     *
+     * @param bolSoAnaliticas true para filtrar apenas contas Analíticas ('A'); false para somar todas as contas
+     * @return valor formatado no padrão brasileiro (#,##0.00)
+     */
     public String testarSomas(Connection con, int intSaldoOuMovimento, boolean bolSoAnaliticas) {
-        return "";
+        return formatarMoedaBR(somarTesteBigDecimal(intSaldoOuMovimento, bolSoAnaliticas));
+    }
+
+    private BigDecimal somarTesteBigDecimal(int intSaldoOuMovimento, boolean bolSoAnaliticas) {
+        String expressao = switch (intSaldoOuMovimento) {
+            case 1 -> "COALESCE(SUM(SALDINICDEB), 0) - COALESCE(SUM(SALDINICCRED), 0)";
+            case 2 -> "COALESCE(SUM(MOVDEB), 0)";
+            case 3 -> "COALESCE(SUM(MOVCRED), 0)";
+            case 4 -> "COALESCE(SUM(SALDFINDEB), 0) - COALESCE(SUM(SALDFINCRED), 0)";
+            default -> null;
+        };
+        if (expressao == null) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        String filtro = bolSoAnaliticas ? " WHERE UPPER(TRIM(TIPODECONTA)) = 'A'" : "";
+        String sql = "SELECT " + expressao + " FROM planodecontas" + filtro;
+
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            }
+            conn.setReadOnly(true);
+            try (PreparedStatement ps = conn.prepareStatement(sql);
+                 ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    BigDecimal bd = rs.getBigDecimal(1);
+                    return bd == null
+                            ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+                            : bd.setScale(2, RoundingMode.HALF_UP);
+                }
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro em testarSomas: " + e.getMessage());
+        }
+        return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private static String formatarMoedaBR(BigDecimal valor) {
+        DecimalFormatSymbols simbolos = new DecimalFormatSymbols(Locale.forLanguageTag("pt-BR"));
+        simbolos.setDecimalSeparator(',');
+        simbolos.setGroupingSeparator('.');
+        DecimalFormat df = new DecimalFormat("#,##0.00", simbolos);
+        BigDecimal bd = (valor == null ? BigDecimal.ZERO : valor).setScale(2, RoundingMode.HALF_UP);
+        return df.format(bd);
     }
 
     // ==================== Exportação e Importação (PlanCont.txt / PlanContSaldos.txt) ====================

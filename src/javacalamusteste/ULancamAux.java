@@ -1,9 +1,7 @@
 package javacalamusteste;
 
-import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.FileNotFoundException;
-import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -68,7 +66,7 @@ public class ULancamAux {
     // ==================== Formatação Monetária (BigDecimal) ====================
 
     public static String formatarMoedaBR(BigDecimal valor) {
-        DecimalFormatSymbols simbolos = new DecimalFormatSymbols(new Locale("pt", "BR"));
+        DecimalFormatSymbols simbolos = new DecimalFormatSymbols(Locale.forLanguageTag("pt-BR"));
         simbolos.setDecimalSeparator(',');
         simbolos.setGroupingSeparator('.');
         DecimalFormat df = new DecimalFormat("#,##0.00", simbolos);
@@ -1370,88 +1368,330 @@ public class ULancamAux {
         return res.sucesso() ? 0 : res.codigoErro();
     }
 
-    public int gerarLancamentosDeEncerramentoLancAux(
-            Connection con,
-            String strCodigoReduzidoEnc,
-            String strCodLongEnc,
-            String strNomeContEnc) {
+    /**
+     * Resultado detalhado da geração dos lançamentos de Encerramento do Exercício em Lancamaux.
+     */
+    public record ResultadoEncerramento(
+            boolean sucesso,
+            int codigoErro,
+            String mensagem,
+            BigDecimal totalDespesas,
+            BigDecimal totalReceitas,
+            BigDecimal saldoGrupo5AntesPL,
+            String naturezaResultado,
+            BigDecimal saldoGrupo5AposPL,
+            int quantidadeLancamentos) {}
 
-        String codRedEnc = limpar(strCodigoReduzidoEnc);
-        String codLongEnc = limpar(strCodLongEnc);
-        String nomeEnc = limpar(strNomeContEnc);
-        if (codRedEnc.isEmpty() || codLongEnc.isEmpty() || nomeEnc.isEmpty()) {
-            return 513;
+    /**
+     * Executa integralmente a rotina contábil de Encerramento do Exercício em Lancamaux (H2):
+     * 1) Credita todas as contas analíticas de Despesa (Grupo 3) pelo seu saldo final e debita
+     *    na Conta de Encerramento (Grupo 5) — tratando eventuais saldos invertidos.
+     * 2) Debita todas as contas analíticas de Receita (Grupo 4) pelo seu saldo final e credita
+     *    na Conta de Encerramento (Grupo 5) — tratando eventuais saldos invertidos.
+     * 3) Apura o saldo da Conta de Encerramento (Grupo 5):
+     *    - Se CREDOR (Receitas > Despesas): debita Grupo 5 e credita a Conta de Resultado no Patrimônio Líquido.
+     *    - Se DEVEDOR (Despesas > Receitas): credita Grupo 5 e debita a Conta de Resultado no Patrimônio Líquido.
+     * 4) Registra todos os lançamentos com o complemento informado e a data do último dia do exercício.
+     */
+    public ResultadoEncerramento gerarEncerramentoCompletoEmLancamAux(
+            int codRedEnc,
+            String codLongEnc,
+            String nomeEnc,
+            int codRedPL,
+            String codLongPL,
+            String nomePL,
+            String dataEncerramentoInput,
+            String complementoInformado) {
+
+        String codLongEncLimpo = limpar(codLongEnc);
+        String nomeEncLimpo    = limpar(nomeEnc);
+        String codLongPLLimpo  = limpar(codLongPL);
+        String nomePLLimpo     = limpar(nomePL);
+
+        if (codRedEnc <= 0 || codLongEncLimpo.isEmpty() || nomeEncLimpo.isEmpty()) {
+            return new ResultadoEncerramento(
+                    false, 513, "Conta de Encerramento (Grupo 5) não informada ou inválida.",
+                    ZERO_MOEDA, ZERO_MOEDA, ZERO_MOEDA, "", ZERO_MOEDA, 0);
         }
 
-        String sql = """
-                SELECT codigoreduzido, CODIGODECLASSIFICACAO, NOMEDACONTA,
-                       DATAFIN, SALDFINDEB, SALDFINCRED
+        String dataBanco = ValidadorData.paraAAAAMMDD(dataEncerramentoInput);
+        if (dataBanco == null) {
+            dataBanco = ValidadorData.paraAAAAMMDD(new UParamVar().obterDataFinal());
+        }
+        if (dataBanco == null) {
+            return new ResultadoEncerramento(
+                    false, 306, "Data do encerramento inválida ou não configurada em Parâmetros Variáveis.",
+                    ZERO_MOEDA, ZERO_MOEDA, ZERO_MOEDA, "", ZERO_MOEDA, 0);
+        }
+
+        String complFinal = limpar(complementoInformado);
+        if (complFinal.isEmpty()) {
+            complFinal = "Encerramento do Exercício " + ValidadorData.formatarParaExibicao(dataBanco);
+        }
+        complFinal = truncar(complFinal, 70);
+
+        String sqlGrupo3 = """
+                SELECT codigoreduzido, CODIGODECLASSIFICACAO, NOMEDACONTA, SALDFINDEB, SALDFINCRED
                 FROM planodecontas
-                WHERE TIPODECONTA = 'A'
-                  AND (CODIGODECLASSIFICACAO LIKE '3%' OR CODIGODECLASSIFICACAO LIKE '4%')
-                ORDER BY codigoreduzido
+                WHERE UPPER(TRIM(TIPODECONTA)) = 'A'
+                  AND TRIM(CODIGODECLASSIFICACAO) LIKE '3%'
+                ORDER BY CODIGODECLASSIFICACAO
                 """;
+        String sqlGrupo4 = """
+                SELECT codigoreduzido, CODIGODECLASSIFICACAO, NOMEDACONTA, SALDFINDEB, SALDFINCRED
+                FROM planodecontas
+                WHERE UPPER(TRIM(TIPODECONTA)) = 'A'
+                  AND TRIM(CODIGODECLASSIFICACAO) LIKE '4%'
+                ORDER BY CODIGODECLASSIFICACAO
+                """;
+        String sqlInsert = """
+                INSERT INTO Lancamaux (
+                    clave, datalancam, debitoreduzido, debitolongo, creditoreduzido, creditolongo,
+                    valordebito, valorcredito, codigohistorico, complemento, naoprimeiraformula,
+                    nomecontadebito, nomecontacredito, textocodigohistorio, valorpartida
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """;
+
         try (Connection conn = SelectApp.connect()) {
             if (conn == null) {
-                return 304;
+                return new ResultadoEncerramento(
+                        false, 304, "Não foi possível conectar ao banco H2.",
+                        ZERO_MOEDA, ZERO_MOEDA, ZERO_MOEDA, "", ZERO_MOEDA, 0);
             }
+
+            List<LancamentosDados> lancamentosGerados = new ArrayList<>();
             long seqClave = 0L;
-            try (PreparedStatement ps = conn.prepareStatement(sql);
+            BigDecimal totalDebGrupo5 = ZERO_MOEDA;
+            BigDecimal totalCredGrupo5 = ZERO_MOEDA;
+            BigDecimal totalDespesas = ZERO_MOEDA;
+            BigDecimal totalReceitas = ZERO_MOEDA;
+
+            // 1) Encerramento das contas de DESPESA (Grupo 3)
+            try (PreparedStatement ps = conn.prepareStatement(sqlGrupo3);
                  ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    BigDecimal saldoDeb = normalizarValor(rs.getBigDecimal("SALDFINDEB"));
+                    BigDecimal saldoDeb  = normalizarValor(rs.getBigDecimal("SALDFINDEB"));
                     BigDecimal saldoCred = normalizarValor(rs.getBigDecimal("SALDFINCRED"));
                     if (saldoDeb.compareTo(BigDecimal.ZERO) > 0 && saldoCred.compareTo(BigDecimal.ZERO) > 0) {
-                        return 511;
+                        return new ResultadoEncerramento(
+                                false, 511, textoDeErro(511),
+                                ZERO_MOEDA, ZERO_MOEDA, ZERO_MOEDA, "", ZERO_MOEDA, 0);
                     }
                     if (saldoDeb.compareTo(BigDecimal.ZERO) < 0 || saldoCred.compareTo(BigDecimal.ZERO) < 0) {
-                        return 512;
+                        return new ResultadoEncerramento(
+                                false, 512, textoDeErro(512),
+                                ZERO_MOEDA, ZERO_MOEDA, ZERO_MOEDA, "", ZERO_MOEDA, 0);
                     }
                     if (saldoDeb.compareTo(BigDecimal.ZERO) == 0 && saldoCred.compareTo(BigDecimal.ZERO) == 0) {
                         continue;
                     }
 
-                    int codRedConta = rs.getInt("codigoreduzido");
+                    int codRedConta     = rs.getInt("codigoreduzido");
                     String codLongConta = limpar(rs.getString("CODIGODECLASSIFICACAO"));
-                    String nomeConta = limpar(rs.getString("NOMEDACONTA"));
-                    String dataFin = ValidadorData.paraAAAAMMDD(rs.getString("DATAFIN"));
-                    if (dataFin == null) {
-                        dataFin = new UParamVar().obterDataFinal();
-                    }
-                    String compl = truncar("Encerramento Despesas/Receitas " + ValidadorData.formatarParaExibicao(dataFin), 70);
+                    String nomeConta    = limpar(rs.getString("NOMEDACONTA"));
 
                     seqClave++;
-                    LancamentosDados lanc;
                     if (saldoDeb.compareTo(BigDecimal.ZERO) > 0) {
-                        lanc = new LancamentosDados(
-                                seqClave, dataFin,
-                                parseIntSeguro(codRedEnc), codLongEnc,
+                        // Despesa com saldo devedor: Debita Grupo 5 / Credita Despesa (Grupo 3)
+                        lancamentosGerados.add(new LancamentosDados(
+                                seqClave, dataBanco,
+                                codRedEnc, codLongEncLimpo,
                                 codRedConta, codLongConta,
                                 saldoDeb, saldoDeb,
-                                0, compl, 0L,
-                                nomeEnc, nomeConta, "-",
-                                ULancamentos.formatarValorPartida(saldoDeb));
+                                0, complFinal, 0L,
+                                nomeEncLimpo, nomeConta, "-",
+                                ULancamentos.formatarValorPartida(saldoDeb)));
+                        totalDebGrupo5 = totalDebGrupo5.add(saldoDeb);
+                        totalDespesas  = totalDespesas.add(saldoDeb);
                     } else {
-                        lanc = new LancamentosDados(
-                                seqClave, dataFin,
+                        // Despesa com saldo credor (estorno): Debita Despesa / Credita Grupo 5
+                        lancamentosGerados.add(new LancamentosDados(
+                                seqClave, dataBanco,
                                 codRedConta, codLongConta,
-                                parseIntSeguro(codRedEnc), codLongEnc,
+                                codRedEnc, codLongEncLimpo,
                                 saldoCred, saldoCred,
-                                0, compl, 0L,
-                                nomeConta, nomeEnc, "-",
-                                ULancamentos.formatarValorPartida(saldoCred));
-                    }
-                    int err = incluirRegistro(lanc);
-                    if (err != 0) {
-                        return err;
+                                0, complFinal, 0L,
+                                nomeConta, nomeEncLimpo, "-",
+                                ULancamentos.formatarValorPartida(saldoCred)));
+                        totalCredGrupo5 = totalCredGrupo5.add(saldoCred);
+                        totalDespesas   = totalDespesas.subtract(saldoCred);
                     }
                 }
             }
-            return 0;
+
+            // 2) Encerramento das contas de RECEITA (Grupo 4)
+            try (PreparedStatement ps = conn.prepareStatement(sqlGrupo4);
+                 ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    BigDecimal saldoDeb  = normalizarValor(rs.getBigDecimal("SALDFINDEB"));
+                    BigDecimal saldoCred = normalizarValor(rs.getBigDecimal("SALDFINCRED"));
+                    if (saldoDeb.compareTo(BigDecimal.ZERO) > 0 && saldoCred.compareTo(BigDecimal.ZERO) > 0) {
+                        return new ResultadoEncerramento(
+                                false, 511, textoDeErro(511),
+                                ZERO_MOEDA, ZERO_MOEDA, ZERO_MOEDA, "", ZERO_MOEDA, 0);
+                    }
+                    if (saldoDeb.compareTo(BigDecimal.ZERO) < 0 || saldoCred.compareTo(BigDecimal.ZERO) < 0) {
+                        return new ResultadoEncerramento(
+                                false, 512, textoDeErro(512),
+                                ZERO_MOEDA, ZERO_MOEDA, ZERO_MOEDA, "", ZERO_MOEDA, 0);
+                    }
+                    if (saldoDeb.compareTo(BigDecimal.ZERO) == 0 && saldoCred.compareTo(BigDecimal.ZERO) == 0) {
+                        continue;
+                    }
+
+                    int codRedConta     = rs.getInt("codigoreduzido");
+                    String codLongConta = limpar(rs.getString("CODIGODECLASSIFICACAO"));
+                    String nomeConta    = limpar(rs.getString("NOMEDACONTA"));
+
+                    seqClave++;
+                    if (saldoCred.compareTo(BigDecimal.ZERO) > 0) {
+                        // Receita com saldo credor: Debita Receita (Grupo 4) / Credita Grupo 5
+                        lancamentosGerados.add(new LancamentosDados(
+                                seqClave, dataBanco,
+                                codRedConta, codLongConta,
+                                codRedEnc, codLongEncLimpo,
+                                saldoCred, saldoCred,
+                                0, complFinal, 0L,
+                                nomeConta, nomeEncLimpo, "-",
+                                ULancamentos.formatarValorPartida(saldoCred)));
+                        totalCredGrupo5 = totalCredGrupo5.add(saldoCred);
+                        totalReceitas   = totalReceitas.add(saldoCred);
+                    } else {
+                        // Receita com saldo devedor (dedução): Debita Grupo 5 / Credita Receita
+                        lancamentosGerados.add(new LancamentosDados(
+                                seqClave, dataBanco,
+                                codRedEnc, codLongEncLimpo,
+                                codRedConta, codLongConta,
+                                saldoDeb, saldoDeb,
+                                0, complFinal, 0L,
+                                nomeEncLimpo, nomeConta, "-",
+                                ULancamentos.formatarValorPartida(saldoDeb)));
+                        totalDebGrupo5 = totalDebGrupo5.add(saldoDeb);
+                        totalReceitas  = totalReceitas.subtract(saldoDeb);
+                    }
+                }
+            }
+
+            if (lancamentosGerados.isEmpty()) {
+                return new ResultadoEncerramento(
+                        false, 503,
+                        "Não há contas analíticas de Despesa (Grupo 3) ou Receita (Grupo 4) com saldo final diferente de zero no Plano de Contas.",
+                        ZERO_MOEDA, ZERO_MOEDA, ZERO_MOEDA, "ZERO", ZERO_MOEDA, 0);
+            }
+
+            totalDebGrupo5  = totalDebGrupo5.setScale(2, RoundingMode.HALF_UP);
+            totalCredGrupo5 = totalCredGrupo5.setScale(2, RoundingMode.HALF_UP);
+            totalDespesas   = totalDespesas.setScale(2, RoundingMode.HALF_UP);
+            totalReceitas   = totalReceitas.setScale(2, RoundingMode.HALF_UP);
+
+            // 3) Apuração do saldo da Conta de Encerramento (Grupo 5) e transferência para o Patrimônio Líquido
+            // Diferença (Crédito - Débito): > 0 => Saldo CREDOR (Lucro); < 0 => Saldo DEVEDOR (Prejuízo)
+            BigDecimal saldoCredorGrupo5 = totalCredGrupo5.subtract(totalDebGrupo5).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal saldoAbsGrupo5    = saldoCredorGrupo5.abs().setScale(2, RoundingMode.HALF_UP);
+            String natureza;
+            BigDecimal saldoFinalGrupo5AposPL = ZERO_MOEDA;
+
+            if (saldoCredorGrupo5.compareTo(BigDecimal.ZERO) > 0) {
+                natureza = "CREDOR";
+                if (codRedPL > 0 && !codLongPLLimpo.isEmpty() && !nomePLLimpo.isEmpty()) {
+                    // Saldo CREDOR na conta Grupo 5: Debita Grupo 5 / Credita Patrimônio Líquido
+                    seqClave++;
+                    lancamentosGerados.add(new LancamentosDados(
+                            seqClave, dataBanco,
+                            codRedEnc, codLongEncLimpo,
+                            codRedPL, codLongPLLimpo,
+                            saldoAbsGrupo5, saldoAbsGrupo5,
+                            0, complFinal, 0L,
+                            nomeEncLimpo, nomePLLimpo, "-",
+                            ULancamentos.formatarValorPartida(saldoAbsGrupo5)));
+                    totalDebGrupo5 = totalDebGrupo5.add(saldoAbsGrupo5);
+                } else {
+                    saldoFinalGrupo5AposPL = totalDebGrupo5.subtract(totalCredGrupo5).setScale(2, RoundingMode.HALF_UP);
+                }
+            } else if (saldoCredorGrupo5.compareTo(BigDecimal.ZERO) < 0) {
+                natureza = "DEVEDOR";
+                if (codRedPL > 0 && !codLongPLLimpo.isEmpty() && !nomePLLimpo.isEmpty()) {
+                    // Saldo DEVEDOR na conta Grupo 5: Debita Patrimônio Líquido / Credita Grupo 5
+                    seqClave++;
+                    lancamentosGerados.add(new LancamentosDados(
+                            seqClave, dataBanco,
+                            codRedPL, codLongPLLimpo,
+                            codRedEnc, codLongEncLimpo,
+                            saldoAbsGrupo5, saldoAbsGrupo5,
+                            0, complFinal, 0L,
+                            nomePLLimpo, nomeEncLimpo, "-",
+                            ULancamentos.formatarValorPartida(saldoAbsGrupo5)));
+                    totalCredGrupo5 = totalCredGrupo5.add(saldoAbsGrupo5);
+                } else {
+                    saldoFinalGrupo5AposPL = totalDebGrupo5.subtract(totalCredGrupo5).setScale(2, RoundingMode.HALF_UP);
+                }
+            } else {
+                natureza = "ZERO";
+            }
+
+            if (codRedPL > 0 && !codLongPLLimpo.isEmpty() && !nomePLLimpo.isEmpty()) {
+                saldoFinalGrupo5AposPL = totalDebGrupo5.subtract(totalCredGrupo5).setScale(2, RoundingMode.HALF_UP);
+            }
+
+            // 4) Grava todos os lançamentos em Lancamaux de forma atômica (esvazia + insere)
+            boolean autoCommitAnterior = conn.getAutoCommit();
+            conn.setAutoCommit(false);
+            try {
+                try (PreparedStatement psDel = conn.prepareStatement("DELETE FROM Lancamaux")) {
+                    psDel.executeUpdate();
+                }
+                try (PreparedStatement psIns = conn.prepareStatement(sqlInsert)) {
+                    for (LancamentosDados lanc : lancamentosGerados) {
+                        preencherStatementInsert(psIns, lanc, dataBanco);
+                        psIns.addBatch();
+                    }
+                    psIns.executeBatch();
+                }
+                conn.commit();
+            } catch (SQLException ex) {
+                conn.rollback();
+                return new ResultadoEncerramento(
+                        false, 304, "Erro ao gravar lançamentos de encerramento em Lancamaux: " + ex.getMessage(),
+                        ZERO_MOEDA, ZERO_MOEDA, ZERO_MOEDA, "", ZERO_MOEDA, 0);
+            } finally {
+                conn.setAutoCommit(autoCommitAnterior);
+            }
+
+            return new ResultadoEncerramento(
+                    true,
+                    0,
+                    "Encerramento gerado com sucesso em Lancamaux (" + lancamentosGerados.size() + " lançamentos).",
+                    totalDespesas,
+                    totalReceitas,
+                    saldoAbsGrupo5,
+                    natureza,
+                    saldoFinalGrupo5AposPL,
+                    lancamentosGerados.size());
+
         } catch (SQLException e) {
             System.err.println("Erro ao gerar encerramento em Lancamaux: " + e.getMessage());
-            return 304;
+            return new ResultadoEncerramento(
+                    false, 304, "Erro de conexão ao gerar encerramento: " + e.getMessage(),
+                    ZERO_MOEDA, ZERO_MOEDA, ZERO_MOEDA, "", ZERO_MOEDA, 0);
         }
+    }
+
+    /**
+     * Assinatura legada preservada por compatibilidade (sem conta de Patrimônio Líquido).
+     */
+    public int gerarLancamentosDeEncerramentoLancAux(
+            Connection con,
+            String strCodigoReduzidoEnc,
+            String strCodLongEnc,
+            String strNomeContEnc) {
+        int codEnc = parseIntSeguro(strCodigoReduzidoEnc);
+        String dataFin = new UParamVar().obterDataFinal();
+        ResultadoEncerramento res = gerarEncerramentoCompletoEmLancamAux(
+                codEnc, strCodLongEnc, strNomeContEnc,
+                0, "", "",
+                dataFin,
+                "Encerramento Despesas/Receitas " + ValidadorData.formatarParaExibicao(dataFin));
+        return res.sucesso() ? 0 : res.codigoErro();
     }
 
     public String textoDeErro(int intCodErro) {

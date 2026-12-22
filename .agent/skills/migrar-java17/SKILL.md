@@ -209,4 +209,40 @@ Aplicável a todos os módulos cadastrais (Parâmetros, Plano de Contas, Histór
   - Todas as consultas são executadas com `conn.setReadOnly(true)`, `ResultSet.CONCUR_READ_ONLY` e `try-with-resources`.
 - **Higiene da Pasta `bd/`:** A pasta `bd/` deve conter apenas os arquivos do banco H2 (`Calamus.mv.db` e `Calamus.trace.db`), sem arquivos legados SQLite (`.s3db`) ou temporários (`.txt`, `.csv`, `.bat`, `.xls`, `.ods`).
 
+## 12. Regras de Negócio — Etapa 11 (Mostrar Tabela de Lançamentos, Gerar Novo Período, F9 Consultar Contas, F10 Ferramentas e Encerramento do Exercício)
+
+### 12.1 Módulo Folha `Mostrar Tabela de Lançamentos` (`ConsultarLancamentosGui.java`)
+- **Acionamento:** Raiz → Lançamentos → Partida Simples → **Mostrar Tabela de Lançamentos**.
+- **Tecnologia e Janela:** `JDialog` em Java 17 LTS, H2 (`SelectApp` + `PreparedStatement` parametrizado via `LancamentosTableData.retrieveDataComParametros`), Swing 100% código puro (sem `.form`), `DISPOSE_ON_CLOSE` e atalho global **F4** para voltar.
+- **Layout e Funcionalidades Preservadas:** Navegação (`<<`, `<`, `>`, `>>`), editor SQL somente leitura (bloqueando `;`, comentários e comandos DDL/DML/`SUM`/`COUNT`), consultas rápidas (`Saldo de Uma Conta F2`, `Saldo de um Período`, `Complemento de Histórico`, `Saldo de uma Data`, `Somatório de Lançamentos`, `Soma de Lançam. Múltiplos`), totalizadores `BigDecimal` (`Saldo Inicial`, `Débito`, `Crédito`, `Saldo Final`), consulta a Plano de Contas/Históricos, salvar/recuperar consulta SQL, salvar tabela em `LancamAux`, reiniciar tabela e exportar planilha externa.
+- **Datas e Valores:** Normalização estrita de datas via `ValidadorData.java` (`ddmmaa`, `ddmmaaaa`, `aaaammdd`, `dd/mm/aaaa` → `AAAAMMDD`) e cálculos monetários em `BigDecimal` (escala 2, `HALF_UP`).
+
+### 12.2 Módulo Folha `Gerar Novo Período` (`GerarDadosBasicosGui.java` + `UPlanoContas.java`)
+- **Acionamento:** Raiz → Relatórios → **Gerar Novo Período**, Raiz → Ferramentas → **Gerar Novo Período** e Raiz → Lançamentos → **Novo Período**.
+- **Validação de Datas:** Valida Data Inicial e Data Final via `ValidadorData.java`, garantindo `Data Inicial <= Data Final` e pertinência ao intervalo `[periodocontabilinicio, periodocontabilfim]` de `parametrosvariaveis`.
+- **Cálculo Transacional no H2 (`UPlanoContas.gerarPeriodoNovo`):**
+  - Zera `SALDINICDEB`, `SALDINICCRED`, `MOVDEB`, `MOVCRED`, `SALDFINDEB` e `SALDFINCRED` e grava `DATAINIC` e `DATAFIN` (`VARCHAR(8)` `AAAAMMDD`) em `planodecontas`.
+  - Calcula em `BigDecimal` para todas as contas Analíticas (`'A'`): Saldo Inicial líquido (`datalancam < DATAINIC`), Movimento Débito/Crédito (`DATAINIC <= datalancam <= DATAFIN`) e Saldo Final líquido.
+  - Acumula hierarquicamente os valores para todas as contas Sintéticas (`'S'`/`'T'`) e Raiz (`'R'`).
+- **Teste de Somas (`UPlanoContas.testarSomas`):** Calcula em `BigDecimal` `Saldo Anterior`, `Movimento Débito`, `Movimento Crédito` e `Saldo Atual` para *Só Contas Analíticas* ou *Todas as Contas*.
+
+### 12.3 Módulo Folha `F9 Consultar Contas` (`ConsultarContasGui.java`, `ConsultarContasGuiPanel.java`, `ConsultarContasTableData.java`)
+- **Acionamento:** Botão **F9 Consultar Contas** no Módulo Raiz e botão equivalente em Lançamentos.
+- **Consulta de Conta Analítica:** Aceita Código Reduzido ou Código Contábil (validado contra a máscara), exigindo conta Analítica (`TIPODECONTA = 'A'`).
+- **Apuração e Navegação:** Apura Saldo Inicial (`datalancam < dataInicial`), Débitos, Créditos, Saldo Final e Saldo Acumulado linha a linha em `BigDecimal`, exibindo todos os detalhes da partida selecionada com destaque amarelo na conta consultada. `DISPOSE_ON_CLOSE` e atalho global **F4** para voltar.
+
+### 12.4 Módulo Ramo `F10 Ferramentas` (`FerramentasGui.java`)
+- **Botões Obsoletos Eliminados:** `Compactar Base de Dados`, `Reparar Base de Dados` e `Impressão em Linha de Comando` (removidos da UI, ações e atalhos).
+- **Botões Mantidos:** `Encerramento do Exercício (F2)`, `Gerar Novo Período (F3)`, `Editar LancamAux (F5)`, `Esvaziar Tabela Auxiliar (F6)`, `Conferência entre Códigos (F7)`, `Conferências Diversas (F8)`, `Excluir Faixa de Registros (F9)`, `Excluir Registros de um Período (F10)`, `Zerar Valores do Plano de Contas (F11)` e `Voltar (F4)`.
+
+### 12.5 Módulo Folha `Encerramento do Exercício` (`EncerramentoDoExercicioGui.java` + `ULancamAux.java`)
+- **Acionamento:** Raiz → Ferramentas → **Encerramento do Exercício (F2)**.
+- **Rotina Contábil Completa (`ULancamAux.gerarEncerramentoCompletoEmLancamAux`) com `BigDecimal`:**
+  - Todas as contas analíticas de **Despesa (Grupo 3)** têm seu saldo final encerrado contra a **Conta de Encerramento (Grupo 5)** (creditando as contas de Despesa e debitando a conta do Grupo 5 pelo total das despesas).
+  - Todas as contas analíticas de **Receita (Grupo 4)** têm seu saldo final encerrado contra a **Conta de Encerramento (Grupo 5)** (debitando as contas de Receita e creditando a conta do Grupo 5 pelo total das receitas).
+  - Apuração do saldo da **Conta de Encerramento (Grupo 5)** e transferência para a **Conta de Resultado no Patrimônio Líquido (Grupo 2)**:
+    - Se saldo **credor** (Lucro): debita a conta do Grupo 5 pelo valor do saldo e credita o mesmo valor na conta especificada no Patrimônio Líquido.
+    - Se saldo **devedor** (Prejuízo): credita a conta do Grupo 5 pelo valor do saldo devedor e debita o mesmo valor na conta especificada no Patrimônio Líquido.
+  - Todos os lançamentos são gravados em `Lancamaux` (para conferência prévia na grade) com o **complemento** informado (até 70 caracteres) e a data do **último dia do exercício** (`periodocontabilfim`, geralmente 31/12), sendo transferidos para `lancamentos` em `Gravar Lançamentos (F8)` somente quando o balanceamento (`Soma Débitos == Soma Créditos`) é confirmado.
+
 EOF

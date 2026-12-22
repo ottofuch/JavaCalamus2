@@ -1,681 +1,351 @@
 package javacalamusteste;
 
-//ConsultarContasTableData 08-12-2004
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.Enumeration;
+import java.util.Vector;
+import javax.swing.JLabel;
+import javax.swing.table.AbstractTableModel;
 
-import java.awt.*;
-import java.awt.event.*;
-import java.util.*;
-import java.io.*;
-import java.text.*;
-import java.util.Date;
-import java.sql.*;
+/**
+ * TableModel para consulta de lançamentos de uma conta analítica (F9 Consultar Contas)
+ * no banco H2 (Calamus), em Java 17 LTS.
+ *
+ * Sem Firebird, sem SQLite, sem java.sql.Date/SimpleDateFormat e utilizando BigDecimal
+ * para todos os cálculos de saldo acumulado.
+ */
+public class ConsultarContasTableData extends AbstractTableModel {
 
+    private static final BigDecimal ZERO_MOEDA = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
 
-import javax.swing.*;
-import javax.swing.border.*;
-import javax.swing.event.*;
-import javax.swing.table.*;
+    private static final String SQL_CONSULTA_CONTA = """
+            SELECT clave, datalancam, debitoreduzido, debitolongo, creditoreduzido, creditolongo,
+                   valordebito, valorcredito, codigohistorico, complemento, naoprimeiraformula,
+                   nomecontadebito, nomecontacredito, textocodigohistorio, valorpartida
+            FROM lancamentos
+            WHERE (debitoreduzido = ? OR creditoreduzido = ?)
+              AND datalancam >= ? AND datalancam <= ?
+            ORDER BY datalancam, clave
+            """;
 
+    public static final LancamentosColumnData[] m_columns = {
+        new LancamentosColumnData("CLAVE",               75,  JLabel.RIGHT),
+        new LancamentosColumnData("DATALANCAM",          90,  JLabel.CENTER),
+        new LancamentosColumnData("DEBITOLONGO",        115,  JLabel.LEFT),
+        new LancamentosColumnData("CREDITOLONGO",       115,  JLabel.LEFT),
+        new LancamentosColumnData("VALORDEBITO",        105,  JLabel.RIGHT),
+        new LancamentosColumnData("VALORCREDITO",       105,  JLabel.RIGHT),
+        new LancamentosColumnData("SALDO",              110,  JLabel.RIGHT),
+        new LancamentosColumnData("TEXTOCODIGOHISTORIO",180,  JLabel.LEFT),
+        new LancamentosColumnData("COMPLEMENTO",        220,  JLabel.LEFT),
+        new LancamentosColumnData("DEBITOREDUZIDO",      85,  JLabel.RIGHT),
+        new LancamentosColumnData("CREDITOREDUZIDO",     85,  JLabel.RIGHT),
+        new LancamentosColumnData("NOMECONTADEBITO",    180,  JLabel.LEFT),
+        new LancamentosColumnData("NOMECONTACREDITO",   180,  JLabel.LEFT),
+        new LancamentosColumnData("NAOPRIMEIRAFORMULA",  85,  JLabel.RIGHT),
+        new LancamentosColumnData("VALORPARTIDA",       100,  JLabel.RIGHT),
+        new LancamentosColumnData("CODIGOHISTORICO",     85,  JLabel.RIGHT)
+    };
 
-/** //===================================================================
-class ConsultarContasTableData
-  public ConsultarContasTableData()
+    public Vector<ConsultarContasData> m_vector = new Vector<>();
 
-  public int     acharCodRed(String strCodRed)                    // ok Apura no Vetor 
-  public int     acharCodContabil(String strCodContabil)          // ok Apura no Vetor
-  public int     apurarOMaiorCodRedLivre();                       // ok Retorna o primeiro CodigoReduzido seguinte livre
-  public int     apurarOMaiorGrau();                              // ok
-  public int     buscarMaiorCodigoReduzido();                     // ok
-  public int     contagemDeRegistros();                           // ok 
-  public String  determinarCodContabilPai(String strCodContabil); // falta implementar
-  public int     determinarOGrauDaConta(String strCodContabil);   // falta implementar   
-  public int     getRowCount()                      // Apura no Vector
-  public int     getColumnCount()                   // Apura no Vector
-  public String  getColumnName(int column)          // Apura no Vector
-  public Object  getValueAt(int nRow, int nCol)     // Apura no Vector
-  public String  getTitle()                         // Apura no Vector 
-  public boolean isCellEditable(int nRow, int nCol) // Apura no Vector 
-  public int     localizarCodContabil(String strCodContabil);     // falta implementar
-  public Boolean localizarCodigoReduzido(String strCodRed);       // falta implementar
-  public int     localizarCodReduzido(int intCodRed);             // falta implementar
-  public String  obterCodigoContabilApartirDoCodigoReduzido(String strCodigoReduzido); // falta implementar
-  public String  obterCodigoContabilPai(String strCodigoFilho);   // falta implementar
-  public String  obterCodigoReduzidoApartirDoCodigoContabil(string strCodigoContabil); // falta implementar
-  public string  obterNomeDaContaDoCodigoReduzido(string strCodigoReduzido);           // falta implementar
-  public void    retrieveDataPCLTD( String strConsultaSQL) throws SQLException, ClassNotFoundException
-  public Boolean verificarSeContaEAnalitica();                              // falta implementar
-  public int     verificarSeContaExisteEAnalitca(String strCodigoContabil); // falta implementar
-  public String  verificarSeRaizContabilEPar();  //(P)ar, (I)mpar, (E)rro   // falta implementar
-  public int     verSeTemContaFilho(String strCodigoClassificacaoPai);      // falta implementar
-
-
-
-class ConsultarContasData
-  public ConsultarContasData(
-     long   CODIGOREDUZIDO,
-     String TIPODECONTA,
-     String CODIGODECLASSIFICACAO,
-     String NOMEDACONTA,
-     double SALDOINICIACAO,
-     long   GRAU,
-     Date   DATAINIC,
-     Date   DATAFIN,
-     double SALDINICDEB,
-     double SALDINICCRED,
-     double MOVDEB,
-     double MOVCRED,
-     double SALDFINDEB,
-     double SALDFINCRED )
-
-class PlanContColumnData
-  PlanContColumnData(String title, int width, int alignment)
-
-*/ //==============================================================
-
-public class ConsultarContasTableData extends AbstractTableModel
-{
-
-  String strConsultaSQL; // = "SELECT * from lancamentos"; 
-  Connection conn = null; //20-07
-  int    intMAX             = 0;
-  int    intCOUNT           = 0;
-  int intCodigoReduzidoSeguinte = 0;
-
-  //-------------- posicao dos campos ----------------
-
-  int intPosCLAVE               =  0; // 0;
-  int intPosDATALANCAM          =  1; // 1;
-  int intPosDEBITOLONGO         =  2; // 3;
-  int intPosCREDITOLONGO        =  3; // 5;
-  int intPosVALORDEBITO         =  4; // 6;
-  int intPosVALORCREDITO        =  5; // 7;
-  int intPosSaldo               =  6;  
-  int intPosTEXTOCODIGOHISTORIO =  7; // 13;
-  int intPosCOMPLEMENTO         =  8; // 9;
-  int intPosDEBITOREDUZIDO      =  9; // 2;
-  int intPosCREDITOREDUZIDO     = 10; // 4;
-  int intPosNOMECONTADEBITO     = 11; // 11;
-  int intPosNOMECONTACREDITO    = 12; // 12;
-  int intPosNAOPRIMEIRAFORMULA  = 13; // 10;
-  int intPosVALORPARTIDA        = 14; // 14;
-  int intPosCODIGOHISTORICO     = 15; // 8;
-
-
-  String strNomeCampos[] = { // Numero do campo
-     "CLAVE"               , //  0;
-     "DATAL"               , //  1; DATALANCAM
-     "DEBITO"              , //  3; DEBITOLONGO
-     "CREDITO"             , //  5; CREDITOLONGO
-     "VALORDEBITO"         , //  6;
-     "VALORCREDITO"        , //  7;
-     "SALDO"               ,
-     "HISTORIcO"           , // 13; TEXTOCODIGOHISTORIO
-     "COMPLEMENTO"         , //  9;
-     "CODDEB"              , //  2; DEBITOREDUZIDO
-     "CODCREDITO"          , //  4; CREDITOREDUZIDO
-     "CONTADEBITO"         , // 11; NOMECONTADEBITO
-     "CONTACREDITO"        , // 12; NOMECONTACREDITO
-     "CNPF"                , // 10; NAOPRIMEIRAFORMULA
-     "VALORPARTIDA"        ,  // 14;
-     "CODHIST"              //  8; CODIGOHISTORICO
-  };
-
-
-  //-------------------------------------------------- 
-
-  static final public LancamentosColumnData m_columns[] = 
-  {
-    new LancamentosColumnData("CLAVE"               ,100,JLabel.RIGHT),
-    new LancamentosColumnData("DATALANCAM"          ,100,JLabel.RIGHT),
-    new LancamentosColumnData("DEBITOLONGO"         ,100,JLabel.RIGHT),
-    new LancamentosColumnData("CREDITOLONGO"        ,100,JLabel.RIGHT),
-    new LancamentosColumnData("VALORDEBITO"         ,100,JLabel.RIGHT),
-    new LancamentosColumnData("VALORCREDITO"        ,100,JLabel.RIGHT),
-    new LancamentosColumnData("SALDO"               ,100,JLabel.RIGHT),
-    new LancamentosColumnData("TEXTOCODIGOHISTORIO" ,100,JLabel.RIGHT),
-    new LancamentosColumnData("COMPLEMENTO"         ,100,JLabel.RIGHT),
-    new LancamentosColumnData("DEBITOREDUZIDO"      ,100,JLabel.RIGHT),
-    new LancamentosColumnData("CREDITOREDUZIDO"     ,100,JLabel.RIGHT),
-    new LancamentosColumnData("NOMECONTADEBITO"     ,100,JLabel.RIGHT),
-    new LancamentosColumnData("NOMECONTACREDITO"    ,100,JLabel.RIGHT),
-    new LancamentosColumnData("NAOPRIMEIRAFORMULA"  ,100,JLabel.RIGHT),
-    new LancamentosColumnData("VALORPARTIDA"        ,100,JLabel.RIGHT),
-    new LancamentosColumnData("CODIGOHISTORICO"     ,100,JLabel.RIGHT),
-  };
-
-  protected SimpleDateFormat m_frm;
-  public    Vector           m_vector;
-  protected Date             m_date;
-
-  public ConsultarContasTableData()
-  {
-    m_frm    = new SimpleDateFormat("MM/dd/yyyy");
-    //16/07    m_vector = new Vector();
-  }
-
-  //........................................................
-  public int posicionaLinha(String strMovimento) // << < > >>
-  {
-    int intMovimento = 0;
-    strMovimento = strMovimento.trim();
-
-    if(strMovimento.equals("<<") == true) {intMovimento = 1;}
-    if(strMovimento.equals("<")  == true) {intMovimento = 2;}
-    if(strMovimento.equals(">")  == true) {intMovimento = 3;}
-    if(strMovimento.equals(">>") == true) {intMovimento = 4;}
-
-    switch(intMovimento)
-    {
-      case 1: 
-             
-             break;
-      case 2:
-
-             break;
-      case 3:
-
-             break;
-      case 4:
-
-             break;
+    public ConsultarContasTableData() {
     }
-    return intMovimento;
-    
-  }
 
-  //.......................................................
-
-  public Enumeration getElementos() 
-  {
-    return m_vector.elements(); 
-  }
-
-  public int getRowCount()
-  {
-    return m_vector == null ? 0 : m_vector.size(); 
-  }
-
-  public int getColumnCount()
-  {
-    return m_columns.length;
-  }
-
-  public String getColumnName(int column)
-  {
-    return m_columns[column].m_title;
-  }
-
-  public boolean isCellEditable(int nRow, int nCol)
-  {
-    return false;
-  }  
-
-  public Object getValueAt(int nRow, int nCol)
-  {
-    if(nRow < 0 || nRow >= getRowCount() )
-    {
-      return "";
+    public boolean estaVazio() {
+        return m_vector == null || m_vector.isEmpty();
     }
-    ConsultarContasData row = (ConsultarContasData) m_vector.elementAt(nRow);
-    switch(nCol)
-    {
-      case  0: return row.m_CLAVE              ;
-      case  1: return row.m_DATALANCAM         ;
-      case  2: return row.m_DEBITOLONGO        ;
-      case  3: return row.m_CREDITOLONGO       ;
-      case  4: return row.m_VALORDEBITO        ;
-      case  5: return row.m_VALORCREDITO       ;
-      case  6: return row.m_SALDO              ;
-      case  7: return row.m_TEXTOCODIGOHISTORIO;
-      case  8: return row.m_COMPLEMENTO        ;
-      case  9: return row.m_DEBITOREDUZIDO     ;
-      case 10: return row.m_CREDITOREDUZIDO    ;
-      case 11: return row.m_NOMECONTADEBITO    ;
-      case 12: return row.m_NOMECONTACREDITO   ;
-      case 13: return row.m_NAOPRIMEIRAFORMULA ;
-      case 14: return row.m_VALORPARTIDA       ;
-      case 15: return row.m_CODIGOHISTORICO    ;
-    }
-    return "";
-  }
 
-  //............................................
-  public Object getPosicaoAt(int nRow)
-  {  
-
-    if(nRow < 0 || nRow >= getRowCount() )
-    {
-      return "";
-    }
-    ConsultarContasData row = (ConsultarContasData) m_vector.elementAt(nRow);
-    return row;
-  }
-  //............................................
-
-  public String getTitle()
-  {
-    if(m_date == null)
-    {
-      return "Lancamentos";
-    }
-    return "O que sera?"; //Stock Quotes at " + m_frm.format(m_date);
-  }
-  
-  //...........................................
-  public Object getPosicao(int intPosicao)
-  {
-    return m_vector.get(intPosicao); 
-  } 
-  //............................................
-  //====================================================================================
-  //------------------------------ Sem Conta Escolhida -----------------------
-  //public void retrieveDataPCLTD( String strConsultaSQL) throws SQLException, ClassNotFoundException
-  public void retrieveDataPCLTD( String strConsultaSQL, Connection con) throws SQLException, ClassNotFoundException
-  {
-   
-    conn = con; 
-    //=======================================================
-    String strMensagemDeErro = "";
-    int intResultado      = 0;
-
-    //ConectarFirebird fireBird  = new ConectarFirebird();
-    //=======================================================
-
-    m_vector = new Vector();
-    PreparedStatement pst = null;
-    //++++++++++++++++++ 20/07/2004 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-    try
-    {
-      if(conn == null)
-      {
-        //...............................................................
-        try 
-        {
-           ConectarFirebird fireBird  = new ConectarFirebird();
-           conn = fireBird.abrirBD();
-           if(conn == null)
-           {
-             System.out.println("1a. ConsultarContasTableData retrieveDataPCLTD conn igual null");
-           }
-           else
-           {
-             System.out.println("1b. ConsultarContasTableData retrieveDataPCLTD conn NOT igual null");
-           }
+    public int posicionaLinha(String strMovimento) {
+        if (strMovimento == null) {
+            return 0;
         }
-        catch(Exception ex) 
-        {
-          ex.printStackTrace();
+        return switch (strMovimento.trim()) {
+            case "<<" -> 1;
+            case "<"  -> 2;
+            case ">"  -> 3;
+            case ">>" -> 4;
+            default   -> 0;
+        };
+    }
+
+    public Enumeration<ConsultarContasData> getElementos() {
+        return m_vector.elements();
+    }
+
+    @Override
+    public int getRowCount() {
+        return m_vector == null ? 0 : m_vector.size();
+    }
+
+    @Override
+    public int getColumnCount() {
+        return m_columns.length;
+    }
+
+    @Override
+    public String getColumnName(int column) {
+        return m_columns[column].m_title;
+    }
+
+    @Override
+    public boolean isCellEditable(int nRow, int nCol) {
+        return false;
+    }
+
+    @Override
+    public Object getValueAt(int nRow, int nCol) {
+        if (nRow < 0 || nRow >= getRowCount()) {
+            return "";
         }
-     }
+        ConsultarContasData row = m_vector.elementAt(nRow);
+        return switch (nCol) {
+            case 0  -> row.m_CLAVE;
+            case 1  -> ValidadorData.formatarParaExibicao(row.m_DATALANCAM);
+            case 2  -> row.m_DEBITOLONGO;
+            case 3  -> row.m_CREDITOLONGO;
+            case 4  -> row.m_valorDebitoBD;
+            case 5  -> row.m_valorCreditoBD;
+            case 6  -> row.m_saldoBD;
+            case 7  -> row.m_TEXTOCODIGOHISTORIO;
+            case 8  -> row.m_COMPLEMENTO;
+            case 9  -> row.m_DEBITOREDUZIDO;
+            case 10 -> row.m_CREDITOREDUZIDO;
+            case 11 -> row.m_NOMECONTADEBITO;
+            case 12 -> row.m_NOMECONTACREDITO;
+            case 13 -> row.m_NAOPRIMEIRAFORMULA;
+            case 14 -> row.m_VALORPARTIDA;
+            case 15 -> row.m_CODIGOHISTORICO;
+            default -> "";
+        };
+    }
 
-     else
-     {
-       System.out.println("conn diferente de null");
-     }   
-     //++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-     double dblAcumularSaldo = 0;
-     //.................................................................
+    public ConsultarContasData getPosicaoAt(int nRow) {
+        if (nRow < 0 || nRow >= getRowCount()) {
+            return null;
+        }
+        return m_vector.elementAt(nRow);
+    }
 
-      pst = conn.prepareStatement(strConsultaSQL); //QUERY);
+    public ConsultarContasData getPosicao(int intPosicao) {
+        return getPosicaoAt(intPosicao);
+    }
 
-      ResultSet results = pst.executeQuery();
+    public String getTitle() {
+        return "Lançamentos da Conta (" + getRowCount() + " registros)";
+    }
 
-      while(results.next())
-      {
-        long    CLAVE              = results.getLong(1);
-        Date    DATALANCAM         = results.getDate(2);
-        long    DEBITOREDUZIDO     = results.getLong(3);
-        String  DEBITOLONGO        = results.getString(4);
-        long    CREDITOREDUZIDO    = results.getLong(5);
-        String  CREDITOLONGO       = results.getString(6);
-        double  VALORDEBITO        = results.getDouble(7);
-        double  VALORCREDITO       = results.getDouble(8);
-        int     CODIGOHISTORICO    = results.getInt(9);
-        String  COMPLEMENTO        = results.getString(10);
-        long    NAOPRIMEIRAFORMULA = results.getLong(11);
-        String  NOMECONTADEBITO    = results.getString(12);
-        String  NOMECONTACREDITO   = results.getString(13);
-        String  TEXTOCODIGOHISTORIO= results.getString(14);
-        String  VALORPARTIDA       = results.getString(15 );
+    /**
+     * Carrega os lançamentos de uma conta analítica no período [dataInicioAAAAMMDD, dataFimAAAAMMDD],
+     * calculando o saldo acumulado linha a linha com BigDecimal a partir de saldoInicial.
+     */
+    public void carregarMovimentosConta(
+            int codRedConta,
+            String dataInicioAAAAMMDD,
+            String dataFimAAAAMMDD,
+            BigDecimal saldoInicial) throws SQLException {
 
-        dblAcumularSaldo = dblAcumularSaldo + VALORDEBITO  - VALORCREDITO;
-        double  SALDO              = dblAcumularSaldo;  //0; 
+        m_vector = new Vector<>();
+        BigDecimal saldoAcumulado = normalizarValor(saldoInicial);
 
-        //System.out.println("Debito: " + VALORDEBITO + " | Credito: " + VALORCREDITO +  " | Saldo: " + SALDO);
-        //-----------------------------------------------
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                throw new SQLException("Não foi possível conectar ao banco H2.");
+            }
+            conn.setReadOnly(true);
+            try (PreparedStatement ps = conn.prepareStatement(SQL_CONSULTA_CONTA)) {
+                ps.setInt(1, codRedConta);
+                ps.setInt(2, codRedConta);
+                ps.setString(3, dataInicioAAAAMMDD);
+                ps.setString(4, dataFimAAAAMMDD);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        saldoAcumulado = adicionarLinha(rs, codRedConta, saldoAcumulado);
+                    }
+                }
+            }
+        }
+        fireTableDataChanged();
+    }
+
+    /**
+     * Assinatura de compatibilidade sem conta selecionada.
+     */
+    public void retrieveDataPCLTD(String strConsultaSQL, Connection con) throws SQLException {
+        retrieveDataPCLTD(strConsultaSQL, con, 0L, 0.0);
+    }
+
+    /**
+     * Assinatura de compatibilidade com conta escolhida e saldo inicial.
+     */
+    public void retrieveDataPCLTD(
+            String strConsultaSQL, Connection con, long lngContaEscolhida, double dblSaldoInicial)
+            throws SQLException {
+
+        m_vector = new Vector<>();
+        String sql = (strConsultaSQL == null || strConsultaSQL.isBlank())
+                ? LancamentosTableData.SQL_PADRAO
+                : strConsultaSQL;
+        BigDecimal saldoAcumulado = BigDecimal.valueOf(dblSaldoInicial).setScale(2, RoundingMode.HALF_UP);
+
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                throw new SQLException("Não foi possível conectar ao banco H2.");
+            }
+            conn.setReadOnly(true);
+            try (PreparedStatement pst = conn.prepareStatement(sql);
+                 ResultSet rs = pst.executeQuery()) {
+                while (rs.next()) {
+                    saldoAcumulado = adicionarLinha(rs, lngContaEscolhida, saldoAcumulado);
+                }
+            }
+        }
+        fireTableDataChanged();
+    }
+
+    private BigDecimal adicionarLinha(ResultSet rs, long contaEscolhida, BigDecimal saldoAnterior)
+            throws SQLException {
+
+        long clave            = rs.getLong("clave");
+        String dataBanco      = normalizarDataBanco(rs.getString("datalancam"));
+        long debRed           = rs.getLong("debitoreduzido");
+        String debLongo       = limpar(rs.getString("debitolongo"));
+        long credRed          = rs.getLong("creditoreduzido");
+        String credLongo      = limpar(rs.getString("creditolongo"));
+        BigDecimal valDeb     = normalizarValor(rs.getBigDecimal("valordebito"));
+        BigDecimal valCred    = normalizarValor(rs.getBigDecimal("valorcredito"));
+        int codHist           = rs.getInt("codigohistorico");
+        String complemento    = limpar(rs.getString("complemento"));
+        long npf              = rs.getLong("naoprimeiraformula");
+        String nomeDeb        = limpar(rs.getString("nomecontadebito"));
+        String nomeCred       = limpar(rs.getString("nomecontacredito"));
+        String textoHist      = limpar(rs.getString("textocodigohistorio"));
+        String valorPartida   = limpar(rs.getString("valorpartida"));
+
+        BigDecimal novoSaldo = saldoAnterior;
+        if (contaEscolhida > 0L) {
+            if (contaEscolhida == debRed) {
+                novoSaldo = novoSaldo.add(valDeb);
+            }
+            if (contaEscolhida == credRed) {
+                novoSaldo = novoSaldo.subtract(valCred);
+            }
+        } else {
+            novoSaldo = novoSaldo.add(valDeb).subtract(valCred);
+        }
+        novoSaldo = novoSaldo.setScale(2, RoundingMode.HALF_UP);
+
         m_vector.addElement(new ConsultarContasData(
-              CLAVE              ,
-              DATALANCAM         ,
-              DEBITOREDUZIDO     ,
-              DEBITOLONGO        ,
-              CREDITOREDUZIDO    ,
-              CREDITOLONGO       ,
-              VALORDEBITO        ,
-              VALORCREDITO       ,
-              CODIGOHISTORICO    ,
-              COMPLEMENTO        ,
-              NAOPRIMEIRAFORMULA ,
-              NOMECONTADEBITO    ,
-              NOMECONTACREDITO   ,
-              TEXTOCODIGOHISTORIO,
-              VALORPARTIDA       ,
-              SALDO  
-         ));
-      }
-    }
-    finally
-    {
-      if(pst  != null) pst.close();
-      //if(conn != null) conn.close();  //20-07-04
+                clave, dataBanco, debRed, debLongo, credRed, credLongo,
+                valDeb, valCred, codHist, complemento, npf,
+                nomeDeb, nomeCred, textoHist, valorPartida, novoSaldo));
+        return novoSaldo;
     }
 
-  }
-  //----------------------------- COM Conta Escolhida ----------------------
-  public void retrieveDataPCLTD( String strConsultaSQL, Connection con, long lngContaEscolhida, double dblSaldoInicial) throws SQLException, ClassNotFoundException
-  {
-   
-    conn = con; 
-    //=======================================================
-    String strMensagemDeErro = "";
-    int intResultado      = 0;
-
-    //ConectarFirebird fireBird  = new ConectarFirebird();
-    //=======================================================
-
-    m_vector = new Vector();
-    PreparedStatement pst = null;
-    //++++++++++++++++++ 20/07/2004 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-    try
-    {
-      if(conn == null)
-      {
-        //...............................................................
-        try 
-        {
-           ConectarFirebird fireBird  = new ConectarFirebird();
-           conn = fireBird.abrirBD();
-           if(conn == null)
-           {
-             System.out.println("1a. ConsultarContasTableData retrieveDataPCLTD conn igual null");
-           }
-           else
-           {
-             System.out.println("1b. ConsultarContasTableData retrieveDataPCLTD conn NOT igual null");
-           }
-        }
-        catch(Exception ex) 
-        {
-          ex.printStackTrace();
-        }
-     }
-
-     else
-     {
-       System.out.println("conn diferente de null");
-     }   
-     //++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-     double dblAcumularSaldo = 0;
-     dblAcumularSaldo = dblSaldoInicial;
-     //.................................................................
-
-      pst = conn.prepareStatement(strConsultaSQL); //QUERY);
-
-      ResultSet results = pst.executeQuery();
-
-      while(results.next())
-      {
-        long    CLAVE              = results.getLong(1);
-        Date    DATALANCAM         = results.getDate(2);
-        long    DEBITOREDUZIDO     = results.getLong(3);
-        String  DEBITOLONGO        = results.getString(4);
-        long    CREDITOREDUZIDO    = results.getLong(5);
-        String  CREDITOLONGO       = results.getString(6);
-        double  VALORDEBITO        = results.getDouble(7);
-        double  VALORCREDITO       = results.getDouble(8);
-        int     CODIGOHISTORICO    = results.getInt(9);
-        String  COMPLEMENTO        = results.getString(10);
-        long    NAOPRIMEIRAFORMULA = results.getLong(11);
-        String  NOMECONTADEBITO    = results.getString(12);
-        String  NOMECONTACREDITO   = results.getString(13);
-        String  TEXTOCODIGOHISTORIO= results.getString(14);
-        String  VALORPARTIDA       = results.getString(15 );
-
-        //................................................................
-        if(lngContaEscolhida > 0)
-        {
-          if(lngContaEscolhida == DEBITOREDUZIDO)
-          {
-            dblAcumularSaldo = dblAcumularSaldo + VALORDEBITO; 
-          }
-          else if(lngContaEscolhida == CREDITOREDUZIDO)
-          {
-            dblAcumularSaldo = dblAcumularSaldo - VALORCREDITO;
-          }
-        }
-        double  SALDO              = dblAcumularSaldo;  //0; 
-        //................................................................
-
-        //System.out.println("Debito: " + VALORDEBITO + " | Credito: " + VALORCREDITO +  " | Saldo: " + SALDO);
-        //-----------------------------------------------
-        m_vector.addElement(new ConsultarContasData(
-              CLAVE              ,
-              DATALANCAM         ,
-              DEBITOREDUZIDO     ,
-              DEBITOLONGO        ,
-              CREDITOREDUZIDO    ,
-              CREDITOLONGO       ,
-              VALORDEBITO        ,
-              VALORCREDITO       ,
-              CODIGOHISTORICO    ,
-              COMPLEMENTO        ,
-              NAOPRIMEIRAFORMULA ,
-              NOMECONTADEBITO    ,
-              NOMECONTACREDITO   ,
-              TEXTOCODIGOHISTORIO,
-              VALORPARTIDA       ,
-              SALDO  
-         ));
-      }
-    }
-    finally
-    {
-      if(pst  != null) pst.close();
-      //if(conn != null) conn.close();  //20-07-04
+    private static String normalizarDataBanco(String dataBruta) {
+        String limpa = limpar(dataBruta);
+        String convertida = ValidadorData.paraAAAAMMDD(limpa);
+        return convertida != null ? convertida : limpa;
     }
 
-  }
-  //========================================================================
-  //............................................
-
-  public static void main(String args[])
-  {
-    //-----------------------------------------
-    if(args.length > 0) //== 1)
-    {
-      System.out.println("Otto Fuchshuber\nJavaCalamus\nConsultarContasTableData 08-12-2004");
-      return;
+    private static BigDecimal normalizarValor(BigDecimal valor) {
+        return (valor == null ? ZERO_MOEDA : valor).setScale(2, RoundingMode.HALF_UP);
     }
 
-    //-----------------------------------------
-    String strConsultaSQL = "";
-    ConsultarContasTableData frame = new ConsultarContasTableData();
-    System.out.println("Edicao de 08-12-2004");
-    try 
-    {
-         strConsultaSQL = "select * from lancamentos"       +
-                          " where (debitoreduzido = 63"     +
-                          " or creditoreduzido = 63)"       +
-                          " and datalancam >= '01.08.2000'" +
-                          " and datalancam <= '31.08.2000' order by datalancam";
-  
-
-      //frame.retrieveDataPCLTD("select first(10) * from lancamentos", frame.conn);
-      //frame.retrieveDataPCLTD(strConsultaSQL, frame.conn);
-      frame.retrieveDataPCLTD(strConsultaSQL, frame.conn, 63, 0); //long lngContaEscolhida)
-
-      int intPosicao                  = 1;
-      int    intCodigoReduzido        = 0;
-      String strCodigodeClassificacao = "";
-
-      //...............................................
-      ConsultarContasData p = (ConsultarContasData)frame.m_vector.get(intPosicao);
-      //----------------------------------------------
-      //strCodigodeClassificacao = p.getDEBITOLONGO();
-      //System.out.println("Codigo de Classificacao Debito : " + strCodigodeClassificacao); 
-      //strCodigodeClassificacao = p.getCREDITOLONGO(); 
-      //System.out.println("Codigo de Classificacao Credito: " + strCodigodeClassificacao);
-      System.out.println("Quantidade de registros: " + frame.getRowCount());
-      //strCodigodeClassificacao = p.getDEBITOREDUZIDO().toString();
-      //System.out.println("Codigo ReduzidoDebito: " + strCodigodeClassificacao);
+    private static String limpar(String s) {
+        return s == null ? "" : s.trim();
     }
-    catch(Exception ex) 
-    {
-      ex.printStackTrace();
-    }
-
-  }
-
 }
 
-class ConsultarContasData
-{     
+class ConsultarContasData {
 
-    public Long    m_CLAVE              ; // 1
-    public Date    m_DATALANCAM         ; // 2
-    public String  m_DEBITOLONGO        ; // 3
-    public String  m_CREDITOLONGO       ; // 4
-    public Double  m_VALORDEBITO        ; // 5
-    public Double  m_VALORCREDITO       ; // 6
-    public Double  m_SALDO              ; // 7
-    public String  m_TEXTOCODIGOHISTORIO; // 13
-    public String  m_COMPLEMENTO        ; // 8
-    public Long    m_DEBITOREDUZIDO     ; // 9
-    public Long    m_CREDITOREDUZIDO    ; // 10
-    public String  m_NOMECONTADEBITO    ; // 11
-    public String  m_NOMECONTACREDITO   ; // 12
-    public Long    m_NAOPRIMEIRAFORMULA ; // 14
-    public String  m_VALORPARTIDA       ; // 15
-    public Integer m_CODIGOHISTORICO    ; // 16
+    public Long       m_CLAVE;
+    public String     m_DATALANCAM;
+    public String     m_DEBITOLONGO;
+    public String     m_CREDITOLONGO;
+    public Double     m_VALORDEBITO;
+    public Double     m_VALORCREDITO;
+    public Double     m_SALDO;
+    public BigDecimal m_valorDebitoBD;
+    public BigDecimal m_valorCreditoBD;
+    public BigDecimal m_saldoBD;
+    public String     m_TEXTOCODIGOHISTORIO;
+    public String     m_COMPLEMENTO;
+    public Long       m_DEBITOREDUZIDO;
+    public Long       m_CREDITOREDUZIDO;
+    public String     m_NOMECONTADEBITO;
+    public String     m_NOMECONTACREDITO;
+    public Long       m_NAOPRIMEIRAFORMULA;
+    public String     m_VALORPARTIDA;
+    public Integer    m_CODIGOHISTORICO;
 
+    public ConsultarContasData(
+            long CLAVE,
+            String DATALANCAM,
+            long DEBITOREDUZIDO,
+            String DEBITOLONGO,
+            long CREDITOREDUZIDO,
+            String CREDITOLONGO,
+            BigDecimal VALORDEBITO,
+            BigDecimal VALORCREDITO,
+            int CODIGOHISTORICO,
+            String COMPLEMENTO,
+            long NAOPRIMEIRAFORMULA,
+            String NOMECONTADEBITO,
+            String NOMECONTACREDITO,
+            String TEXTOCODIGOHISTORIO,
+            String VALORPARTIDA,
+            BigDecimal SALDO) {
+        this.m_CLAVE               = CLAVE;
+        this.m_DATALANCAM          = limpar(DATALANCAM);
+        this.m_DEBITOREDUZIDO      = DEBITOREDUZIDO;
+        this.m_DEBITOLONGO         = limpar(DEBITOLONGO);
+        this.m_CREDITOREDUZIDO     = CREDITOREDUZIDO;
+        this.m_CREDITOLONGO        = limpar(CREDITOLONGO);
+        this.m_valorDebitoBD       = normalizar(VALORDEBITO);
+        this.m_valorCreditoBD      = normalizar(VALORCREDITO);
+        this.m_saldoBD             = normalizar(SALDO);
+        this.m_VALORDEBITO         = this.m_valorDebitoBD.doubleValue();
+        this.m_VALORCREDITO        = this.m_valorCreditoBD.doubleValue();
+        this.m_SALDO               = this.m_saldoBD.doubleValue();
+        this.m_CODIGOHISTORICO     = CODIGOHISTORICO;
+        this.m_COMPLEMENTO         = limpar(COMPLEMENTO);
+        this.m_NAOPRIMEIRAFORMULA  = NAOPRIMEIRAFORMULA;
+        this.m_NOMECONTADEBITO     = limpar(NOMECONTADEBITO);
+        this.m_NOMECONTACREDITO    = limpar(NOMECONTACREDITO);
+        this.m_TEXTOCODIGOHISTORIO = limpar(TEXTOCODIGOHISTORIO);
+        this.m_VALORPARTIDA        = limpar(VALORPARTIDA);
+    }
 
-  public ConsultarContasData(
-    long    CLAVE              ,
-    Date    DATALANCAM         ,
-    long    DEBITOREDUZIDO     ,
-    String  DEBITOLONGO        ,
-    long    CREDITOREDUZIDO    ,
-    String  CREDITOLONGO       ,
-    double  VALORDEBITO        ,
-    double  VALORCREDITO       ,
-    int     CODIGOHISTORICO    ,
-    String  COMPLEMENTO        ,
-    long    NAOPRIMEIRAFORMULA ,
-    String  NOMECONTADEBITO    ,
-    String  NOMECONTACREDITO   ,
-    String  TEXTOCODIGOHISTORIO,
-    String  VALORPARTIDA       ,       
-    double  SALDO 
+    public Long getCLAVE()                { return m_CLAVE; }
+    public String getDATALANCAM()         { return m_DATALANCAM; }
+    public Long getDEBITOREDUZIDO()       { return m_DEBITOREDUZIDO; }
+    public String getDEBITOLONGO()        { return m_DEBITOLONGO; }
+    public Long getCREDITOREDUZIDO()      { return m_CREDITOREDUZIDO; }
+    public String getCREDITOLONGO()       { return m_CREDITOLONGO; }
+    public Double getVALORDEBITO()        { return m_VALORDEBITO; }
+    public Double getVALORCREDITO()       { return m_VALORCREDITO; }
+    public Double getSALDO()              { return m_SALDO; }
+    public BigDecimal getValorDebitoBD()  { return m_valorDebitoBD; }
+    public BigDecimal getValorCreditoBD() { return m_valorCreditoBD; }
+    public BigDecimal getSaldoBD()        { return m_saldoBD; }
+    public Integer getCODIGOHISTORICO()   { return m_CODIGOHISTORICO; }
+    public String getCOMPLEMENTO()        { return m_COMPLEMENTO; }
+    public Long getNAOPRIMEIRAFORMULA()   { return m_NAOPRIMEIRAFORMULA; }
+    public String getNOMECONTADEBITO()    { return m_NOMECONTADEBITO; }
+    public String getNOMECONTACREDITO()   { return m_NOMECONTACREDITO; }
+    public String getTEXTOCODIGOHISTORIO(){ return m_TEXTOCODIGOHISTORIO; }
+    public String getVALORPARTIDA()       { return m_VALORPARTIDA; }
 
-  )      
-  {
-     m_CLAVE              = new Long(CLAVE);
-     m_DATALANCAM         = DATALANCAM;
-     m_DEBITOREDUZIDO     = new Long(DEBITOREDUZIDO);
-     m_DEBITOLONGO        = DEBITOLONGO;
-     m_CREDITOREDUZIDO    = new Long(CREDITOREDUZIDO);
-     m_CREDITOLONGO       = CREDITOLONGO;
-     m_VALORDEBITO        = new Double(VALORDEBITO);
-     m_VALORCREDITO       = new Double(VALORCREDITO);
-     m_CODIGOHISTORICO    = new Integer(CODIGOHISTORICO);
-     m_COMPLEMENTO        = COMPLEMENTO;
-     m_NAOPRIMEIRAFORMULA = new Long(NAOPRIMEIRAFORMULA);
-     m_NOMECONTADEBITO    = NOMECONTADEBITO;
-     m_NOMECONTACREDITO   = NOMECONTACREDITO;
-     m_TEXTOCODIGOHISTORIO= TEXTOCODIGOHISTORIO;
-     m_VALORPARTIDA       = VALORPARTIDA;
-     m_SALDO              = new Double(SALDO);
-  }
+    private static BigDecimal normalizar(BigDecimal v) {
+        return (v == null ? BigDecimal.ZERO : v).setScale(2, RoundingMode.HALF_UP);
+    }
 
-  public Long getCLAVE()
-  {
-     return m_CLAVE;
-  }
-  public Date getDATALANCAM()
-  {
-     return m_DATALANCAM;
-  }
-  public Long getDEBITOREDUZIDO()
-  {
-    return m_DEBITOREDUZIDO;
-  }
-  public String getDEBITOLONGO()
-  {
-    return m_DEBITOLONGO;
-  }
-  public Long getCREDITOREDUZIDO()
-  {
-    return m_CREDITOREDUZIDO;
-  }
-  public String getCREDITOLONGO()
-  {
-    return m_CREDITOLONGO;
-  }
-  public Double getVALORDEBITO() 
-  {
-    return m_VALORDEBITO;
-  }
-  public Double getVALORCREDITO()
-  {
-    return m_VALORCREDITO;
-  }
-  public Integer getCODIGOHISTORICO()
-  {
-    return m_CODIGOHISTORICO;
-  }
-  public String getCOMPLEMENTO()
-  {
-    return m_COMPLEMENTO;
-  }
-  public Long getNAOPRIMEIRAFORMULA()
-  {
-    return m_NAOPRIMEIRAFORMULA;
-  }
-  public String getNOMECONTADEBITO()
-  {
-    return m_NOMECONTADEBITO;
-  }
-  public String getNOMECONTACREDITO()
-  {
-    return m_NOMECONTACREDITO;
-  }
-  public String getTEXTOCODIGOHISTORIO()
-  {
-    return m_TEXTOCODIGOHISTORIO;
-  }
-  public String getVALORPARTIDA()
-  {
-    return m_VALORPARTIDA;
-  }
-  public Double getSALDO()
-  {
-    return m_SALDO; 
-  }
-
+    private static String limpar(String s) {
+        return s == null ? "" : s.trim();
+    }
 }
-
-/*
-class LancamentosColumnData
-{
-  public String m_title;
-  public int    m_width;
-  public int    m_alignment;
-
-  LancamentosColumnData(String title, int width, int alignment)
-  {
-    m_title     = title;
-    m_width     = width;
-    m_alignment = alignment;
-  } 
-}
-
-*/

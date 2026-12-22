@@ -1,2993 +1,1449 @@
 package javacalamusteste;
 
-//ConsultarLancamentosGui 23-01-2006 Dialog
-
-import java.awt.*;
-import java.awt.event.*;
-
-import java.util.*;
-import java.io.*;
-//import java.io.File;
-import java.text.*;
-import java.util.Date;
-import java.sql.*;
- 
-import javax.swing.*;
-import javax.swing.border.*;
-
-import javax.swing.event.*;
-import javax.swing.table.*;
-
+import java.awt.AWTKeyStroke;
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.Cursor;
+import java.awt.Dimension;
+import java.awt.FocusTraversalPolicy;
+import java.awt.Font;
+import java.awt.Frame;
+import java.awt.Insets;
+import java.awt.KeyboardFocusManager;
+import java.awt.Rectangle;
+import java.awt.SystemColor;
+import java.awt.Toolkit;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
+import java.io.File;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import javax.swing.AbstractAction;
+import javax.swing.Action;
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
+import javax.swing.JFileChooser;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
+import javax.swing.JTextArea;
+import javax.swing.JTextField;
+import javax.swing.KeyStroke;
+import javax.swing.ListSelectionModel;
+import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
+import javax.swing.border.Border;
+import javax.swing.border.TitledBorder;
+import javax.swing.filechooser.FileNameExtensionFilter;
+import javax.swing.table.DefaultTableCellRenderer;
+import javax.swing.table.JTableHeader;
+import javax.swing.table.TableColumn;
 
 /**
- * <p>Title: </p>
- * <p>Description: </p>
- * <p>Copyright: Copyright (c) 2004</p>
- * <p>Company: </p>
- * @author not attributable
- * @version 1.0
-
-  public ConsultarLancamentosGui()
-
+ * Módulo Folha: Mostrar Tabela de Lançamentos (ConsultarLancamentosGui).
+ * Acessado via Raiz -> Lançamentos -> Partida Simples -> Mostrar Tabela de Lançamentos.
+ *
+ * Java 17 LTS + H2 Database (SelectApp) + Swing 100% em código puro (sem .form).
+ * Preserva os nomes de componentes e o layout original da tela.
  */
+public class ConsultarLancamentosGui extends JDialog {
 
-public class ConsultarLancamentosGui  extends JDialog //JFrame 
-{
+    private static final BigDecimal ZERO_MOEDA = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
 
-  int intPosicao  = 0;
+    private static final Set<String> PALAVRAS_SQL_PROIBIDAS = Set.of(
+            "INSERT", "UPDATE", "DELETE", "DROP", "ALTER", "TRUNCATE",
+            "CREATE", "MERGE", "GRANT", "REVOKE", "CALL", "SCRIPT",
+            "RUNSCRIPT", "EXECUTE", "EXEC", "SHUTDOWN", "BACKUP",
+            "CSVWRITE", "FILE_WRITE", "SUM", "COUNT"
+    );
 
-  protected JTable m_table;
-  protected LancamentosTableData m_data;
-  protected JLabel m_title;
+    private static final Pattern PADRAO_IDENTIFICADOR = Pattern.compile("\\b([A-Z_][A-Z0-9_]*)\\b");
+    private static final Pattern PADRAO_INICIO_SELECT = Pattern.compile("^SELECT\\b");
+    private static final Pattern PADRAO_INICIO_WITH   = Pattern.compile("^WITH\\b");
+    private static final Pattern PADRAO_CONTEM_SELECT = Pattern.compile("\\bSELECT\\b");
 
-  String strConsultaSQL = ""; 
-  String linha         ; //= "C:\\DelphiCalamusCLX\\CALAMUSIDK.GDB";
-  String nomeServidor  ;
+    private static final String SELECT_BASE =
+            "SELECT clave, datalancam, debitoreduzido, debitolongo, creditoreduzido, creditolongo, "
+            + "valordebito, valorcredito, codigohistorico, complemento, naoprimeiraformula, "
+            + "nomecontadebito, nomecontacredito, textocodigohistorio, valorpartida "
+            + "FROM lancamentos ";
 
-  JPanel contentPane;
-  JButton jbtnInicio = new JButton();
+    int intPosicao = 0;
 
-  JPanel jPanel1 = new JPanel();
-  Border border1;
-  TitledBorder titledBorder1;
-  JTextArea jtaTextoSQL = new JTextArea();
+    protected JTable m_table;
+    protected LancamentosTableData m_data;
+    protected JLabel m_title;
 
-  JScrollPane jscrollppsSQL = new JScrollPane();
-  String strAjuda = "";
-  int intStatusAjuda     = 0;
+    String strConsultaSQL = "";
 
-  Border border2;
-  JPanel jPanel2 = new JPanel();
-  Border border3;
-  TitledBorder titledBorder2;
-  JScrollPane jscrollpps = new JScrollPane();
+    JPanel contentPane;
+    JButton jbtnInicio = new JButton();
 
-  JButton jbtnAnterior                     = new JButton();
-  JButton jbtnSeguinte                     = new JButton();
-  JButton jbtnFim                          = new JButton();
-  JButton jbtnVoltar                       = new JButton();
-  JButton jbtnSaldoDeUmaConta              = new JButton();
-  JButton jbtnSaldoDeUmPeriodo             = new JButton();
-  JButton jbtnPesquisaComplementoHistorico = new JButton();
-  JButton jbtnSaldoDeUmaData               = new JButton();
-  JButton jbtnSomatorioDeLancamentos       = new JButton();
-  JButton jbtnSomaDeLancamentosMultiplos   = new JButton();
-  JButton jbtnExecutarSQL                  = new JButton();
+    JPanel jPanel1 = new JPanel();
+    Border border1;
+    TitledBorder titledBorder1;
+    JTextArea jtaTextoSQL = new JTextArea();
 
-  JButton jbtnConsultarPlanoDeContas       = new JButton();    
-  JButton jbtnConsultarHistoricos          = new JButton();
-  JButton jbtnSalvarConsulta               = new JButton();
-  JButton jbtnRecuperarConsulta            = new JButton();
-  JButton jbtnSalvarTabela                 = new JButton();
-  JButton jbtnReiniciarTabela              = new JButton();
-  JButton jbtnPlanilhaExterna              = new JButton();
+    JScrollPane jscrollppsSQL = new JScrollPane();
 
-  JLabel jlblResultado = new JLabel();
-  JLabel jlblContaUm = new JLabel();
-  JLabel klblPrimeiraData = new JLabel();
-  JLabel jlblCampoUm = new JLabel();
-  JLabel jlblCampo2 = new JLabel();
-  JLabel jlblSegundaData = new JLabel();
-  JLabel jlblCampoTres = new JLabel();
-  JLabel jlblSaldoInicial = new JLabel();
-  JLabel jlblDebito = new JLabel();
-  JLabel jlblCredito = new JLabel();
-  JLabel jlblSaldoFinal = new JLabel();
+    Border border2;
+    JPanel jPanel2 = new JPanel();
+    Border border3;
+    TitledBorder titledBorder2;
+    JScrollPane jscrollpps = new JScrollPane();
 
-  JTextField jtxfCampoUm = new JTextField();
-  JTextField jtxfCampoDois = new JTextField();
-  JTextField jtxfCampoTres = new JTextField();
-  JTextField jtxfSaldoInicial = new JTextField();
-  JTextField jtxfDebitos = new JTextField();
-  JTextField jtxfCreditos = new JTextField();
-  JTextField jtxfSaldoFinal = new JTextField();
+    JButton jbtnAnterior                     = new JButton();
+    JButton jbtnSeguinte                     = new JButton();
+    JButton jbtnFim                          = new JButton();
+    JButton jbtnVoltar                       = new JButton();
+    JButton jbtnSaldoDeUmaConta              = new JButton();
+    JButton jbtnSaldoDeUmPeriodo             = new JButton();
+    JButton jbtnPesquisaComplementoHistorico = new JButton();
+    JButton jbtnSaldoDeUmaData               = new JButton();
+    JButton jbtnSomatorioDeLancamentos       = new JButton();
+    JButton jbtnSomaDeLancamentosMultiplos   = new JButton();
+    JButton jbtnExecutarSQL                  = new JButton();
 
-  Connection conn = null;
-  String strMensagem = "";
+    JButton jbtnConsultarPlanoDeContas       = new JButton();
+    JButton jbtnConsultarHistoricos          = new JButton();
+    JButton jbtnSalvarConsulta               = new JButton();
+    JButton jbtnRecuperarConsulta            = new JButton();
+    JButton jbtnSalvarTabela                 = new JButton();
+    JButton jbtnReiniciarTabela              = new JButton();
+    JButton jbtnPlanilhaExterna              = new JButton();
 
-  private Action SomatorioDeLancamentos       = new SomatorioDeLancamentos();
-  private Action SomaDeLancamentosMultiplos   = new SomaDeLancamentosMultiplos();
-  private Action PesquisaComplementoHistorico = new PesquisaComplementoHistorico();
-  private Action ExecutarSQL                  = new ExecutarSQL();
-  private Action SaldoDeUmaData               = new SaldoDeUmaData();
-  private Action SaldoDeUmPeriodo             = new SaldoDeUmPeriodo();
+    JLabel jlblResultado    = new JLabel();
+    JLabel jlblContaUm      = new JLabel();
+    JLabel klblPrimeiraData = new JLabel();
+    JLabel jlblCampoUm      = new JLabel();
+    JLabel jlblCampo2       = new JLabel();
+    JLabel jlblSegundaData  = new JLabel();
+    JLabel jlblCampoTres    = new JLabel();
+    JLabel jlblSaldoInicial = new JLabel();
+    JLabel jlblDebito       = new JLabel();
+    JLabel jlblCredito      = new JLabel();
+    JLabel jlblSaldoFinal   = new JLabel();
 
-  private Action ConsultarPlanoDeContas       = new ConsultarPlanoDeContas();
-  private Action ConsultarHistoricos          = new ConsultarHistoricos();
-  private Action SalvarConsulta               = new SalvarConsulta(); 
-  private Action RecuperarConsulta            = new RecuperarConsulta();
-  private Action SalvarTabela                 = new SalvarTabela();
-  private Action ReiniciarTabela              = new ReiniciarTabela();
-  private Action PlanilhaExterna              = new PlanilhaExterna();
+    JTextField jtxfCampoUm      = new JTextField();
+    JTextField jtxfCampoDois    = new JTextField();
+    JTextField jtxfCampoTres    = new JTextField();
+    JTextField jtxfSaldoInicial = new JTextField();
+    JTextField jtxfDebitos      = new JTextField();
+    JTextField jtxfCreditos     = new JTextField();
+    JTextField jtxfSaldoFinal   = new JTextField();
 
+    private final Action acaoSomatorioDeLancamentos       = new SomatorioDeLancamentos();
+    private final Action acaoSomaDeLancamentosMultiplos   = new SomaDeLancamentosMultiplos();
+    private final Action acaoPesquisaComplementoHistorico = new PesquisaComplementoHistorico();
+    private final Action acaoExecutarSQL                  = new ExecutarSQL();
+    private final Action acaoSaldoDeUmaData               = new SaldoDeUmaData();
+    private final Action acaoSaldoDeUmPeriodo             = new SaldoDeUmPeriodo();
 
-  static MyOwnFocusTraversalPolicy newPolicy;
+    private final Action acaoConsultarPlanoDeContas       = new ConsultarPlanoDeContas();
+    private final Action acaoConsultarHistoricos          = new ConsultarHistoricos();
+    private final Action acaoSalvarConsulta               = new SalvarConsulta();
+    private final Action acaoRecuperarConsulta            = new RecuperarConsulta();
+    private final Action acaoSalvarTabela                 = new SalvarTabela();
+    private final Action acaoReiniciarTabela              = new ReiniciarTabela();
+    private final Action acaoPlanilhaExterna              = new PlanilhaExterna();
 
-  //===============================================
-  public ConsultarLancamentosGui(Frame f, String title, String message) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     executarConsultarLancamentosGui(conn); 
-  }
-  //------------------------------------------------
-  public ConsultarLancamentosGui(Frame f, String title, String message, Connection con) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     conn = con;
-     executarConsultarLancamentosGui(conn); 
-  } 
-  public ConsultarLancamentosGui(JDialog f, String title, String message, Connection con) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     conn = con;
-     executarConsultarLancamentosGui(conn); 
-  } 
-  //------------------------------------------------
-  public void executarConsultarLancamentosGui(Connection con) 
-  {
-    enableEvents(AWTEvent.WINDOW_EVENT_MASK);
-    newPolicy = new MyOwnFocusTraversalPolicy();
+    private final ULancamentos uLancamentos = new ULancamentos();
+    private final ULancamAux uLancamAux     = new ULancamAux();
 
-    KeyHandler listener = new KeyHandler();
-    this.addKeyListener(listener);
-    this.setFocusable(true);  
+    private MyOwnFocusTraversalPolicy newPolicy;
 
-    try 
-    {
-      //JOptionPane.showMessageDialog(null, strMensagem);
-      //---------------------- Acessando o Firebird -----------------------
-      if(conn == null)
-      try 
-      {
-        ativarConexaoFirebirdLancamentos();
-      }  //Fim Try
-      catch(Exception ex)  //SQLException ex) //
-      {
-        System.out.println("(2) SQL Exception... 6. Erro dos Bravos");
-        ex.printStackTrace();
-      }
-      //--------------------------------------------------------
-      Set forwardKeys = getFocusTraversalKeys( KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
-      Set newForwardKeys = new HashSet(forwardKeys);
-      newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
-      setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
-      this.setFocusTraversalPolicy(newPolicy);
-      //-------------------------------------------------
+    // ==================== Construtores ====================
 
-      jbInit();
-
-      //jtxfCampoUm.requestFocus();
-
-      //if(conn == null)
-      // {
-      //   //...............................................................
-      //   try 
-      //   {
-      //      ConectarFirebird fireBird  = new ConectarFirebird();
-      //      conn = fireBird.abrirBD();
-      //      if(conn == null)
-      //      {
-      //        System.out.println("1. PlanoDeContasTableData retrieveDataPCLTD conec igual null");
-      //      }
-      //      else
-      //      {
-      //        System.out.println("1. PlanoDeContasTableData retrieveDataPCLTD conec NOT igual null");
-      //      }
-      //      new UPlanoContas(conn);      
-      //   }
-      //   catch(Exception ex) 
-      //   {
-      //     ex.printStackTrace();
-      //   }
-      // } 
-      // else
-      // {
-      //   System.out.println("conn diferente de null");
-      // }  //fim if..else
-
-/*
-       //...........................................
-       jtxfCampoUm.requestFocus();
-
-         strConsultaSQL = "SELECT * from lancamentos";
- 
-         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-         try
-         {
-           //m_data.retrieveDataLTD(strConsultaSQL, conn);
-    ///       m_data.retrieveDataPCLTD(strConsultaSQL, conn);
-         }
-         catch(Exception ex)
-         {
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Error retrieving data: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-         }
-
-         setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-         m_title.setText(m_data.getTitle());
-         m_table.tableChanged(new TableModelEvent(m_data));
-      //...........................................
-      this.setFocusTraversalPolicy(newPolicy);
-
-*/
-      //-------------------------------------------------
-      //Set forwardKeys = getFocusTraversalKeys( KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
-      //Set newForwardKeys = new HashSet(forwardKeys);
-      //newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
-      //setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
-
-      //this.setFocusTraversalPolicy(newPolicy);
-
-    }
-    catch(Exception e) 
-    {
-      e.printStackTrace();
-    }
-  }
-
-
-  //=================================================
-  private void jbInit() throws Exception  
-  {
-
-    contentPane = (JPanel) this.getContentPane();
-
-    border1 = BorderFactory.createLineBorder(SystemColor.controlText,1);
-//  titledBorder1 = new TitledBorder(border1, " Consultar Lan�amentos ");
-    titledBorder1 = new TitledBorder(border1, " Consultar Lan�amentos ",0,0,new java.awt.Font("Dialog", 0, 11)); 
-
-    border2 = BorderFactory.createLineBorder(Color.black,0); //1);
-
-    border3 = BorderFactory.createLineBorder(SystemColor.controlText,1);
-//  titledBorder2 = new TitledBorder(border3, " Somas ou Saldos ");
-    titledBorder1 = new TitledBorder(border1, " Somas ou Saldos ",0,0,new java.awt.Font("Dialog", 0, 11)); 
-
-/*
-    contentPane = (JPanel) this.getContentPane();
-    border1 = BorderFactory.createLineBorder(SystemColor.controlText,1);
-    titledBorder1 = new TitledBorder(border1," Consultar Lan�amentos ");
-    border2 = BorderFactory.createLineBorder(Color.black,1);
-    border3 = BorderFactory.createLineBorder(SystemColor.controlText,1);
-    titledBorder2 = new TitledBorder(border3," Somas ou Saldos ");
-*/
-    contentPane.setLayout(null);
-    this.setSize(new Dimension(701, 500)); //441));
-    this.setTitle("Consultar Tabela de Lan�amentos 23-01-2006 Dialog");
-
-   //.......................................
-    Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
-    Dimension frameSize = this.getSize();
-    if (frameSize.height > screenSize.height) 
-    {
-      frameSize.height = screenSize.height;
-    }
-    if (frameSize.width > screenSize.width) 
-    {
-      frameSize.width = screenSize.width;
+    public ConsultarLancamentosGui(Frame f, String title, String message) {
+        super(f, title == null || title.isBlank() ? "Consultar Tabela de Lançamentos" : title, true);
+        executarConsultarLancamentosGui();
     }
 
-    this.setLocation((screenSize.width - frameSize.width) / 2, (screenSize.height - frameSize.height) / 2);
-    //..........................................................
-    jbtnInicio.setBounds(new Rectangle(16, 10, 48, 25)); //16, 25, 48, 25));
-    jbtnInicio.setFont(new java.awt.Font("Dialog", 0, 12));
-    jbtnInicio.setText("<<");
-    jbtnInicio.setMargin(new Insets(2, 1, 2, 1));
-    jbtnInicio.setFocusable(false);
-
-    jbtnAnterior.setBounds(new Rectangle(65, 10, 48, 25));  //67, 26, 48, 25));
-    jbtnAnterior.setFont(new java.awt.Font("Dialog", 0, 12));
-    jbtnAnterior.setText("<");
-    jbtnAnterior.setMargin(new Insets(2, 1, 2, 1));
-    jbtnAnterior.setFocusable(false);
-
-    jbtnSeguinte.setBounds(new Rectangle(113, 10, 48, 25)); //112, 26, 48, 25));
-    jbtnSeguinte.setFont(new java.awt.Font("Dialog", 0, 12));
-    jbtnSeguinte.setText(">");
-    jbtnSeguinte.setMargin(new Insets(2, 1, 2, 1));
-    jbtnSeguinte.setFocusable(false);
-
-    jbtnFim.setBounds(new Rectangle(162, 10, 48, 25)); //159, 27, 52, 25));
-    jbtnFim.setFont(new java.awt.Font("Dialog", 0, 12));
-    jbtnFim.setText(">>");
-    jbtnFim.setMargin(new Insets(2, 1, 2, 1));
-    jbtnFim.setFocusable(false);
-
-    jbtnVoltar.setBounds(new Rectangle(217, 10, 84, 25)); //217, 27, 84, 25));
-    jbtnVoltar.setFont(new java.awt.Font("Dialog", 0, 12));
-    jbtnVoltar.setText("Voltar F4");
-    jbtnVoltar.setMargin(new Insets(2, 1, 2, 1));
-    jbtnVoltar.setFocusable(false);
-
-    jPanel1.setFont(new java.awt.Font("Dialog", 0, 10));
-    jPanel1.setBorder(titledBorder1);
-    jPanel1.setBounds(new Rectangle(316, 17, 374, 232));
-    jPanel1.setLayout(null);
-
-    jtaTextoSQL.setFont(new java.awt.Font("Dialog", 0, 10));
-    jtaTextoSQL.setBorder(border2);
-    jtaTextoSQL.setText("");
-    jtaTextoSQL.setBounds(new Rectangle(16, 41, 285, 54)); //16, 58, 285, 54));
-    //.setFocusable(false);
-    jtaTextoSQL.setLineWrap(true);
-
-    strAjuda = "";
-    //..........................................................
-    jscrollppsSQL.setBorder(BorderFactory.createLineBorder(Color.black));
-    jscrollppsSQL.setBounds(new Rectangle(16, 41, 285, 74)); //16, 58, 285, 54));
-    jscrollppsSQL.setFocusable(false);
-    jscrollppsSQL.setFocusable(false);    
-    //..........................................................
-
-    jPanel2.setBorder(titledBorder2);
-    jPanel2.setBounds(new Rectangle(18, 126, 282, 121));
-    jPanel2.setLayout(null);
-
-    jscrollpps.setBounds(new Rectangle(16, 263, 661, 162));
-
-    jbtnSaldoDeUmaConta.setBounds(new Rectangle(14, 21, 168, 26));
-    jbtnSaldoDeUmaConta.setFont(new java.awt.Font("Dialog", 0, 10));
-    jbtnSaldoDeUmaConta.setText("Saldo de Uma Conta F2");
-    jbtnSaldoDeUmaConta.setMargin(new Insets(2, 1, 2, 1));
-    jbtnSaldoDeUmaConta.setFocusable(false);
-
-    jbtnSaldoDeUmPeriodo = new JButton(SaldoDeUmPeriodo);
-    jbtnSaldoDeUmPeriodo.setBounds(new Rectangle(188, 21, 168, 26));
-    jbtnSaldoDeUmPeriodo.setFont(new java.awt.Font("Dialog", 0, 10));
-    //jbtnSaldoDeUmPeriodo.setText("Saldo de um per�odo*");
-    jbtnSaldoDeUmPeriodo.setMargin(new Insets(2, 1, 2, 1));
-    jbtnSaldoDeUmPeriodo.setFocusable(false);
-                                                 
-    jbtnPesquisaComplementoHistorico = new JButton(PesquisaComplementoHistorico);
-    jbtnPesquisaComplementoHistorico.setBounds(new Rectangle(14, 49, 168, 26));
-    jbtnPesquisaComplementoHistorico.setFont(new java.awt.Font("Dialog", 0, 10));
-    //jbtnPesquisaComplementoHistorico.setText("Complemento de Hist�rico*");
-    jbtnPesquisaComplementoHistorico.setMargin(new Insets(2, 1, 2, 1));
-    jbtnPesquisaComplementoHistorico.setFocusable(false);
-
-    jbtnSaldoDeUmaData = new JButton(SaldoDeUmaData);   
-    jbtnSaldoDeUmaData.setBounds(new Rectangle(188, 49, 168, 26));
-    jbtnSaldoDeUmaData.setFont(new java.awt.Font("Dialog", 0, 10));
-    //jbtnSaldoDeUmaData.setText("Saldo de uma Data*");
-    jbtnSaldoDeUmaData.setMargin(new Insets(2, 1, 2, 1));
-    jbtnSaldoDeUmaData.setFocusable(false);
- 
-    jbtnSomatorioDeLancamentos = new JButton(SomatorioDeLancamentos);
-    jbtnSomatorioDeLancamentos.setBounds(new Rectangle(14, 77, 168, 26));
-    jbtnSomatorioDeLancamentos.setFont(new java.awt.Font("Dialog", 0, 10));
-    //jbtnSomatorioDeLancamentos.setText("Somat�rio de Lan�amentos`*");
-    jbtnSomatorioDeLancamentos.setMargin(new Insets(2, 1, 2, 1));
-    jbtnSomatorioDeLancamentos.setFocusable(false);
-
-    jbtnSomaDeLancamentosMultiplos = new JButton(SomaDeLancamentosMultiplos);
-    jbtnSomaDeLancamentosMultiplos.setBounds(new Rectangle(188, 77, 168, 26));
-    jbtnSomaDeLancamentosMultiplos.setFont(new java.awt.Font("Dialog", 0, 11));
-    //jbtnSomaDeLancamentosMultiplos.setText("Soma de Lan�am. M�ltiplos*");
-    jbtnSomaDeLancamentosMultiplos.setMargin(new Insets(2, 1, 2, 1));
-    jbtnSomaDeLancamentosMultiplos.setFocusable(false);
-
-    jlblContaUm.setFont(new java.awt.Font("Dialog", 0, 10));
-    jlblContaUm.setText("Conta Clave ou Complemento F12");
-    jlblContaUm.setBounds(new Rectangle(18, 113, 173, 16));
-
-    klblPrimeiraData.setFont(new java.awt.Font("Dialog", 0, 10));
-    klblPrimeiraData.setText("Primeira Data, Segunda Clave ou Segunda Conta");
-    klblPrimeiraData.setBounds(new Rectangle(19, 146, 270, 16));
-
-    jlblCampoUm.setFont(new java.awt.Font("Dialog", 0, 10));
-    jlblCampoUm.setText("1.");
-    jlblCampoUm.setBounds(new Rectangle(16, 131, 23, 16));
-
-    jlblCampo2.setFont(new java.awt.Font("Dialog", 0, 10));
-    jlblCampo2.setText("2.");
-    jlblCampo2.setBounds(new Rectangle(19, 165, 21, 16));
-
-    jlblSegundaData.setFont(new java.awt.Font("Dialog", 0, 10));
-    jlblSegundaData.setText("Segunda Data");
-    jlblSegundaData.setBounds(new Rectangle(17, 183, 125, 16));
-
-    jlblCampoTres.setFont(new java.awt.Font("Dialog", 0, 10));
-    jlblCampoTres.setText("3.");
-    jlblCampoTres.setBounds(new Rectangle(19, 201, 18, 16));
-
-    jtxfCampoUm.setFont(new java.awt.Font("Dialog", 0, 10));
-    jtxfCampoUm.setText("");
-    jtxfCampoUm.setBounds(new Rectangle(38, 129, 307, 18));
-
-    jtxfCampoDois.setFont(new java.awt.Font("Dialog", 0, 10));
-    jtxfCampoDois.setText("");
-    jtxfCampoDois.setBounds(new Rectangle(37, 164, 309, 18));
-
-    jtxfCampoTres.setFont(new java.awt.Font("Dialog", 0, 10));
-    jtxfCampoTres.setText("");
-    jtxfCampoTres.setBounds(new Rectangle(36, 199, 128, 17));
-  
-    jbtnExecutarSQL = new JButton(ExecutarSQL);
-    jbtnExecutarSQL.setBounds(new Rectangle(180, 190, 171, 28));
-    jbtnExecutarSQL.setFont(new java.awt.Font("Dialog", 0, 10));
-    //jbtnExecutarSQL.setText("Executar SQL");
-    jbtnExecutarSQL.setMargin(new Insets(2, 1, 2, 1));
-    jbtnExecutarSQL.setFocusable(false);
-
-    jlblSaldoInicial.setFont(new java.awt.Font("Dialog", 0, 10));
-    jlblSaldoInicial.setText("Saldo Inicial");
-    //jlblSaldoInicial.setBounds(new Rectangle(19, 23, 65, 16));
-    jlblSaldoInicial.setBounds(new Rectangle(0, 45, 65, 16));
-
-    jlblDebito.setFont(new java.awt.Font("Dialog", 0, 10));
-    jlblDebito.setText("D�bito");
-  //jlblDebito.setBounds(new Rectangle(0, 46, 65, 16));
-    jlblDebito.setBounds(new Rectangle(0, 65, 65, 16)); // delta 22
-
-    jlblCredito.setFont(new java.awt.Font("Dialog", 0, 10));
-    jlblCredito.setText("Cr�dito");
-    //jlblCredito.setBounds(new Rectangle(0, 66, 62, 16));
-    jlblCredito.setBounds(new Rectangle(0, 85, 62, 16));
-
-    jlblSaldoFinal.setFont(new java.awt.Font("Dialog", 0, 10));
-    jlblSaldoFinal.setText("Saldo Final");
-  //jlblSaldoFinal.setBounds(new Rectangle(0, 88, 69, 16));
-    jlblSaldoFinal.setBounds(new Rectangle(0, 105, 69, 16));
-
-
-    jtxfSaldoInicial.setFont(new java.awt.Font("Dialog", 0, 10));
-    jtxfSaldoInicial.setText("");
-    //jtxfSaldoInicial.setBounds(new Rectangle(95, 23, 117, 17));
-    jtxfSaldoInicial.setBounds(new Rectangle(66, 46, 104, 18));
-    jtxfSaldoInicial.setEditable(false);    
-    jtxfSaldoInicial.setBackground(Color.orange);
-    jtxfSaldoInicial.setHorizontalAlignment(SwingConstants.RIGHT);
-
-
-    jtxfDebitos.setFont(new java.awt.Font("Dialog", 0, 10));
-    jtxfDebitos.setText("");
-    //jtxfDebitos.setBounds(new Rectangle(98, 47, 117, 18));
-    jtxfDebitos.setBounds(new Rectangle(66, 65, 104, 18));
-    jtxfDebitos.setEditable(false);    
-    jtxfDebitos.setBackground(Color.orange);
-    jtxfDebitos.setHorizontalAlignment(SwingConstants.RIGHT);
-
-    jtxfCreditos.setFont(new java.awt.Font("Dialog", 0, 10));
-    jtxfCreditos.setText("");
-    //jtxfCreditos.setBounds(new Rectangle(96, 69, 114, 18));
-    jtxfCreditos.setBounds(new Rectangle(66, 84, 104, 18));
-    jtxfCreditos.setEditable(false);    
-    jtxfCreditos.setBackground(Color.orange);
-    jtxfCreditos.setHorizontalAlignment(SwingConstants.RIGHT);
-
-    jtxfSaldoFinal.setFont(new java.awt.Font("Dialog", 0, 10));
-    jtxfSaldoFinal.setText("");
-    //jtxfSaldoFinal.setBounds(new Rectangle(94, 92, 115, 16));
-    jtxfSaldoFinal.setBounds(new Rectangle(66, 103, 104, 18));
-    jtxfSaldoFinal.setEditable(false);    
-    jtxfSaldoFinal.setBackground(Color.orange);
-    jtxfSaldoFinal.setHorizontalAlignment(SwingConstants.RIGHT);
-
-
-    //=======================================================
-    m_data = new LancamentosTableData();
-    
-    m_title = new JLabel(m_data.getTitle(), new ImageIcon("money.gif"), SwingConstants.CENTER);
-    m_title.setFont(new Font("Helvetica", Font.PLAIN, 24));
-    getContentPane().add(m_title, BorderLayout.NORTH);
-
-    m_table = new JTable();
-    m_table.setAutoCreateColumnsFromModel(true); //false); //
-
-    //-----------------
-    m_table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
-    m_table.setColumnSelectionAllowed(true);
-    //-----------------------
-
-    m_table.setModel(m_data);
-
-    JTableHeader header = m_table.getTableHeader();
-    header.setUpdateTableInRealTime(false);
-
-    //.................................
-                
-    jscrollpps.getViewport().setBackground(m_table.getBackground());
-    jscrollpps.getViewport().add(m_table);
- 
-    //getContentPane().add(ps, BorderLayout.CENTER);
-
-    //=======================================================
-    
-    jlblResultado.setFont(new java.awt.Font("Dialog", 0, 10));
-    jlblResultado.setText("Resultado:");
-    jlblResultado.setBounds(new Rectangle(112, 155, 163, 16));
-
-
-    jbtnConsultarPlanoDeContas = new JButton(ConsultarPlanoDeContas);
-    jbtnConsultarPlanoDeContas.setBounds(new Rectangle(16, 120,  94, 25));
-    jbtnConsultarPlanoDeContas.setFont(new java.awt.Font("Dialog", 0, 10));
-    //jbtnConsultarPlanoDeContas.setText("Plano de Contas");
-    jbtnConsultarPlanoDeContas.setMargin(new Insets(2, 1, 2, 1));
-    jbtnConsultarPlanoDeContas.setFocusable(false);
-
-    jbtnConsultarHistoricos = new JButton(ConsultarHistoricos);
-    jbtnConsultarHistoricos.setBounds(new Rectangle(16 + 94 + 3, 120,  84, 25)); //94, 25));
-    jbtnConsultarHistoricos.setFont(new java.awt.Font("Dialog", 0, 10));
-    //jbtnConsultarHistoricos.setText("Hist�ricos");
-    jbtnConsultarHistoricos.setMargin(new Insets(2, 1, 2, 1));
-    jbtnConsultarHistoricos.setFocusable(false);
-
-    jbtnSalvarConsulta = new JButton(SalvarConsulta);
-    jbtnSalvarConsulta.setBounds(new Rectangle(16 + 94 + 3 + 87, 120, 104, 25)); //vertical 16, 141,  94, 25));
-    jbtnSalvarConsulta.setFont(new java.awt.Font("Dialog", 0, 10));
-    //jbtnSalvarConsulta.setText("Salvar Consulta");
-    jbtnSalvarConsulta.setMargin(new Insets(2, 1, 2, 1));
-    jbtnSalvarConsulta.setFocusable(false);
-
-    jbtnRecuperarConsulta = new JButton(RecuperarConsulta);
-    jbtnRecuperarConsulta.setBounds(new Rectangle(16 + 94 + 3 + 87, 147, 104, 25)); //vertical 16, 141,  94, 25));
-    jbtnRecuperarConsulta.setFont(new java.awt.Font("Dialog", 0, 10));
-    //jbtnRecuperarConsulta.setText("Recuperar Consulta");
-    jbtnRecuperarConsulta.setMargin(new Insets(2, 1, 2, 1));           
-    jbtnRecuperarConsulta.setFocusable(false);
-
-    jbtnSalvarTabela = new JButton(SalvarTabela);
-    jbtnSalvarTabela.setBounds(new Rectangle(16 + 94 + 3 + 87, 174, 104, 25)); //vertical 16, 141,  94, 25));
-    jbtnSalvarTabela.setFont(new java.awt.Font("Dialog", 0, 10));
-    //jbtnSalvarTabela.setText("Salvar Tabela");
-    jbtnSalvarTabela.setMargin(new Insets(2, 1, 2, 1));           
-    jbtnSalvarTabela.setFocusable(false);
-
-    jbtnReiniciarTabela              = new JButton(ReiniciarTabela);
-    jbtnReiniciarTabela.setBounds(new Rectangle(16 + 94 + 3 + 87, 201, 104, 25)); //vertical 16, 141,  94, 25));
-    jbtnReiniciarTabela.setFont(new java.awt.Font("Dialog", 0, 10));
-    //jbtnReiniciarTabela.setText("Reiniciar Tabela");
-    jbtnReiniciarTabela.setMargin(new Insets(2, 1, 2, 1));           
-    jbtnReiniciarTabela.setFocusable(false);
-
-
-    jbtnPlanilhaExterna              = new JButton(PlanilhaExterna);
-    jbtnPlanilhaExterna.setBounds(new Rectangle(16 + 94 + 3 + 87, 228, 104, 25)); //vertical 16, 141,  94, 25));
-    jbtnPlanilhaExterna.setFont(new java.awt.Font("Dialog", 0, 10));
-    //jbtnPlanilhaExterna.setText("Planilha Externa");
-    jbtnPlanilhaExterna.setMargin(new Insets(2, 1, 2, 1));           
-    jbtnPlanilhaExterna.setFocusable(false);
-
-
-/*
-    jbtnConsultarPlanoDeContas
-    jbtnConsultarHistoricos
-    jbtnSalvarConsulta
-    jbtnRecuperarConsulta
-    jbtnSalvarTabela
-    jbtnReiniciarTabela
-    jbtnPlanilhaExterna
-*/
-
-    contentPane.add(jbtnConsultarPlanoDeContas, null);
-    contentPane.add(jbtnConsultarHistoricos, null);
-    contentPane.add(jbtnSalvarConsulta, null);
-    contentPane.add(jbtnRecuperarConsulta, null);
-    contentPane.add(jbtnSalvarTabela, null);
-    contentPane.add(jbtnReiniciarTabela, null);
-    contentPane.add(jbtnPlanilhaExterna, null);
-    contentPane.add(jlblResultado, null);
-
-    //=======================================================
-
-    contentPane.add(jbtnAnterior, null);
-    contentPane.add(jbtnInicio, null);
-    contentPane.add(jbtnSeguinte, null);
-    contentPane.add(jbtnFim, null);
-    contentPane.add(jbtnVoltar, null);
-    //contentPane.add(jtaTextoSQL, null);
-
-
-    contentPane.add(jscrollpps, BorderLayout.CENTER); //null);
-
-    contentPane.add(jPanel1, null);
-    jPanel1.add(jbtnSaldoDeUmaConta, null);
-    jPanel1.add(jbtnSaldoDeUmPeriodo, null);
-    jPanel1.add(jbtnPesquisaComplementoHistorico, null);
-    jPanel1.add(jbtnSaldoDeUmaData, null);
-    jPanel1.add(jbtnSomatorioDeLancamentos, null);
-    jPanel1.add(jbtnSomaDeLancamentosMultiplos, null);
-    jPanel1.add(jlblContaUm, null);
-    jPanel1.add(klblPrimeiraData, null);
-    jPanel1.add(jlblCampoUm, null);
-    jPanel1.add(jlblCampo2, null);
-    jPanel1.add(jlblSegundaData, null);
-    jPanel1.add(jlblCampoTres, null);
-    jPanel1.add(jtxfCampoUm, null);
-    jPanel1.add(jtxfCampoDois, null);
-    jPanel1.add(jtxfCampoTres, null);
-    jPanel1.add(jbtnExecutarSQL, null);
-    contentPane.add(jPanel2, null);
-    jPanel2.add(jlblSaldoInicial, null);
-    jPanel2.add(jlblDebito, null);
-    jPanel2.add(jlblCredito, null);
-    jPanel2.add(jlblSaldoFinal, null);
-    jPanel2.add(jtxfDebitos, null);
-    jPanel2.add(jtxfCreditos, null);
-    jPanel2.add(jtxfSaldoFinal, null);
-    jPanel2.add(jtxfSaldoInicial, null);
-
-    //...................................
-    //jtaTextoSQL
-    contentPane.add(jscrollppsSQL, null);
-    jscrollppsSQL.getViewport().setBackground(jtaTextoSQL.getBackground());
-    jscrollppsSQL.getViewport().add(jtaTextoSQL); 
-    //...................................
-
-
-    //this.setVisible(true);
-
-    //.......................................
-
-    jbtnExecutarSQL.addActionListener( new java.awt.event.ActionListener() // Voltar
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-         //executarSQL();  
-/*
-        int intLen = 0;
-        String strTextoSQL = "";
-        strTextoSQL = jtaTextoSQL.getText();     
-        strTextoSQL = strTextoSQL.trim();   
-        intLen = strTextoSQL.length();
-        String strOtherString = "";
-        strOtherString = "SUM"; 
-
-        UCalamGeral calamgeral = new UCalamGeral(); 
-
-        if(strTextoSQL.equals("") == true)
-        {  
-         JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Digite a Consulta SQL no campo pr�prio", "Erro", JOptionPane.ERROR_MESSAGE);           
-          return;
+    public ConsultarLancamentosGui(Frame f, String title, String message, Connection con) {
+        this(f, title, message);
+    }
+
+    public ConsultarLancamentosGui(JDialog f, String title, String message) {
+        super(f, title == null || title.isBlank() ? "Consultar Tabela de Lançamentos" : title, true);
+        executarConsultarLancamentosGui();
+    }
+
+    public ConsultarLancamentosGui(JDialog f, String title, String message, Connection con) {
+        this(f, title, message);
+    }
+
+    // ==================== Inicialização ====================
+
+    private void executarConsultarLancamentosGui() {
+        setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        newPolicy = new MyOwnFocusTraversalPolicy();
+
+        Set<AWTKeyStroke> forwardKeys =
+                getFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
+        Set<AWTKeyStroke> newForwardKeys = new HashSet<>(forwardKeys);
+        newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
+        setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
+        setFocusTraversalPolicy(newPolicy);
+
+        montarInterface();
+        configurarAtalhosTeclado();
+        carregarTodosLancamentos();
+
+        jtxfCampoUm.requestFocusInWindow();
+        setVisible(true);
+    }
+
+    private void montarInterface() {
+        contentPane = (JPanel) getContentPane();
+        contentPane.setLayout(null);
+
+        border1 = BorderFactory.createLineBorder(SystemColor.controlText, 1);
+        titledBorder1 = new TitledBorder(
+                border1, " Consultar Lançamentos ", TitledBorder.LEFT, TitledBorder.TOP,
+                new Font("Dialog", Font.PLAIN, 11));
+
+        border2 = BorderFactory.createLineBorder(Color.black, 0);
+
+        border3 = BorderFactory.createLineBorder(SystemColor.controlText, 1);
+        titledBorder2 = new TitledBorder(
+                border3, " Somas ou Saldos ", TitledBorder.LEFT, TitledBorder.TOP,
+                new Font("Dialog", Font.PLAIN, 11));
+
+        setSize(new Dimension(710, 505));
+        setTitle("Calamus 2 - Consultar Tabela de Lançamentos");
+        setResizable(false);
+
+        Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
+        Dimension frameSize = getSize();
+        setLocation(
+                Math.max(0, (screenSize.width - frameSize.width) / 2),
+                Math.max(0, (screenSize.height - frameSize.height) / 2));
+
+        // Botões de navegação + Voltar F4
+        Font fonteNav = new Font("Dialog", Font.PLAIN, 12);
+        Font fontePequena = new Font("Dialog", Font.PLAIN, 10);
+        Insets margemMin = new Insets(2, 1, 2, 1);
+
+        jbtnInicio.setBounds(new Rectangle(16, 10, 48, 25));
+        jbtnInicio.setFont(fonteNav);
+        jbtnInicio.setText("<<");
+        jbtnInicio.setMargin(margemMin);
+        jbtnInicio.setFocusable(false);
+
+        jbtnAnterior.setBounds(new Rectangle(65, 10, 48, 25));
+        jbtnAnterior.setFont(fonteNav);
+        jbtnAnterior.setText("<");
+        jbtnAnterior.setMargin(margemMin);
+        jbtnAnterior.setFocusable(false);
+
+        jbtnSeguinte.setBounds(new Rectangle(113, 10, 48, 25));
+        jbtnSeguinte.setFont(fonteNav);
+        jbtnSeguinte.setText(">");
+        jbtnSeguinte.setMargin(margemMin);
+        jbtnSeguinte.setFocusable(false);
+
+        jbtnFim.setBounds(new Rectangle(162, 10, 48, 25));
+        jbtnFim.setFont(fonteNav);
+        jbtnFim.setText(">>");
+        jbtnFim.setMargin(margemMin);
+        jbtnFim.setFocusable(false);
+
+        jbtnVoltar.setBounds(new Rectangle(217, 10, 84, 25));
+        jbtnVoltar.setFont(fonteNav);
+        jbtnVoltar.setText("Voltar F4");
+        jbtnVoltar.setMargin(margemMin);
+        jbtnVoltar.setFocusable(false);
+
+        // Editor SQL personalizado (somente leitura)
+        jtaTextoSQL.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 11));
+        jtaTextoSQL.setBorder(border2);
+        jtaTextoSQL.setText("");
+        jtaTextoSQL.setLineWrap(true);
+        jtaTextoSQL.setWrapStyleWord(true);
+
+        jscrollppsSQL.setBorder(BorderFactory.createLineBorder(Color.black));
+        jscrollppsSQL.setBounds(new Rectangle(16, 41, 285, 74));
+        jscrollppsSQL.setFocusable(false);
+        jscrollppsSQL.setViewportView(jtaTextoSQL);
+
+        // Botões auxiliares à esquerda
+        jbtnConsultarPlanoDeContas = new JButton(acaoConsultarPlanoDeContas);
+        jbtnConsultarPlanoDeContas.setBounds(new Rectangle(16, 120, 94, 25));
+        jbtnConsultarPlanoDeContas.setFont(fontePequena);
+        jbtnConsultarPlanoDeContas.setMargin(margemMin);
+        jbtnConsultarPlanoDeContas.setFocusable(false);
+
+        jbtnConsultarHistoricos = new JButton(acaoConsultarHistoricos);
+        jbtnConsultarHistoricos.setBounds(new Rectangle(113, 120, 84, 25));
+        jbtnConsultarHistoricos.setFont(fontePequena);
+        jbtnConsultarHistoricos.setMargin(margemMin);
+        jbtnConsultarHistoricos.setFocusable(false);
+
+        jbtnSalvarConsulta = new JButton(acaoSalvarConsulta);
+        jbtnSalvarConsulta.setBounds(new Rectangle(200, 120, 104, 25));
+        jbtnSalvarConsulta.setFont(fontePequena);
+        jbtnSalvarConsulta.setMargin(margemMin);
+        jbtnSalvarConsulta.setFocusable(false);
+
+        jbtnRecuperarConsulta = new JButton(acaoRecuperarConsulta);
+        jbtnRecuperarConsulta.setBounds(new Rectangle(200, 147, 104, 25));
+        jbtnRecuperarConsulta.setFont(fontePequena);
+        jbtnRecuperarConsulta.setMargin(margemMin);
+        jbtnRecuperarConsulta.setFocusable(false);
+
+        jbtnSalvarTabela = new JButton(acaoSalvarTabela);
+        jbtnSalvarTabela.setBounds(new Rectangle(200, 174, 104, 25));
+        jbtnSalvarTabela.setFont(fontePequena);
+        jbtnSalvarTabela.setMargin(margemMin);
+        jbtnSalvarTabela.setFocusable(false);
+
+        jbtnReiniciarTabela = new JButton(acaoReiniciarTabela);
+        jbtnReiniciarTabela.setBounds(new Rectangle(200, 201, 104, 25));
+        jbtnReiniciarTabela.setFont(fontePequena);
+        jbtnReiniciarTabela.setMargin(margemMin);
+        jbtnReiniciarTabela.setFocusable(false);
+
+        jbtnPlanilhaExterna = new JButton(acaoPlanilhaExterna);
+        jbtnPlanilhaExterna.setBounds(new Rectangle(200, 228, 104, 25));
+        jbtnPlanilhaExterna.setFont(fontePequena);
+        jbtnPlanilhaExterna.setMargin(margemMin);
+        jbtnPlanilhaExterna.setFocusable(false);
+
+        jlblResultado.setFont(fontePequena);
+        jlblResultado.setText("Resultado:");
+        jlblResultado.setBounds(new Rectangle(18, 150, 175, 16));
+
+        // Painel Somas ou Saldos (jPanel2)
+        jPanel2.setBorder(titledBorder2);
+        jPanel2.setBounds(new Rectangle(16, 166, 181, 88));
+        jPanel2.setLayout(null);
+
+        jlblSaldoInicial.setFont(fontePequena);
+        jlblSaldoInicial.setText("Saldo Inicial");
+        jlblSaldoInicial.setBounds(new Rectangle(6, 15, 62, 16));
+
+        jlblDebito.setFont(fontePequena);
+        jlblDebito.setText("Débito");
+        jlblDebito.setBounds(new Rectangle(6, 33, 62, 16));
+
+        jlblCredito.setFont(fontePequena);
+        jlblCredito.setText("Crédito");
+        jlblCredito.setBounds(new Rectangle(6, 51, 62, 16));
+
+        jlblSaldoFinal.setFont(fontePequena);
+        jlblSaldoFinal.setText("Saldo Final");
+        jlblSaldoFinal.setBounds(new Rectangle(6, 68, 62, 16));
+
+        configurarCampoTotal(jtxfSaldoInicial, 68, 14);
+        configurarCampoTotal(jtxfDebitos,      68, 32);
+        configurarCampoTotal(jtxfCreditos,     68, 50);
+        configurarCampoTotal(jtxfSaldoFinal,   68, 68);
+
+        jPanel2.add(jlblSaldoInicial);
+        jPanel2.add(jlblDebito);
+        jPanel2.add(jlblCredito);
+        jPanel2.add(jlblSaldoFinal);
+        jPanel2.add(jtxfSaldoInicial);
+        jPanel2.add(jtxfDebitos);
+        jPanel2.add(jtxfCreditos);
+        jPanel2.add(jtxfSaldoFinal);
+
+        // Painel Consultar Lançamentos (jPanel1)
+        jPanel1.setFont(fontePequena);
+        jPanel1.setBorder(titledBorder1);
+        jPanel1.setBounds(new Rectangle(316, 17, 374, 236));
+        jPanel1.setLayout(null);
+
+        jbtnSaldoDeUmaConta.setBounds(new Rectangle(14, 21, 168, 26));
+        jbtnSaldoDeUmaConta.setFont(fontePequena);
+        jbtnSaldoDeUmaConta.setText("Saldo de Uma Conta F2");
+        jbtnSaldoDeUmaConta.setMargin(margemMin);
+        jbtnSaldoDeUmaConta.setFocusable(false);
+
+        jbtnSaldoDeUmPeriodo = new JButton(acaoSaldoDeUmPeriodo);
+        jbtnSaldoDeUmPeriodo.setBounds(new Rectangle(188, 21, 168, 26));
+        jbtnSaldoDeUmPeriodo.setFont(fontePequena);
+        jbtnSaldoDeUmPeriodo.setMargin(margemMin);
+        jbtnSaldoDeUmPeriodo.setFocusable(false);
+
+        jbtnPesquisaComplementoHistorico = new JButton(acaoPesquisaComplementoHistorico);
+        jbtnPesquisaComplementoHistorico.setBounds(new Rectangle(14, 49, 168, 26));
+        jbtnPesquisaComplementoHistorico.setFont(fontePequena);
+        jbtnPesquisaComplementoHistorico.setMargin(margemMin);
+        jbtnPesquisaComplementoHistorico.setFocusable(false);
+
+        jbtnSaldoDeUmaData = new JButton(acaoSaldoDeUmaData);
+        jbtnSaldoDeUmaData.setBounds(new Rectangle(188, 49, 168, 26));
+        jbtnSaldoDeUmaData.setFont(fontePequena);
+        jbtnSaldoDeUmaData.setMargin(margemMin);
+        jbtnSaldoDeUmaData.setFocusable(false);
+
+        jbtnSomatorioDeLancamentos = new JButton(acaoSomatorioDeLancamentos);
+        jbtnSomatorioDeLancamentos.setBounds(new Rectangle(14, 77, 168, 26));
+        jbtnSomatorioDeLancamentos.setFont(fontePequena);
+        jbtnSomatorioDeLancamentos.setMargin(margemMin);
+        jbtnSomatorioDeLancamentos.setFocusable(false);
+
+        jbtnSomaDeLancamentosMultiplos = new JButton(acaoSomaDeLancamentosMultiplos);
+        jbtnSomaDeLancamentosMultiplos.setBounds(new Rectangle(188, 77, 168, 26));
+        jbtnSomaDeLancamentosMultiplos.setFont(fontePequena);
+        jbtnSomaDeLancamentosMultiplos.setMargin(margemMin);
+        jbtnSomaDeLancamentosMultiplos.setFocusable(false);
+
+        jlblContaUm.setFont(fontePequena);
+        jlblContaUm.setText("Conta, Clave ou Complemento (F12)");
+        jlblContaUm.setBounds(new Rectangle(18, 112, 220, 16));
+
+        jlblCampoUm.setFont(fontePequena);
+        jlblCampoUm.setText("1.");
+        jlblCampoUm.setBounds(new Rectangle(16, 130, 20, 16));
+
+        jtxfCampoUm.setFont(new Font("Dialog", Font.PLAIN, 11));
+        jtxfCampoUm.setBounds(new Rectangle(37, 128, 310, 20));
+
+        klblPrimeiraData.setFont(fontePequena);
+        klblPrimeiraData.setText("Primeira Data, Segunda Clave ou Segunda Conta");
+        klblPrimeiraData.setBounds(new Rectangle(18, 149, 280, 16));
+
+        jlblCampo2.setFont(fontePequena);
+        jlblCampo2.setText("2.");
+        jlblCampo2.setBounds(new Rectangle(16, 166, 20, 16));
+
+        jtxfCampoDois.setFont(new Font("Dialog", Font.PLAIN, 11));
+        jtxfCampoDois.setBounds(new Rectangle(37, 164, 310, 20));
+
+        jlblSegundaData.setFont(fontePequena);
+        jlblSegundaData.setText("Segunda Data");
+        jlblSegundaData.setBounds(new Rectangle(18, 186, 125, 16));
+
+        jlblCampoTres.setFont(fontePequena);
+        jlblCampoTres.setText("3.");
+        jlblCampoTres.setBounds(new Rectangle(16, 203, 20, 16));
+
+        jtxfCampoTres.setFont(new Font("Dialog", Font.PLAIN, 11));
+        jtxfCampoTres.setBounds(new Rectangle(37, 201, 130, 20));
+
+        jbtnExecutarSQL = new JButton(acaoExecutarSQL);
+        jbtnExecutarSQL.setBounds(new Rectangle(180, 194, 171, 28));
+        jbtnExecutarSQL.setFont(fontePequena);
+        jbtnExecutarSQL.setMargin(margemMin);
+        jbtnExecutarSQL.setFocusable(false);
+
+        jPanel1.add(jbtnSaldoDeUmaConta);
+        jPanel1.add(jbtnSaldoDeUmPeriodo);
+        jPanel1.add(jbtnPesquisaComplementoHistorico);
+        jPanel1.add(jbtnSaldoDeUmaData);
+        jPanel1.add(jbtnSomatorioDeLancamentos);
+        jPanel1.add(jbtnSomaDeLancamentosMultiplos);
+        jPanel1.add(jlblContaUm);
+        jPanel1.add(klblPrimeiraData);
+        jPanel1.add(jlblCampoUm);
+        jPanel1.add(jlblCampo2);
+        jPanel1.add(jlblSegundaData);
+        jPanel1.add(jlblCampoTres);
+        jPanel1.add(jtxfCampoUm);
+        jPanel1.add(jtxfCampoDois);
+        jPanel1.add(jtxfCampoTres);
+        jPanel1.add(jbtnExecutarSQL);
+
+        // Tabela de lançamentos (JTable + LancamentosTableData)
+        m_data = new LancamentosTableData();
+        m_title = new JLabel(m_data.getTitle(), SwingConstants.LEFT);
+        m_title.setFont(new Font("Dialog", Font.BOLD, 11));
+
+        m_table = new JTable(m_data);
+        m_table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+        m_table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        m_table.setRowHeight(20);
+        configurarColunasTabela();
+
+        JTableHeader header = m_table.getTableHeader();
+        header.setReorderingAllowed(false);
+
+        jscrollpps.setBounds(new Rectangle(16, 263, 674, 196));
+        jscrollpps.setViewportView(m_table);
+        jscrollpps.getViewport().setBackground(m_table.getBackground());
+
+        // Adiciona componentes ao contentPane
+        contentPane.add(jbtnInicio);
+        contentPane.add(jbtnAnterior);
+        contentPane.add(jbtnSeguinte);
+        contentPane.add(jbtnFim);
+        contentPane.add(jbtnVoltar);
+        contentPane.add(jscrollppsSQL);
+        contentPane.add(jbtnConsultarPlanoDeContas);
+        contentPane.add(jbtnConsultarHistoricos);
+        contentPane.add(jbtnSalvarConsulta);
+        contentPane.add(jbtnRecuperarConsulta);
+        contentPane.add(jbtnSalvarTabela);
+        contentPane.add(jbtnReiniciarTabela);
+        contentPane.add(jbtnPlanilhaExterna);
+        contentPane.add(jlblResultado);
+        contentPane.add(jPanel2);
+        contentPane.add(jPanel1);
+        contentPane.add(jscrollpps);
+
+        // Listeners diretos
+        jbtnVoltar.addActionListener(e -> voltar());
+        jbtnInicio.addActionListener(e -> inicio());
+        jbtnAnterior.addActionListener(e -> anterior());
+        jbtnSeguinte.addActionListener(e -> seguinte());
+        jbtnFim.addActionListener(e -> fim());
+        jbtnSaldoDeUmaConta.addActionListener(e -> saldoDeUmaConta());
+    }
+
+    private void configurarCampoTotal(JTextField campo, int x, int y) {
+        campo.setFont(new Font("Dialog", Font.PLAIN, 10));
+        campo.setText("");
+        campo.setBounds(new Rectangle(x, y, 106, 17));
+        campo.setEditable(false);
+        campo.setFocusable(false);
+        campo.setBackground(Color.orange);
+        campo.setHorizontalAlignment(SwingConstants.RIGHT);
+    }
+
+    private void configurarColunasTabela() {
+        DefaultTableCellRenderer renderMoeda = new DefaultTableCellRenderer() {
+            @Override
+            protected void setValue(Object value) {
+                if (value instanceof BigDecimal bd) {
+                    setText(formatarMoedaBR(bd));
+                } else if (value instanceof Number n) {
+                    setText(formatarMoedaBR(BigDecimal.valueOf(n.doubleValue())));
+                } else {
+                    super.setValue(value);
+                }
+            }
+        };
+        renderMoeda.setHorizontalAlignment(SwingConstants.RIGHT);
+
+        for (int k = 0; k < m_data.getColumnCount(); k++) {
+            TableColumn col = m_table.getColumnModel().getColumn(k);
+            col.setPreferredWidth(LancamentosTableData.m_columns[k].m_width);
+            if (k == 6 || k == 7) {
+                col.setCellRenderer(renderMoeda);
+            } else {
+                DefaultTableCellRenderer renderer = new DefaultTableCellRenderer();
+                renderer.setHorizontalAlignment(LancamentosTableData.m_columns[k].m_alignment);
+                col.setCellRenderer(renderer);
+            }
         }
-        //..................................... select sum(
-        if(calamgeral.verSeContemSubstring(strTextoSQL, strOtherString) == true)
-        {
-          JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "O operador " + strOtherString + " n�o � permitido", "Erro", JOptionPane.ERROR_MESSAGE);           
-          return;
-        }
-        //..................................... select count(
-        strOtherString = "COUNT";
-        if(calamgeral.verSeContemSubstring(strTextoSQL, strOtherString) == true)
-        {
-          JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "O operador " + strOtherString + " n�o � permitido", "Erro", JOptionPane.ERROR_MESSAGE);           
-          return;
-        }
+    }
 
-        //.....................................
-        strConsultaSQL = strTextoSQL;
-        //m_table.setModel(null); // d� erro
-        retrieveData(); 
-*/
-      } 
-    });
-    //.......................................
-    jbtnVoltar.addActionListener(new java.awt.event.ActionListener() // Voltar  Button1
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-        voltar();
-        //dispose();  //System.exit(0);
-      } 
-    });
-    //.......................................
-    //============================================================
-    //.......................................
-       jbtnInicio.addActionListener(new java.awt.event.ActionListener()
-       {
-          public void actionPerformed(ActionEvent evt)
-          {
-             inicio();
-          }
-       });
-       //=============================================================
-       jbtnFim.addActionListener(new java.awt.event.ActionListener()
-       {
-         public void actionPerformed(ActionEvent evt)
-         {
-            fim();
-         }
-       });
-       //==============================================================
-       jbtnAnterior.addActionListener(new java.awt.event.ActionListener()
-       {
-         public void actionPerformed(ActionEvent evt)
-         {
-            anterior();
-         }
-       });
-       //=============================================================
-       jbtnSeguinte.addActionListener(new java.awt.event.ActionListener()
-       {
-          public void actionPerformed(ActionEvent evt)
-          {
-             seguinte();
-          }
+    private void configurarAtalhosTeclado() {
+        registrarAtalho(KeyEvent.VK_F2,        "saldoConta",  this::saldoDeUmaConta);
+        registrarAtalho(KeyEvent.VK_F4,        "voltarF4",    this::voltar);
+        registrarAtalho(KeyEvent.VK_ESCAPE,    "voltarEsc",   this::voltar);
+        registrarAtalho(KeyEvent.VK_F12,       "focoCampo1",  () -> jtxfCampoUm.requestFocusInWindow());
+        registrarAtalho(KeyEvent.VK_HOME,      "inicio",      this::inicio);
+        registrarAtalho(KeyEvent.VK_END,       "fim",         this::fim);
+        registrarAtalho(KeyEvent.VK_PAGE_UP,   "seguinte",    this::seguinte);
+        registrarAtalho(KeyEvent.VK_PAGE_DOWN, "anterior",    this::anterior);
+    }
+
+    private void registrarAtalho(int keyCode, String nomeAcao, Runnable acao) {
+        getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(KeyStroke.getKeyStroke(keyCode, 0), nomeAcao);
+        getRootPane().getActionMap().put(nomeAcao, new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                acao.run();
+            }
         });
-    //----------------------------------------------------------- 
-    jbtnConsultarPlanoDeContas.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent evt)
-      {
-
-      }
-    });
-    //----------------------------------------------------------- 
-    jbtnConsultarHistoricos.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent evt)
-      {
-
-      }
-    });
-    //----------------------------------------------------------- 
-    jbtnSalvarConsulta.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent evt)
-      {
-
-      }
-    });
-    //----------------------------------------------------------- 
-    jbtnRecuperarConsulta.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent evt)
-      {
-
-      }
-    });
-    //----------------------------------------------------------- 
-    jbtnSalvarTabela.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent evt)
-      {
-
-      }
-    });
-    //----------------------------------------------------------- 
-    jbtnReiniciarTabela.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent evt)
-      {
-
-      }
-    });
-    //----------------------------------------------------------- 
-    jbtnPlanilhaExterna.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent evt)
-      {
-
-      }
-    });
-    //----------------------------------------------------------- 
-    //============================================================
-    jbtnSomaDeLancamentosMultiplos.addActionListener(new java.awt.event.ActionListener()
-    {
-       public void actionPerformed(ActionEvent evt)
-       {//         
-         jbtnSomaDeLancamentosMultiplos_actionPerformed(evt);
-       }
-    });
-   
-    //============================================================ 
-    jbtnSomatorioDeLancamentos.addActionListener(new java.awt.event.ActionListener()
-    {
-       public void actionPerformed(ActionEvent evt)
-       {//         
-         jbtnSomatorioDeLancamentos_actionPerformed(evt);
-       }
-    });
-    //============================================================
-    jbtnPesquisaComplementoHistorico.addActionListener(new java.awt.event.ActionListener()
-    {
-       public void actionPerformed(ActionEvent evt)
-       {//         
-         jbtnPesquisaComplementoHistorico_actionPerformed(evt);
-       }
-    });
-    //============================================================
-    jbtnSaldoDeUmPeriodo.addActionListener(new java.awt.event.ActionListener()
-    {
-       public void actionPerformed(ActionEvent evt)
-       {//         
-         jbtnSaldoDeUmPeriodo_actionPerformed(evt);
-       }
-    });
-    //=============================================================
-    jbtnSaldoDeUmaData.addActionListener(new java.awt.event.ActionListener()
-    {
-       public void actionPerformed(ActionEvent evt)
-       {//         
-         jbtnSaldoDeUmaData_actionPerformed(evt);
-       }
-    });
-
-    //=============================================================
-    jbtnSaldoDeUmaConta.addActionListener(new java.awt.event.ActionListener()
-    {
-       public void actionPerformed(ActionEvent evt)
-       {//         
-         jbtnSaldoDeUmaConta_actionPerformed(evt);
-       }
-    }); 
-    //============================================================
-    //##################################################################
-       //...........................................
-       jtxfCampoUm.requestFocus();
-
-         strConsultaSQL = "SELECT * from lancamentos";
- 
-         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-         try
-         {
-           //m_data.retrieveDataLTD(strConsultaSQL, conn);
-           m_data.retrieveDataPCLTD(strConsultaSQL, conn);
-         }
-         catch(Exception ex)
-         {
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Error retrieving data: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-         }
-
-         setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-         m_title.setText(m_data.getTitle());
-         m_table.tableChanged(new TableModelEvent(m_data));
-      //...........................................
-      this.setFocusTraversalPolicy(newPolicy);
-     //##################################################################
-
-     this.setVisible(true);
-
-  }  //Fim jbInit
-
-//.............................................
-
-  void jbtnSomaDeLancamentosMultiplos_actionPerformed(ActionEvent e) 
-  {
-    Runnable updater = new Runnable()
-    {
-      public void run()
-      {
-/*
-         NumberFormat nf = NumberFormat.getInstance();
-
-         int    intErro        = 0;
-         double dblSomaDebito  = 0;
-         double dblSomaCredito = 0;
-         String strCampo       = "";
-
-         jtxfSaldoInicial.setText("");
-         jtxfDebitos.setText("");
-         jtxfCreditos.setText("");
-         jtxfSaldoFinal.setText("");
-
-         jtxfCampoDois.setText("");
-         jtxfCampoTres.setText("");
-
-
-         ULancamentos lancamentos = new ULancamentos(conn );
-         UCalamGeral  calamgeral  = new UCalamGeral();
-
-         //------------ somar debitos
-         strCampo = jtxfCampoUm.getText();
-         strCampo = strCampo.trim();
-
-         if(strCampo.equals("") == true)
-         {  
-          JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Lan�amento M�ltiplo: Digite o C�digo Reduzido no Campo 1", "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-      
-
-         intErro  = calamgeral.conferirNumeroInteiro(strCampo);      
-         if(intErro > 0)
-         {
-           jtxfSaldoInicial.setText("");
-           jtxfDebitos.setText("");
-           jtxfCreditos.setText("");
-           jtxfSaldoFinal.setText("");
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Lan�amento M�ltiplo: " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-         strConsultaSQL = "Select sum(valordebito) from lancamentos where naoprimeiraformula = " +  strCampo;  
-         dblSomaDebito   = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         jtxfDebitos.setText(nf.format(dblSomaDebito)); //new Double(dblSomaDebito).toString());
-
-         //------------ somar creditos
-         strConsultaSQL = "Select sum(valorcredito) from lancamentos where naoprimeiraformula = " +  strCampo;  
-         dblSomaCredito   = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         jtxfCreditos.setText(nf.format(dblSomaCredito));   //new Double(dblSomaCredito).toString());
-         //-----------  diferen�a entre somas
-         jtxfSaldoFinal.setText(nf.format(dblSomaDebito - dblSomaCredito));   //new Double(dblSomaDebito - dblSomaCredito).toString());
-
-         //------------ preencher Jtable
-         strConsultaSQL = "Select * from lancamentos where naoprimeiraformula = " +  strCampo;
-         retrieveData(); 
-         //---------------------------------------
-         //strConsultaSQL = "";
-*/
-      }
-    };
-    SwingUtilities.invokeLater(updater);
-  }
-  //====================================================
-  void jbtnSomatorioDeLancamentos_actionPerformed(ActionEvent e) 
-  {
-    Runnable updater = new Runnable()
-    {
-      public void run()
-      {
-/*
-  //jtxfSaldoInicial
-  //jtxfDebitos
-  //jtxfCreditos
-  //jtxfSaldoFinal
-  //jtxfCampoUm
-  //jtxfCampoDois
-  //jtxfCampoTres
-  // select sum(valordebito), sum(valorcredito) from lancamentos where clave >= 3 and clave <= 200
-  // saldo inicial:
-  // select sum(valordebito)  from lancamentos where clave < 3
-  // select sum(valorcredito) from lancamentos where clave < 3
-   //movimento
-   //select sum(valordebito)  from lancamentos where clave >= 3 and clave <= 200
-   //select sum(valorcredito) from lancamentos where clave >= 3 and clave <= 200
-
-
-         NumberFormat nf = NumberFormat.getInstance();
-
-         int    intErro        = 0;
-         double dblSomaDebitoIni  = 0;
-         double dblSomaCreditoIni = 0;
-         double dblSomaDebitoMov  = 0;
-         double dblSomaCreditoMov = 0;
-         double dblSaldoFinal     = 0;
-
-         String strCampo1      = "";
-         String strCampo2      = "";
-         String strCampo3      = "";
-
-         jtxfSaldoInicial.setText("");
-         jtxfDebitos.setText("");
-         jtxfCreditos.setText("");
-         jtxfSaldoFinal.setText("");
-
-         jtxfCampoTres.setText("");
-
-         ULancamentos lancamentos = new ULancamentos(conn );
-         UCalamGeral  calamgeral  = new UCalamGeral();
-
-     //SALDO INICIAL
-         //------------ Saldo Inicial somar debitos
-         strCampo1 = jtxfCampoUm.getText();
-         strCampo1 = strCampo1.trim();
-
-         if(strCampo1.equals("") == true)
-         {  
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Soma de Lan�amentos: Digite o C�digo Reduzido no Campo 1", "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-
-         strCampo2 = jtxfCampoDois.getText();
-         strCampo2 = strCampo2.trim();
-
-         if(strCampo2.equals("") == true)
-         {  
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Soma de Lan�amentos: Digite o C�digo Reduzido no Campo 2", "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-
-
-         intErro  = calamgeral.conferirNumeroInteiro(strCampo1);      
-         if(intErro > 0)
-         {
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Campo 1: " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-
-         intErro  = calamgeral.conferirNumeroInteiro(strCampo2);      
-         if(intErro > 0)
-         {
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Campo 2: " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-
-         strConsultaSQL      = "Select sum(valordebito) from lancamentos where clave < " +  strCampo1;  
-         dblSomaDebitoIni    = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         //jtxfDebitos.setText(new Double(dblSomaDebito).toString());
-
-         //------------ Saldo Inicial somar creditos
-         strConsultaSQL      = "Select sum(valorcredito) from lancamentos where clave < " +  strCampo1;  
-         dblSomaCreditoIni   = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         jtxfSaldoInicial.setText(nf.format(dblSomaDebitoIni - dblSomaCreditoIni)); //new Double(dblSomaDebitoIni - dblSomaCreditoIni).toString());
-
-     //MOVIMENTO DO PERIODO
-         strConsultaSQL      = "Select sum(valordebito) from lancamentos where clave >= " +  strCampo1 + " and clave <= " +  strCampo2;  
-         dblSomaDebitoMov    = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         jtxfDebitos.setText(nf.format(dblSomaDebitoMov)); //new Double(dblSomaDebitoMov).toString());
-
-         //------------ Saldo Inicial somar creditos
-         strConsultaSQL      = "Select sum(valorcredito) from lancamentos where clave >= " +  strCampo1 + " and clave <= " +  strCampo2;    
-         dblSomaCreditoMov   = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         jtxfCreditos.setText(nf.format(dblSomaCreditoMov)); //new Double(dblSomaCreditoMov).toString());
-
-     //SALDO FINAL
-         //-----------  diferen�a entre somas
-         dblSaldoFinal = dblSomaDebitoIni -  dblSomaCreditoIni + dblSomaDebitoMov - dblSomaCreditoMov;
-         jtxfSaldoFinal.setText(nf.format(dblSaldoFinal)); //new Double(dblSaldoFinal).toString());
-
-         //------------ preencher Jtable
-         strConsultaSQL = "Select * from lancamentos where clave >= " +  strCampo1 + " and clave <= " +  strCampo2;    
-         retrieveData(); 
-         //---------------------------------------
-         //strConsultaSQL = "";
-*/         
-
-      }
-    };
-    SwingUtilities.invokeLater(updater);
-  }
-
-  //===================================================
-  void jbtnSaldoDeUmPeriodo_actionPerformed(ActionEvent e) 
-  {
-    Runnable updater = new Runnable()
-    {
-      public void run()
-      {
-/*
-  //jtxfSaldoInicial
-  //jtxfDebitos
-  //jtxfCreditos
-  //jtxfSaldoFinal
-
-  //jtxfCampoUm
-  //jtxfCampoDois
-  //jtxfCampoTres
-
-  //select * from lancamentos where datalancam >= '24.07.2000' and datalancam <= '31.07.2004'
-  //select * from lancamentos where datalancam between  '24.07.2000' and  '31.07.2004'
-  //select sum(valordebito) as debito from lancamentos where datalancam between  '24.07.2000' and  '31.07.2004'
-
-  // saldo inicial:
-  // select sum(valordebito)  from lancamentos where datalancam < '24.07.2000'
-  // select sum(valorcredito) from lancamentos where datalancam < '24.07.2000'
-
-  // movimento
-  // select sum(valordebito)  as debito from lancamentos where datalancam between  '24.07.2000' and  '31.07.2004'
-  // select sum(valorcredito) as debito from lancamentos where datalancam between  '24.07.2000' and  '31.07.2004'
-
-
-         int    intErro        = 0;
-         double dblSomaDebitoIni  = 0;
-         double dblSomaCreditoIni = 0;
-         double dblSomaDebitoMov  = 0;
-         double dblSomaCreditoMov = 0;
-         double dblSaldoFinal     = 0;
-
-         String strCampo1      = "";
-         String strCampo2      = "";
-         String strCampo3      = "";
-
-         jtxfSaldoInicial.setText("");
-         jtxfDebitos.setText("");
-         jtxfCreditos.setText("");
-         jtxfSaldoFinal.setText("");
-
-         jtxfCampoUm.setText("");
-         //jtxfCampoDois.setText("");
-         //jtxfCampoTres.setText("");
-
-         ULancamentos lancamentos = new ULancamentos(conn );
-         UCalamGeral  calamgeral  = new UCalamGeral();
-
-     //SALDO INICIAL
-         //------------ Saldo Inicial somar debitos
-         //strCampo1 = jtxfCampoUm.getText();
-         //strCampo1 = strCampo1.trim();
-
-         strCampo2 = jtxfCampoDois.getText(); //data inicial
-         strCampo2 = strCampo2.trim();
-         
-         strCampo3 = jtxfCampoTres.getText(); //data final
-         strCampo3 = strCampo3.trim();
-
-        
-  //Data converter para dd.mm.aaaa
-
-         strCampo2 = calamgeral.ajeitarData(strCampo2);
-         intErro   = calamgeral.conferirFormatoDeData(strCampo2);
-         if(intErro > 0)
-         {
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Campo 2: " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-
-         strCampo3 = calamgeral.ajeitarData(strCampo3);
-         intErro   = calamgeral.conferirFormatoDeData(strCampo3);
-         if(intErro > 0)
-         {
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Campo 3: " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-
-         intErro = calamgeral.verificarSeDataEmOrdemCrescente(strCampo2,strCampo3);
-         if(intErro > 0)
-         {
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Datas invertidas: " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-
-         strConsultaSQL      = "Select sum(valordebito) from lancamentos where datalancam < '" +  strCampo2 + "'";  
-         dblSomaDebitoIni    = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         //jtxfDebitos.setText(new Double(dblSomaDebito).toString());
-
-         NumberFormat nf = NumberFormat.getInstance();
-         //------------ Saldo Inicial somar creditos
-         strConsultaSQL      = "Select sum(valorcredito) from lancamentos where datalancam < '" +  strCampo2 + "'";  
-         dblSomaCreditoIni   = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         jtxfSaldoInicial.setText(nf.format(dblSomaDebitoIni - dblSomaCreditoIni)); //new Double(dblSomaDebitoIni - dblSomaCreditoIni).toString());
-
-     //MOVIMENTO DO PERIODO
-         strConsultaSQL      = "Select sum(valordebito) from lancamentos where datalancam between  '" +  strCampo2 + "' and  '" +  strCampo3 + "'";  
-         dblSomaDebitoMov    = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         jtxfDebitos.setText(nf.format(dblSomaDebitoMov)); //new Double(dblSomaDebitoMov).toString());
-
-         //------------ Saldo Inicial somar creditos
-         strConsultaSQL      = "Select sum(valorcredito) from lancamentos where datalancam between  '" +  strCampo2 + "' and  '" +  strCampo3 + "'";    
-         dblSomaCreditoMov   = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         jtxfCreditos.setText(nf.format(dblSomaCreditoMov)); //new Double(dblSomaCreditoMov).toString());
-
-     //SALDO FINAL
-         //-----------  diferen�a entre somas
-         dblSaldoFinal = dblSomaDebitoIni -  dblSomaCreditoIni + dblSomaDebitoMov - dblSomaCreditoMov;
-         jtxfSaldoFinal.setText(nf.format(dblSaldoFinal)); //new Double(dblSaldoFinal).toString());
-
-         //------------ preencher Jtable
-         strConsultaSQL = "Select * from lancamentos where datalancam between  '" +  strCampo2 + "' and  '" +  strCampo3 + "'";
-         retrieveData(); 
-         //---------------------------------------
-         //strConsultaSQL = "";
-
-         jtxfCampoDois.setText(strCampo2); 
-         jtxfCampoTres.setText(strCampo3);
-*/         
-
-      }
-    };
-    SwingUtilities.invokeLater(updater);
-  }
-  //===================================================
-  void jbtnSaldoDeUmaData_actionPerformed(ActionEvent e) 
-  {
-    Runnable updater = new Runnable()
-    {
-      public void run()
-      {
-
-    //jbtnSaldoDeUmaData
-/*
-  //jtxfSaldoInicial
-  //jtxfDebitos
-  //jtxfCreditos
-  //jtxfSaldoFinal
-
-  //jtxfCampoUm
-  //jtxfCampoDois
-  //jtxfCampoTres
-
-   //select * from lancamentos where datalancam >= '24.07.2000' and datalancam <= '31.07.2004'
-   //select * from lancamentos where datalancam between  '24.07.2000' and  '31.07.2004'
-   //select sum(valordebito) as debito from lancamentos where datalancam between  '24.07.2000' and  '31.07.2004'
-
-   //saldo inicial:
-   //select sum(valordebito)  from lancamentos where datalancam < '24.07.2000'
-   //select sum(valorcredito) from lancamentos where datalancam < '24.07.2000'
-
-   //movimento
-   //select sum(valordebito)  as debito from lancamentos where datalancam between  '24.07.2000' and  '31.07.2004'
-   //select sum(valorcredito) as debito from lancamentos where datalancam between  '24.07.2000' and  '31.07.2004'
-
-
-         int    intErro        = 0;
-         double dblSomaDebitoIni  = 0;
-         double dblSomaCreditoIni = 0;
-         double dblSomaDebitoMov  = 0;
-         double dblSomaCreditoMov = 0;
-         double dblSaldoFinal     = 0;
-
-         String strCampo1      = "";
-         String strCampo2      = "";
-         String strCampo3      = "";
-
-         jtxfSaldoInicial.setText("");
-         jtxfDebitos.setText("");
-         jtxfCreditos.setText("");
-         jtxfSaldoFinal.setText("");
-
-         jtxfCampoUm.setText("");
-         //jtxfCampoDois.setText("");
-         //jtxfCampoTres.setText("");
-
-         ULancamentos lancamentos = new ULancamentos(conn );
-         UCalamGeral  calamgeral  = new UCalamGeral();
-
-     //SALDO INICIAL
-         //------------ Saldo Inicial somar debitos
-         //strCampo1 = jtxfCampoUm.getText();
-         //strCampo1 = strCampo1.trim();
-
-         strCampo2 = jtxfCampoDois.getText();
-         strCampo2 = strCampo2.trim();
-         
-         jtxfCampoTres.setText(strCampo2);
-         strCampo3 = jtxfCampoTres.getText();
-         strCampo3 = strCampo3.trim();
-        
-  //Data converter para dd.mm.aaaa
-
-         strCampo2 = calamgeral.ajeitarData(strCampo2);
-         intErro   = calamgeral.conferirFormatoDeData(strCampo2);
-         if(intErro > 0)
-         {
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "*** Campo 2: " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-
-         strCampo3 = calamgeral.ajeitarData(strCampo3);
-         intErro   = calamgeral.conferirFormatoDeData(strCampo3);
-         if(intErro > 0)
-         {
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Campo 3: " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-
-         strConsultaSQL      = "Select sum(valordebito) from lancamentos where datalancam < '" +  strCampo2 + "'";  
-         dblSomaDebitoIni    = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         //jtxfDebitos.setText(new Double(dblSomaDebito).toString());
-
-         NumberFormat nf = NumberFormat.getInstance();
-         //------------ Saldo Inicial somar creditos
-         strConsultaSQL      = "Select sum(valorcredito) from lancamentos where datalancam < '" +  strCampo2 + "'";  
-         dblSomaCreditoIni   = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         jtxfSaldoInicial.setText(nf.format(dblSomaDebitoIni - dblSomaCreditoIni)); //new Double(dblSomaDebitoIni - dblSomaCreditoIni).toString());
-
-     //MOVIMENTO DO PERIODO
-         strConsultaSQL      = "Select sum(valordebito) from lancamentos where datalancam between  '" +  strCampo2 + "' and  '" +  strCampo3 + "'";  
-         dblSomaDebitoMov    = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         jtxfDebitos.setText(nf.format(dblSomaDebitoMov)); //new Double(dblSomaDebitoMov).toString());
-
-         //------------ Saldo Inicial somar creditos
-         strConsultaSQL      = "Select sum(valorcredito) from lancamentos where datalancam between  '" +  strCampo2 + "' and  '" +  strCampo3 + "'";    
-         dblSomaCreditoMov   = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         jtxfCreditos.setText(nf.format(dblSomaCreditoMov)); //new Double(dblSomaCreditoMov).toString());
-
-
-     //SALDO FINAL
-         //-----------  diferen�a entre somas
-         dblSaldoFinal = dblSomaDebitoIni -  dblSomaCreditoIni + dblSomaDebitoMov - dblSomaCreditoMov;
-         jtxfSaldoFinal.setText(nf.format(dblSaldoFinal)); //new Double(dblSaldoFinal).toString());
-
-         //------------ preencher Jtable
-         strConsultaSQL = "Select * from lancamentos where datalancam between  '" +  strCampo2 + "' and  '" +  strCampo3 + "'";
-         retrieveData(); 
-         //---------------------------------------
-         //strConsultaSQL = "";
-
-         jtxfCampoDois.setText(strCampo2); 
-         jtxfCampoTres.setText(strCampo3);
-         
-*/
-      }
-    };
-    SwingUtilities.invokeLater(updater);
-  }
-
-
-  //===================================================
-
-  void jbtnSaldoDeUmaConta_actionPerformed(ActionEvent e) 
-  {
-    Runnable updater = new Runnable()
-    {
-      public void run()
-      {
-         saldoDeUmaConta(); 
-
-/* saldoDeUmaConta()
-  jtxfSaldoInicial
-  jtxfDebitos
-  jtxfCreditos
-  jtxfSaldoFinal
-
-  jtxfCampoUm
-  jtxfCampoDois
-  jtxfCampoTres
-
-select * from lancamentos where datalancam >= '24.07.2000' and datalancam <= '31.07.2004'
-select * from lancamentos where datalancam between  '24.07.2000' and  '31.07.2004'
-select sum(valordebito) as debito from lancamentos where datalancam between  '24.07.2000' and  '31.07.2004'
-
-   saldo inicial:
-   select sum(valordebito)  from lancamentos where datalancam < '24.07.2000'
-   select sum(valorcredito) from lancamentos where datalancam < '24.07.2000'
-
-   movimento
-   select sum(valordebito)  as debito from lancamentos where datalancam between  '24.07.2000' and  '31.07.2004'
-   select sum(valorcredito) as debito from lancamentos where datalancam between  '24.07.2000' and  '31.07.2004'
-
-*/
-/*
-         int    intErro        = 0;
-         double dblSomaDebitoIni  = 0;
-         double dblSomaCreditoIni = 0;
-         double dblSomaDebitoMov  = 0;
-         double dblSomaCreditoMov = 0;
-         double dblSaldoFinal     = 0;
-
-         String strCampo1      = "";
-         String strCampo2      = "";
-         String strCampo3      = "";
-
-         jtxfSaldoInicial.setText("");
-         jtxfDebitos.setText("");
-         jtxfCreditos.setText("");
-         jtxfSaldoFinal.setText("");
-
-         //jtxfCampoUm.setText("");
-         //jtxfCampoDois.setText("");
-         //jtxfCampoTres.setText("");
-
-         ULancamentos lancamentos = new ULancamentos(conn );
-         UCalamGeral  calamgeral  = new UCalamGeral();
-
-     //SALDO INICIAL
-         //------------ Saldo Inicial somar debitos
-         strCampo1 = jtxfCampoUm.getText();
-         strCampo1 = strCampo1.trim();
-         
-         if(calamgeral.verSeStringSoTemNumeros(strCampo1) == false)
-         {
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Campo 1: Digite um n�mero", "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-
-         strCampo2 = jtxfCampoDois.getText();
-         strCampo2 = strCampo2.trim();
-         
-         strCampo3 = jtxfCampoTres.getText();
-         strCampo3 = strCampo3.trim();
-        
-  //Data converter para dd.mm.aaaa
-
-         strCampo2 = calamgeral.ajeitarData(strCampo2);
-         intErro   = calamgeral.conferirFormatoDeData(strCampo2);
-         if(intErro > 0)
-         {
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Campo 2: " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-
-         strCampo3 = calamgeral.ajeitarData(strCampo3);
-         intErro   = calamgeral.conferirFormatoDeData(strCampo3);
-         if(intErro > 0)
-         {
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Campo 3: " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-
-         intErro = calamgeral.verificarSeDataEmOrdemCrescente(strCampo2,strCampo3);
-         if(intErro > 0)
-         {
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Datas invertidas: " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-
-         strConsultaSQL      = "Select sum(valordebito) from lancamentos where (debitoreduzido = " + strCampo1 + " or creditoreduzido = " + strCampo1  + ") and datalancam < '" +  strCampo2 + "'";  
-         dblSomaDebitoIni    = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         //jtxfDebitos.setText(new Double(dblSomaDebito).toString());
-
-         //------------ Saldo Inicial somar creditos
-         strConsultaSQL      = "Select sum(valorcredito) from lancamentos where  (debitoreduzido = " + strCampo1 + " or creditoreduzido = " + strCampo1  + ") and datalancam < '" +  strCampo2 + "'";  
-         dblSomaCreditoIni   = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         jtxfSaldoInicial.setText(new Double(dblSomaDebitoIni - dblSomaCreditoIni).toString());
-
-     //MOVIMENTO DO PERIODO
-         strConsultaSQL      = "Select sum(valordebito) from lancamentos where  (debitoreduzido = " + strCampo1 + " or creditoreduzido = " + strCampo1  + ") and datalancam between  '" +  strCampo2 + "' and  '" +  strCampo3 + "'";  
-         dblSomaDebitoMov    = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         jtxfDebitos.setText(new Double(dblSomaDebitoMov).toString());
-
-         //------------ Saldo Inicial somar creditos
-         strConsultaSQL      = "Select sum(valorcredito) from lancamentos where  (debitoreduzido = " + strCampo1 + " or creditoreduzido = " + strCampo1  + ") and datalancam between  '" +  strCampo2 + "' and  '" +  strCampo3 + "'";    
-         dblSomaCreditoMov   = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         jtxfCreditos.setText(new Double(dblSomaCreditoMov).toString());
-
-
-     //SALDO FINAL
-         //-----------  diferen�a entre somas
-         dblSaldoFinal = dblSomaDebitoIni -  dblSomaCreditoIni + dblSomaDebitoMov - dblSomaCreditoMov;
-         jtxfSaldoFinal.setText(new Double(dblSaldoFinal).toString());
-
-         //------------ preencher Jtable
-         strConsultaSQL = "Select * from lancamentos where  (debitoreduzido = " + strCampo1 + " or creditoreduzido = " + strCampo1  + ") and datalancam between  '" +  strCampo2 + "' and  '" +  strCampo3 + "'";
-         retrieveData(); 
-         //---------------------------------------
-         //strConsultaSQL = "";
-
-         jtxfCampoDois.setText(strCampo2); 
-         jtxfCampoTres.setText(strCampo3);
-         
-*/
-      }
-    };
-    SwingUtilities.invokeLater(updater);
-  }
-
-
-
-  //===================================================
-
-  void jbtnPesquisaComplementoHistorico_actionPerformed(ActionEvent e) 
-  {
-    Runnable updater = new Runnable()
-    {
-      public void run()
-      {
-/*
-  //jtxfSaldoInicial
-  //jtxfDebitos
-  //jtxfCreditos
-  //jtxfSaldoFinal
-
-  //jtxfCampoUm
-  //jtxfCampoDois
-  //jtxfCampoTres
-
-
-         int    intErro        = 0;
-
-         String strCampo1      = "";
-         String strCampo2      = "";
-         String strCampo3      = "";
-
-         jtxfSaldoInicial.setText("");
-         jtxfDebitos.setText("");
-         jtxfCreditos.setText("");
-         jtxfSaldoFinal.setText("");
-
-         jtxfCampoTres.setText("");
-         jtxfCampoDois.setText("");
-
-         ULancamentos lancamentos = new ULancamentos(conn );
-         UCalamGeral  calamgeral  = new UCalamGeral();
-
-         //------------ Saldo Inicial somar debitos
-         strCampo1 = jtxfCampoUm.getText();
-         strCampo1 = strCampo1.trim();
-
-         if(strCampo1.equals("") == true)
-         {  
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Pesquisa em Complemento: Digite algo no Campo 1", "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-
-
-         //------------ preencher Jtable
-         //Select * from lancamentos where upper(complemento) like upper('%AuTo%')
-         strConsultaSQL = "Select * from lancamentos where upper(complemento) like upper('%" + strCampo1 + "%')";    
-         retrieveData(); 
-         //---------------------------------------
-         //strConsultaSQL = "";
-*/         
-
-      }
-    };
-    SwingUtilities.invokeLater(updater);
-  }
-
-
-
-  //====================================================
-
-//............................................
-
-  //Overridden so we can exit when window is closed
-  protected void processWindowEvent(WindowEvent e) 
-  {
-    super.processWindowEvent(e);
-    if (e.getID() == WindowEvent.WINDOW_CLOSING) 
-    {
-      System.exit(0);
-    }
-  }
-
-
-  //............................................
-
-  public void retrieveData()
-  {
-     Runnable updater = new Runnable()
-     {
-       public void run()
-       {
-
-         if(strConsultaSQL.equals("") == true)
-         {   
-           strConsultaSQL = "SELECT * from lancamentos";
-         }
-
-         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-         try
-         {
-           //m_data.retrieveDataLTD(strConsultaSQL, conn);
-           m_data.retrieveDataPCLTD(strConsultaSQL, conn);
-         }
-         catch(Exception ex)
-         {
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Error retrieving data: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-         }
-
-         setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-         m_title.setText(m_data.getTitle());
-         m_table.tableChanged(new TableModelEvent(m_data));
-
-       }
-
-     };
-  
-     SwingUtilities.invokeLater(updater);
-
-   }
-   //------------------------------------------------
-
-  //-------------------- Main -----------------------
-  public static void main(String argv[])
-  {
-    try 
-    {
-      UIManager.setLookAndFeel("javax.swing.plaf.metal.MetalLookAndFeel");
-    }
-    catch(Exception e) 
-    {
-    }
-    //........................................
-    final JFrame f = new JFrame("Test SimpleConfirmDialog");
-    f.addWindowListener(new WindowAdapter() 
-    {
-      public void windowClosing(WindowEvent evt) 
-      {
-        System.exit(0);
-      }
-    });
-    JButton button = new JButton("Press for dialog");
-    f.getContentPane().add(button, BorderLayout.CENTER);
-    final Connection con = null;
-
-    button.addActionListener(new java.awt.event.ActionListener() 
-    {
-       public void actionPerformed(ActionEvent evt) 
-       {
-          ConsultarLancamentosGui d = new ConsultarLancamentosGui(f, "Consultar Lancamentos",
-                                  "Versao JDialog", con); //"Teste");  
-       }
-    });
-     f.pack();
-     f.setVisible(true);
-    //.........................................
-
-
-    //ConsultarLancamentosGui frame = new ConsultarLancamentosGui(); //linha);
-    //frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-    //frame.setVisible(true);
-  }
-  //--------------------------------------
-  //==================================================================
-
-  class MyOwnFocusTraversalPolicy extends FocusTraversalPolicy 
-  { 
-       public Component getComponentAfter(Container focusCycleRoot, Component aComponent) 
-       {
-         if(aComponent.equals(jtxfCampoUm))
-         {
-           return jtxfCampoDois;
-         }
-         else if (aComponent.equals(jtxfCampoDois)) 
-         { 
-           return jtxfCampoTres; 
-         } 
-         else if (aComponent.equals(jtxfCampoTres)) 
-         { 
-           return ConsultarLancamentosGui.this;  
-         } 
-         else if (aComponent.equals(jtxfSaldoInicial)                 ||
-                  aComponent.equals(jtxfDebitos)                      ||
-                  aComponent.equals(jtxfCreditos)                     ||
-                  aComponent.equals(jtxfSaldoFinal)                   ||
-                  aComponent.equals(jtaTextoSQL)                      ||
-                  aComponent.equals(jbtnAnterior)                     ||
-                  aComponent.equals(jbtnSeguinte)                     ||
-                  aComponent.equals(jbtnInicio)                       ||
-                  aComponent.equals(jbtnFim)                          ||
-                  aComponent.equals(jbtnSaldoDeUmaConta)              ||
-                  aComponent.equals(jbtnExecutarSQL)                  ||
-                  aComponent.equals(jbtnVoltar)                       ||
-                  aComponent.equals(jbtnSaldoDeUmPeriodo)             ||
-                  aComponent.equals(jbtnSaldoDeUmaData)               ||
-                  aComponent.equals(jbtnSomatorioDeLancamentos)       ||
-                  aComponent.equals(jbtnSomaDeLancamentosMultiplos)   ||
-                  aComponent.equals(jbtnPesquisaComplementoHistorico) )
-         {
-            return ConsultarLancamentosGui.this;
-         } 
-
-         return ConsultarLancamentosGui.this; //jtxfCodRedDebito;
-     } 
-
-     public Component getComponentBefore(Container focusCycleRoot, Component aComponent) 
-     {
-//  /jtaTextoSQL         ->ConsultarLancamentosGui.this
-
-//  .jtxfCampoUm         ->jtxfCampoDois
-//  .jtxfCampoDois       ->jtxfCampoTres
-//  .jtxfCampoTres       ->ConsultarLancamentosGui.this
-//  /jtxfSaldoInicial    ->ConsultarLancamentosGui.this    
-//  /jtxfDebitos         ->ConsultarLancamentosGui.this
-//  /jtxfCreditos        ->ConsultarLancamentosGui.this
-//  /jtxfSaldoFinal      ->ConsultarLancamentosGui.this
-
-//  .jbtnAnterior                    Page Down
-//  .jbtnSeguinte                    Page Up
-//  .jbtnInicio                      Home
-//  .jbtnFim                         End
-//  .jbtnSaldoDeUmaConta              F2
-//  .jbtnVoltar                       F4 
-//  .jbtnSaldoDeUmPeriodo             F5
-//  .jbtnSaldoDeUmaData               F6
-
-//  .jbtnSomatorioDeLancamentos       Alt+L
-//  .jbtnSomaDeLancamentosMultiplos   Alt+M
-//  .jbtnPesquisaComplementoHistorico Alt+C
-//  .jbtnExecutarSQL                  Alt+S
-
-         if(aComponent.equals(jtxfCampoUm))
-         {
-           return ConsultarLancamentosGui.this;  
-         }
-         else if (aComponent.equals(jtxfCampoDois)) 
-         { 
-           return jtxfCampoUm; 
-         } 
-         else if (aComponent.equals(jtxfCampoTres)) 
-         { 
-           return jtxfCampoDois; 
-         } 
-         else if (aComponent.equals(jtxfSaldoInicial)                 ||
-                  aComponent.equals(jtxfDebitos)                      ||
-                  aComponent.equals(jtxfCreditos)                     ||
-                  aComponent.equals(jtxfSaldoFinal)                   ||
-                  aComponent.equals(jtaTextoSQL)                      ||
-                  aComponent.equals(jbtnAnterior)                     ||
-                  aComponent.equals(jbtnSeguinte)                     ||
-                  aComponent.equals(jbtnInicio)                       ||
-                  aComponent.equals(jbtnFim)                          ||
-                  aComponent.equals(jbtnSaldoDeUmaConta)              ||
-                  aComponent.equals(jbtnExecutarSQL)                  ||
-                  aComponent.equals(jbtnVoltar)                       ||
-                  aComponent.equals(jbtnSaldoDeUmPeriodo)             ||
-                  aComponent.equals(jbtnSaldoDeUmaData)               ||
-                  aComponent.equals(jbtnSaldoDeUmaData)               ||
-                  aComponent.equals(jbtnSomatorioDeLancamentos)       ||
-                  aComponent.equals(jbtnSomaDeLancamentosMultiplos)   ||
-                  aComponent.equals(jbtnPesquisaComplementoHistorico) )
-         {
-            return ConsultarLancamentosGui.this;
-         } 
-
-         return ConsultarLancamentosGui.this; //jtxfCodRedDebito;
-     }
-     public Component getDefaultComponent(Container focusCycleRoot) 
-     {
-        return ConsultarLancamentosGui.this;
-     } 
-     public Component getLastComponent(Container focusCycleRoot) 
-     {
-       return jtxfCampoTres;
-     }
-
-     public Component getFirstComponent(Container focusCycleRoot) 
-     { 
-       return jtxfCampoUm; 
-     }
-
-   }
-
-
-  //=================================================
-
-
-
-// VK_END       jbtnFim             fim()
-// VK_PAGE_UP   jbtnSeguinte        seguinte()
-// VK_HOME      jbtnInicio          inicio()
-// VK_PAGE_DOWN jbtnAnterior        anterior()
-// VK_F4        jbtnVoltar          voltar()
-// VK_F8        jbtnGravar          gravarLancamento()
-// VK_F7        jbtnCancelar        cancelarLancamento()
-// VK_F9        jbtnExcluir         excluirLancamento()
-// VK_F6        jbtnAlterar         alterarLancamento()
-// VK_F5        jbtnIncluir         incluirLancamento()
-// VK_F3        jbtnAchar           Achar() 
-// VK_F2        jbtnConsultarConta  consultarContas()
-
-//  .jbtnAnterior                    Page Down
-//  .jbtnSeguinte                    Page Up
-//  .jbtnInicio                      Home
-//  .jbtnFim                         End
-//  ..jbtnSaldoDeUmaConta              F2
-//  ..jbtnExecutarSQL                  F3
-//  ..jbtnVoltar                       F4 
-//  ..jbtnSaldoDeUmPeriodo             F5
-//  .jbtnSaldoDeUmaData               F6
-
-
-
-  private class KeyHandler implements KeyListener
-  {
-    public void keyPressed(KeyEvent event)
-    {
-      int keyCode = event.getKeyCode();
-      if(       keyCode == KeyEvent.VK_F2)      {saldoDeUmaConta()  ; }   
-      //else if(keyCode == KeyEvent.VK_F3)       {executarSQL()      ; }
-      else if(keyCode == KeyEvent.VK_F4)        {voltar()           ; }
-      //else if( keyCode == KeyEvent.VK_F5)       {saldoDeUmPeriodo() ; }
-      else if(keyCode == KeyEvent.VK_F12)       {jtxfCampoUm.requestFocus();}
-      else if(keyCode == KeyEvent.VK_PAGE_UP)   {seguinte()   ; }
-      else if(keyCode == KeyEvent.VK_PAGE_DOWN) {anterior()   ; }
-      else if(keyCode == KeyEvent.VK_HOME)      {inicio()     ; }
-      else if(keyCode == KeyEvent.VK_END)       {fim()        ; }
-    }
-    public void keyReleased(KeyEvent event)
-    {
     }
 
-    public void keyTyped(KeyEvent event)
-    {
-       //JOptionPane.showMessageDialog(null,"Algo est� sendo preenchido " );
+    // ==================== Carga de Dados ====================
+
+    private void carregarTodosLancamentos() {
+        strConsultaSQL = LancamentosTableData.SQL_PADRAO;
+        carregarConsulta(LancamentosTableData.SQL_PADRAO);
     }
 
-  } //Fim class KeyHandler
-
-  //-------------------------------------------------------------------
-  public void fim()
-  {
-            intPosicao = m_data.getRowCount() - 1;
-            m_data.getPosicaoAt(intPosicao);
-            //JButton button = (JButton)evt.getSource();
-            int index = intPosicao; 
-            m_table.changeSelection(intPosicao , 0, false, false);
-  }
-  //-------------------------------------------------------------------
-  public void inicio()
-  {
-            intPosicao = 0;
-            m_data.getPosicaoAt(intPosicao);
-            //JButton button = (JButton)evt.getSource();
-            int index = intPosicao; 
-            m_table.changeSelection(intPosicao , 0, false, false);
-  }
-  //-------------------------------------------------------------------
-  public void anterior()
-  {
-            intPosicao = intPosicao - 1;
-            if(intPosicao < 0) {intPosicao = 0;}
-            m_data.getPosicaoAt(intPosicao);
-            //JButton button = (JButton)evt.getSource();
-            int index = intPosicao; 
-            m_table.changeSelection(intPosicao , 0, false, false);
-  }
-  //-------------------------------------------------------------------
-  public void seguinte()
-  {
-             intPosicao = intPosicao + 1;
-             if(intPosicao >= m_data.getRowCount() ) {intPosicao = m_data.getRowCount() - 1;}
-             m_data.getPosicaoAt(intPosicao);
-             //JButton button = (JButton)evt.getSource();
-             int index = intPosicao; 
-             m_table.changeSelection(intPosicao , // int�rowIndex, 
-                                   0,             // int�columnIndex,
-                                   false,         // boolean�toggle,
-                                   false);        // boolean�extend)
-  }
-  //-------------------------------------------------------------------
-  public void voltar()
-  {
-        dispose();  //System.exit(0);
-  }
-  //-------------------------------------------------------------------
-  //  jbtnSaldoDeUmaConta              F2
-  public void saldoDeUmaConta()
-  {
-
-         int    intErro        = 0;
-         double dblSomaDebitoIni  = 0;
-         double dblSomaCreditoIni = 0;
-         double dblSomaDebitoMov  = 0;
-         double dblSomaCreditoMov = 0;
-         double dblSaldoFinal     = 0;
-
-         String strCampo1      = "";
-         String strCampo2      = "";
-         String strCampo3      = "";
-
-         jtxfSaldoInicial.setText("");
-         jtxfDebitos.setText("");
-         jtxfCreditos.setText("");
-         jtxfSaldoFinal.setText("");
-
-         //jtxfCampoUm.setText("");
-         //jtxfCampoDois.setText("");
-         //jtxfCampoTres.setText("");
-
-         ULancamentos lancamentos = new ULancamentos(conn );
-         UCalamGeral  calamgeral  = new UCalamGeral();
-
-     //===========================================================  
-        String strContaAConsultar = "";
-        strContaAConsultar = jtxfCampoUm.getText(); //jtxfCampoUm.getText();
-        strContaAConsultar = strContaAConsultar.trim();
-
-        intErro    = 0;
-        String strMascara = ""; 
-
-        //UCalamGeral  calamgeral    = new UCalamGeral();        
-        UPlanoContas planodecontas = new UPlanoContas();
-        UParamVar    paramvar      = new UParamVar();
-
-        if(strContaAConsultar.trim().equals(""))
-        {
-           JOptionPane.showMessageDialog(null, "Digite o C�digo Reduzido ou Cont�bil \nda Conta a Consultar\n(de 1 a 9 s� Codigo Reduzido)" , "Error", JOptionPane.ERROR_MESSAGE);          
-           return;
-        }        
-        if(calamgeral.verSeSoTemNumeroOuPonto(strContaAConsultar.trim()) == true) 
-        {
+    private void carregarConsulta(String sql, Object... parametros) {
+        setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+        try {
+            if (parametros != null && parametros.length > 0) {
+                m_data.retrieveDataComParametros(sql, parametros);
+            } else {
+                m_data.retrieveDataPCLTD(sql);
+            }
+            m_title.setText(m_data.getTitle());
+            jlblResultado.setText("Resultado: " + m_data.getRowCount() + " registro(s)");
+            if (m_data.getRowCount() > 0) {
+                selecionarLinha(0);
+            } else {
+                intPosicao = 0;
+            }
+        } catch (SQLException ex) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Erro ao consultar lançamentos no banco H2:\n" + ex.getMessage(),
+                    "Erro de Consulta",
+                    JOptionPane.ERROR_MESSAGE);
+        } finally {
+            setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
         }
-        else
-        {
-           JOptionPane.showMessageDialog(null, "O C�digo da Conta a Consultar s�\n pode ter digitos de 0 a 9 e o ponto" , "Error", JOptionPane.ERROR_MESSAGE);          
-           return;
-        }        
-
-        if(calamgeral.verSeStringSoTemNumeros(strContaAConsultar) == false)
-        {
-           //JOptionPane.showMessageDialog(ConsultarContasGui.this, "Digite o C�digo Reduzido da Conta a consultar", "Erro", JOptionPane.ERROR_MESSAGE);           
-           //return;
-
-           strMascara = paramvar.obterMascara(conn);
-           intErro = paramvar.batimentoContraMascara(strContaAConsultar, strMascara);
-           if(intErro > 0)
-           {
-              JOptionPane.showMessageDialog(null, calamgeral.textoDeErro(intErro) , "Error", JOptionPane.ERROR_MESSAGE);          
-              return;
-           }
-
-           intErro = planodecontas.verificarSeContaEAnalitica(conn, strContaAConsultar);
-           if(intErro < 1)
-           {
-              int intErro2 = intErro * -1;
-              if(intErro2 > 0)
-              {
-                JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);           
-                return;
-              }  
-              else
-              {
-                JOptionPane.showMessageDialog(null, "Ein ganz komischer Fehler " + intErro , "Error", JOptionPane.ERROR_MESSAGE);          
-                return;
-              }
-           }
-           else
-           {
-             strContaAConsultar = String.valueOf(intErro);
-             jtxfCampoUm.setText(strContaAConsultar);
-           }  
-           //JOptionPane.showMessageDialog(ConsultarContasGui.this, strContaAConsultar, "Erro", JOptionPane.ERROR_MESSAGE);           
-           //return;
-        }
-        //------------- Ver se Codigo Reduzido existe -----------
-        //public int    verificarSeCodigoReduzidoExiste(Connection con, int intCodigoReduzido)
-        intErro = calamgeral.conferirNumeroInteiro(strContaAConsultar.trim());        
-        if(intErro > 0)
-        {
-           JOptionPane.showMessageDialog(null, "Codigo Reduzido da Conta - " + calamgeral.textoDeErro(intErro) , "Error", JOptionPane.ERROR_MESSAGE);          
-           return;
-        }
-        int intContaAconsultar = 0;
-        intContaAconsultar = Integer.parseInt(strContaAConsultar.trim());
-        intErro = planodecontas.verificarSeCodigoReduzidoExiste(conn, intContaAconsultar);
-        if(intErro > 0)
-        {
-           JOptionPane.showMessageDialog(null, "Codigo Reduzido da Conta - " + calamgeral.textoDeErro(intErro) , "Error", JOptionPane.ERROR_MESSAGE);          
-           return;
-        }
-     //===========================================================
-
-     //SALDO INICIAL
-         //------------ Saldo Inicial somar debitos
-         strCampo1 = jtxfCampoUm.getText();
-         strCampo1 = strCampo1.trim();
-         
-         //if(calamgeral.verSeStringSoTemNumeros(strCampo1) == false)
-         //{
-         //  JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Campo 1: Digite um n�mero", "Erro", JOptionPane.ERROR_MESSAGE);           
-         //  return;
-         //}
-     //===========================================================  
-        strContaAConsultar = "";
-        strContaAConsultar = jtxfCampoUm.getText();
-        strContaAConsultar = strContaAConsultar.trim();
-
-        if(calamgeral.verSeSoTemNumeroOuPonto(strCampo1.trim()) == true) 
-        {
-        }
-        else
-        {
-           JOptionPane.showMessageDialog(null, "O C�digo da Conta a Consultar s�\n pode ter digitos de 0 a 9 e o ponto" , "Error", JOptionPane.ERROR_MESSAGE);          
-           return;
-        }        
-
-        if(calamgeral.verSeStringSoTemNumeros(strCampo1) == false)
-        {
-           //JOptionPane.showMessageDialog(ConsultarContasGui.this, "Digite o C�digo Reduzido da Conta a consultar", "Erro", JOptionPane.ERROR_MESSAGE);           
-           //return;
-
-           strMascara = paramvar.obterMascara(conn);
-           intErro = paramvar.batimentoContraMascara(strCampo1, strMascara);
-           if(intErro > 0)
-           {
-              JOptionPane.showMessageDialog(null, calamgeral.textoDeErro(intErro) , "Error", JOptionPane.ERROR_MESSAGE);          
-              return;
-           }
-
-           intErro = planodecontas.verificarSeContaEAnalitica(conn, strCampo1);
-           if(intErro < 1)
-           {
-              int intErro2 = intErro * -1;
-              if(intErro2 > 0)
-              {
-                JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);           
-                return;
-              }  
-              else
-              {
-                JOptionPane.showMessageDialog(null, "Ein ganz komischer Fehler " + intErro , "Error", JOptionPane.ERROR_MESSAGE);          
-                return;
-              }
-           }
-           else
-           {
-             strContaAConsultar = String.valueOf(intErro);
-             jtxfCampoUm.setText(strCampo1);
-           }  
-           //JOptionPane.showMessageDialog(ConsultarContasGui.this, strContaAConsultar, "Erro", JOptionPane.ERROR_MESSAGE);           
-           //return;
-        }
-        //------------- Ver se Codigo Reduzido existe -----------
-        intErro = calamgeral.conferirNumeroInteiro(strCampo1.trim());        
-        if(intErro > 0)
-        {
-           JOptionPane.showMessageDialog(null, "Codigo Reduzido da Conta - " + calamgeral.textoDeErro(intErro) , "Error", JOptionPane.ERROR_MESSAGE);          
-           return;
-        }
-
-        intContaAconsultar = 0;
-        intContaAconsultar = Integer.parseInt(strCampo1.trim());
-        intErro = planodecontas.verificarSeCodigoReduzidoExiste(conn, intContaAconsultar);
-        if(intErro > 0)
-        {
-           JOptionPane.showMessageDialog(null, "Codigo Reduzido da Conta - " + calamgeral.textoDeErro(intErro) , "Error", JOptionPane.ERROR_MESSAGE);          
-           return;
-        }
-
-
-     //===========================================================
-
-
-
-         strCampo2 = jtxfCampoDois.getText();
-         strCampo2 = strCampo2.trim();
-         
-         strCampo3 = jtxfCampoTres.getText();
-         strCampo3 = strCampo3.trim();
-        
-  //Data converter para dd.mm.aaaa
-
-         strCampo2 = calamgeral.ajeitarData(strCampo2);
-         intErro   = calamgeral.conferirFormatoDeData(strCampo2);
-         if(intErro > 0)
-         {
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Campo 2: " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-
-         strCampo3 = calamgeral.ajeitarData(strCampo3);
-         intErro   = calamgeral.conferirFormatoDeData(strCampo3);
-         if(intErro > 0)
-         {
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Campo 3: " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-
-         intErro = calamgeral.verificarSeDataEmOrdemCrescente(strCampo2,strCampo3);
-         if(intErro > 0)
-         {
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Datas invertidas: " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-
-     //SALDO INICIAL
-         strConsultaSQL      = "Select sum(valordebito) from lancamentos where (debitoreduzido = " + strCampo1 + ") and datalancam < '" +  strCampo2 + "'";  
-         dblSomaDebitoIni    = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         //jtxfDebitos.setText(new Double(dblSomaDebito).toString());
-
-         NumberFormat nf = NumberFormat.getInstance();
-         //------------ Saldo Inicial somar creditos
-         strConsultaSQL      = "Select sum(valorcredito) from lancamentos where  ( creditoreduzido = " + strCampo1  + ") and datalancam < '" +  strCampo2 + "'";  
-         dblSomaCreditoIni   = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         jtxfSaldoInicial.setText(nf.format(dblSomaDebitoIni - dblSomaCreditoIni)); //new Double(dblSomaDebitoIni - dblSomaCreditoIni).toString());
-
-     //MOVIMENTO DO PERIODO
-         strConsultaSQL      = "Select sum(valordebito) from lancamentos where  (debitoreduzido = " + strCampo1 + ") and datalancam between  '" +  strCampo2 + "' and  '" +  strCampo3 + "'";  
-         dblSomaDebitoMov    = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         jtxfDebitos.setText(nf.format(dblSomaDebitoMov)); //new Double(dblSomaDebitoMov).toString());
-
-         //------------ Saldo Inicial somar creditos
-         strConsultaSQL      = "Select sum(valorcredito) from lancamentos where  (creditoreduzido = " + strCampo1  + ") and datalancam between  '" +  strCampo2 + "' and  '" +  strCampo3 + "'";    
-         dblSomaCreditoMov   = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         jtxfCreditos.setText(nf.format(dblSomaCreditoMov)); //new Double(dblSomaCreditoMov).toString());
-
-     //SALDO FINAL
-         //-----------  diferen�a entre somas
-         dblSaldoFinal = dblSomaDebitoIni -  dblSomaCreditoIni + dblSomaDebitoMov - dblSomaCreditoMov;
-         jtxfSaldoFinal.setText(nf.format(dblSaldoFinal)); //new Double(dblSaldoFinal).toString());
-
-         //------------ preencher Jtable
-         strConsultaSQL = "Select * from lancamentos where  (debitoreduzido = " + strCampo1 + " or creditoreduzido = " + strCampo1  + ") and datalancam between  '" +  strCampo2 + "' and  '" +  strCampo3 + "'";
-         retrieveData(); 
-         //---------------------------------------
-         //strConsultaSQL = "";
-
-         jtxfCampoDois.setText(strCampo2); 
-         jtxfCampoTres.setText(strCampo3);
-
-  }
-  //-------------------------------------------------------------------
-  //  jbtnExecutarSQL                  F3
-/*
-  public void executarSQL()
-  {
-
-        int intLen = 0;
-        String strTextoSQL = "";
-        strTextoSQL = jtaTextoSQL.getText();     
-        strTextoSQL = strTextoSQL.trim();   
-        intLen = strTextoSQL.length();
-        String strOtherString = "";
-        strOtherString = "SUM"; 
-
-        UCalamGeral calamgeral = new UCalamGeral(); 
-
-        if(strTextoSQL.equals("") == true)
-        {  
-         JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Digite a Consulta SQL no campo pr�prio", "Erro", JOptionPane.ERROR_MESSAGE);           
-          return;
-        }
-        //..................................... select sum(
-        if(calamgeral.verSeContemSubstring(strTextoSQL, strOtherString) == true)
-        {
-          JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "O operador " + strOtherString + " n�o � permitido", "Erro", JOptionPane.ERROR_MESSAGE);           
-          return;
-        }
-        //..................................... select count(
-        strOtherString = "COUNT";
-        if(calamgeral.verSeContemSubstring(strTextoSQL, strOtherString) == true)
-        {
-          JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "O operador " + strOtherString + " n�o � permitido", "Erro", JOptionPane.ERROR_MESSAGE);           
-          return;
-        }
-
-        //.....................................
-        strConsultaSQL = strTextoSQL;
-        //m_table.setModel(null); // d� erro
-        retrieveData(); 
-  }
-*/
-  //-------------------------------------------------------------------
-/*
-  //  jbtnSaldoDeUmPeriodo             F5
-  public void saldoDeUmPeriodo()
-  {
-
-  }
-*/
-  //-------------------------------------------------------------------
-  //  btnSaldoDeUmaData               F6
-/*
-  public void saldoDeUmaData()
-  {
-
-  }
-  //-------------------------------------------------------------------
-*/
-  //====================== Alt + Tecla ==============
-  //  jbtnExecutarSQL                  Alt+S
-  public class ExecutarSQL extends AbstractAction  
-  {
-    public ExecutarSQL() 
-    {
-      putValue(NAME, "Executar SQL");
-      putValue(MNEMONIC_KEY, new Integer(KeyEvent.VK_S));
     }
-    public void actionPerformed(ActionEvent ae) 
-    {
-        int intLen = 0;
-        String strTextoSQL = "";
-        strTextoSQL = jtaTextoSQL.getText();     
-        strTextoSQL = strTextoSQL.trim();   
-        intLen = strTextoSQL.length();
-        String strOtherString = "";
-        strOtherString = "SUM"; 
 
-        UCalamGeral calamgeral = new UCalamGeral(); 
+    public void retrieveData() {
+        String sql = (strConsultaSQL == null || strConsultaSQL.isBlank())
+                ? LancamentosTableData.SQL_PADRAO
+                : strConsultaSQL;
+        carregarConsulta(sql);
+    }
 
-        if(strTextoSQL.equals("") == true)
-        {  
-         JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Digite a Consulta SQL no campo pr�prio", "Erro", JOptionPane.ERROR_MESSAGE);           
-          return;
+    private BigDecimal somarBigDecimal(String sql, Object... parametros) throws SQLException {
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                throw new SQLException("Não foi possível conectar ao banco H2.");
+            }
+            conn.setReadOnly(true);
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                if (parametros != null) {
+                    for (int i = 0; i < parametros.length; i++) {
+                        Object p = parametros[i];
+                        if (p instanceof Integer val) {
+                            ps.setInt(i + 1, val);
+                        } else if (p instanceof Long val) {
+                            ps.setLong(i + 1, val);
+                        } else {
+                            ps.setString(i + 1, p == null ? "" : p.toString());
+                        }
+                    }
+                }
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        BigDecimal bd = rs.getBigDecimal(1);
+                        return bd == null ? ZERO_MOEDA : bd.setScale(2, RoundingMode.HALF_UP);
+                    }
+                }
+            }
         }
-        //..................................... select sum(
-        if(calamgeral.verSeContemSubstring(strTextoSQL, strOtherString) == true)
-        {
-          JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "O operador " + strOtherString + " n�o � permitido", "Erro", JOptionPane.ERROR_MESSAGE);           
-          return;
-        }
-        //..................................... select count(
-        strOtherString = "COUNT";
-        if(calamgeral.verSeContemSubstring(strTextoSQL, strOtherString) == true)
-        {
-          JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "O operador " + strOtherString + " n�o � permitido", "Erro", JOptionPane.ERROR_MESSAGE);           
-          return;
-        }
+        return ZERO_MOEDA;
+    }
 
-        //.....................................
-        strConsultaSQL = strTextoSQL;
-        retrieveData(); 
-
-        jtxfCampoUm.setText("");
-        jtxfCampoDois.setText("");
-        jtxfCampoTres.setText("");
+    private void limparTotais() {
         jtxfSaldoInicial.setText("");
         jtxfDebitos.setText("");
         jtxfCreditos.setText("");
         jtxfSaldoFinal.setText("");
     }
-  }
-  //------------------------------------------------
-  //  jbtnSomatorioDeLancamentos       Alt+L
-  public class SomatorioDeLancamentos extends AbstractAction            
-  {
-    public SomatorioDeLancamentos() 
-    {
-      putValue(NAME, "Somat�rio de Lan�amentos");
-      putValue(MNEMONIC_KEY, new Integer(KeyEvent.VK_L));
-    }
-    public void actionPerformed(ActionEvent ae) 
-    {
-         int    intErro        = 0;
-         double dblSomaDebitoIni  = 0;
-         double dblSomaCreditoIni = 0;
-         double dblSomaDebitoMov  = 0;
-         double dblSomaCreditoMov = 0;
-         double dblSaldoFinal     = 0;
 
-         String strCampo1      = "";
-         String strCampo2      = "";
-         String strCampo3      = "";
+    // ==================== Navegação e Voltar ====================
 
-         jtxfSaldoInicial.setText("");
-         jtxfDebitos.setText("");
-         jtxfCreditos.setText("");
-         jtxfSaldoFinal.setText("");
-
-         jtxfCampoTres.setText("");
-
-         ULancamentos lancamentos = new ULancamentos(conn );
-         UCalamGeral  calamgeral  = new UCalamGeral();
-
-     //SALDO INICIAL
-         //------------ Saldo Inicial somar debitos
-         strCampo1 = jtxfCampoUm.getText();
-         strCampo1 = strCampo1.trim();
-
-         if(strCampo1.equals("") == true)
-         {  
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Soma de Lan�amentos: Digite o C�digo Reduzido no Campo 1", "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-
-         strCampo2 = jtxfCampoDois.getText();
-         strCampo2 = strCampo2.trim();
-
-         if(strCampo2.equals("") == true)
-         {  
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Soma de Lan�amentos: Digite o C�digo Reduzido no Campo 2", "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-
-
-         intErro  = calamgeral.conferirNumeroInteiro(strCampo1);      
-         if(intErro > 0)
-         {
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Campo 1: " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-
-         intErro  = calamgeral.conferirNumeroInteiro(strCampo2);      
-         if(intErro > 0)
-         {
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Campo 2: " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-
-         strConsultaSQL      = "Select sum(valordebito) from lancamentos where clave < " +  strCampo1;  
-         dblSomaDebitoIni    = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         //jtxfDebitos.setText(new Double(dblSomaDebito).toString());
-
-         NumberFormat nf = NumberFormat.getInstance();
-         //------------ Saldo Inicial somar creditos
-         strConsultaSQL      = "Select sum(valorcredito) from lancamentos where clave < " +  strCampo1;  
-         dblSomaCreditoIni   = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         jtxfSaldoInicial.setText(nf.format(dblSomaDebitoIni - dblSomaCreditoIni)); //new Double(dblSomaDebitoIni - dblSomaCreditoIni).toString());
-
-     //MOVIMENTO DO PERIODO
-         strConsultaSQL      = "Select sum(valordebito) from lancamentos where clave >= " +  strCampo1 + " and clave <= " +  strCampo2;  
-         dblSomaDebitoMov    = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         jtxfDebitos.setText(nf.format(dblSomaDebitoMov)); //new Double(dblSomaDebitoMov).toString());
-
-         //------------ Saldo Inicial somar creditos
-         strConsultaSQL      = "Select sum(valorcredito) from lancamentos where clave >= " +  strCampo1 + " and clave <= " +  strCampo2;    
-         dblSomaCreditoMov   = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         jtxfCreditos.setText(nf.format(dblSomaCreditoMov)); //new Double(dblSomaCreditoMov).toString());
-
-
-     //SALDO FINAL
-         //-----------  diferen�a entre somas
-         dblSaldoFinal = dblSomaDebitoIni -  dblSomaCreditoIni + dblSomaDebitoMov - dblSomaCreditoMov;
-         jtxfSaldoFinal.setText(nf.format(dblSaldoFinal)); //new Double(dblSaldoFinal).toString());
-
-         //------------ preencher Jtable
-         strConsultaSQL = "Select * from lancamentos where clave >= " +  strCampo1 + " and clave <= " +  strCampo2;    
-         retrieveData(); 
-         //---------------------------------------
-         //strConsultaSQL = "";
-
-    }
-  }
-  //-------------------------------------------------
-  //  jbtnSomaDeLancamentosMultiplos   Alt+M
-  public class SomaDeLancamentosMultiplos extends AbstractAction 
-  {
-    public SomaDeLancamentosMultiplos() 
-    {
-      putValue(NAME, "Soma de Lan�am. M�ltiplos");
-      putValue(MNEMONIC_KEY, new Integer(KeyEvent.VK_M));
-    }
-    public void actionPerformed(ActionEvent ae) 
-    {
-         int    intErro        = 0;
-         double dblSomaDebito  = 0;
-         double dblSomaCredito = 0;
-         String strCampo       = "";
-
-         jtxfSaldoInicial.setText("");
-         jtxfDebitos.setText("");
-         jtxfCreditos.setText("");
-         jtxfSaldoFinal.setText("");
-
-         jtxfCampoDois.setText("");
-         jtxfCampoTres.setText("");
-
-
-         ULancamentos lancamentos = new ULancamentos(conn );
-         UCalamGeral  calamgeral  = new UCalamGeral();
-
-         //------------ somar debitos
-         strCampo = jtxfCampoUm.getText();
-         strCampo = strCampo.trim();
-
-         if(strCampo.equals("") == true)
-         {  
-          JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Lan�amento M�ltiplo: Digite o C�digo Reduzido no Campo 1", "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-      
-
-         intErro  = calamgeral.conferirNumeroInteiro(strCampo);      
-         if(intErro > 0)
-         {
-           jtxfSaldoInicial.setText("");
-           jtxfDebitos.setText("");
-           jtxfCreditos.setText("");
-           jtxfSaldoFinal.setText("");
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Lan�amento M�ltiplo: " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-         NumberFormat nf = NumberFormat.getInstance();
-
-         strConsultaSQL = "Select sum(valordebito) from lancamentos where naoprimeiraformula = " +  strCampo;  
-         dblSomaDebito   = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         jtxfDebitos.setText(nf.format(dblSomaDebito)); //new Double(dblSomaDebito).toString());
-
-         //------------ somar creditos
-         strConsultaSQL = "Select sum(valorcredito) from lancamentos where naoprimeiraformula = " +  strCampo;  
-         dblSomaCredito   = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         jtxfCreditos.setText(nf.format(dblSomaCredito)); //new Double(dblSomaCredito).toString());
-         //-----------  diferen�a entre somas
-         jtxfSaldoFinal.setText(nf.format(dblSomaDebito - dblSomaCredito)); //new Double(dblSomaDebito - dblSomaCredito).toString());
-
-         //------------ preencher Jtable
-         strConsultaSQL = "Select * from lancamentos where naoprimeiraformula = " +  strCampo;
-         retrieveData(); 
-         //---------------------------------------
-         //strConsultaSQL = "";
-    }
-  }
-  //-------------------------------------------
-  //  jbtnPesquisaComplementoHistorico Alt+C
-  public class PesquisaComplementoHistorico extends AbstractAction 
-  {
-    public PesquisaComplementoHistorico() 
-    {
-      putValue(NAME, "Complemento de Hist�rico");
-      putValue(MNEMONIC_KEY, new Integer(KeyEvent.VK_C));
-    }
-    public void actionPerformed(ActionEvent ae) 
-    {
-       String strCampo1 = jtxfCampoUm.getText();
-       strCampo1 = strCampo1.trim();
-       if(strCampo1.equals("") == true)
-       {  
-         JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Digite  no Campo 1 a Palavra que pretende \npesquisar no Complemento do Hist�rico", "Erro", JOptionPane.ERROR_MESSAGE);           
-         return;
-       } 
-       strConsultaSQL = "Select * from lancamentos where UPPER(complemento) like UPPER('%" + strCampo1 + "%')";
-       //retrieveDataPCLTD( String strConsultaSQL, Connection con)
-       retrieveData();
-       //jtxfCampoUm.setText("");
-       jtxfCampoDois.setText("");
-       jtxfCampoTres.setText("");
-       jtxfSaldoInicial.setText("");
-       jtxfDebitos.setText("");
-       jtxfCreditos.setText("");
-       jtxfSaldoFinal.setText("");
-    }
-  }
-  //-------------------------------------------
-  // Alt+D
-  public class SaldoDeUmaData extends AbstractAction
-  {
-    public SaldoDeUmaData() 
-    {
-      putValue(NAME, "Saldo de uma Data");
-      putValue(MNEMONIC_KEY, new Integer(KeyEvent.VK_D));
-    }
-    public void actionPerformed(ActionEvent ae) 
-    {
-
-/*
-  jtxfSaldoInicial
-  jtxfDebitos
-  jtxfCreditos
-  jtxfSaldoFinal
-
-  jtxfCampoUm
-  jtxfCampoDois
-  jtxfCampoTres
-
-select * from lancamentos where datalancam >= '24.07.2000' and datalancam <= '31.07.2004'
-select * from lancamentos where datalancam between  '24.07.2000' and  '31.07.2004'
-select sum(valordebito) as debito from lancamentos where datalancam between  '24.07.2000' and  '31.07.2004'
-
-   saldo inicial:
-   select sum(valordebito)  from lancamentos where datalancam < '24.07.2000'
-   select sum(valorcredito) from lancamentos where datalancam < '24.07.2000'
-
-   movimento
-   select sum(valordebito)  as debito from lancamentos where datalancam between  '24.07.2000' and  '31.07.2004'
-   select sum(valorcredito) as debito from lancamentos where datalancam between  '24.07.2000' and  '31.07.2004'
-
-*/
-         int    intErro        = 0;
-         double dblSomaDebitoIni  = 0;
-         double dblSomaCreditoIni = 0;
-         double dblSomaDebitoMov  = 0;
-         double dblSomaCreditoMov = 0;
-         double dblSaldoFinal     = 0;
-
-         String strCampo1      = "";
-         String strCampo2      = "";
-         String strCampo3      = "";
-
-         jtxfSaldoInicial.setText("");
-         jtxfDebitos.setText("");
-         jtxfCreditos.setText("");
-         jtxfSaldoFinal.setText("");
-
-         jtxfCampoUm.setText("");
-         //jtxfCampoDois.setText("");
-         //jtxfCampoTres.setText("");
-
-         ULancamentos lancamentos = new ULancamentos(conn );
-         UCalamGeral  calamgeral  = new UCalamGeral();
-
-     //SALDO INICIAL
-         //------------ Saldo Inicial somar debitos
-         //strCampo1 = jtxfCampoUm.getText();
-         //strCampo1 = strCampo1.trim();
-
-         strCampo2 = jtxfCampoDois.getText();
-         strCampo2 = strCampo2.trim();
-         
-         jtxfCampoTres.setText(strCampo2);
-         strCampo3 = jtxfCampoTres.getText();
-         strCampo3 = strCampo3.trim();
-        
-  //Data converter para dd.mm.aaaa
-
-         strCampo2 = calamgeral.ajeitarData(strCampo2);
-         intErro   = calamgeral.conferirFormatoDeData(strCampo2);
-         if(intErro > 0)
-         {
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "*** Campo 2: " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-
-         strCampo3 = calamgeral.ajeitarData(strCampo3);
-         intErro   = calamgeral.conferirFormatoDeData(strCampo3);
-         if(intErro > 0)
-         {
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Campo 3: " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-
-         strConsultaSQL      = "Select sum(valordebito) from lancamentos where datalancam < '" +  strCampo2 + "'";  
-         dblSomaDebitoIni    = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         //jtxfDebitos.setText(new Double(dblSomaDebito).toString());
-
-         NumberFormat nf = NumberFormat.getInstance();
-
-         //------------ Saldo Inicial somar creditos
-         strConsultaSQL      = "Select sum(valorcredito) from lancamentos where datalancam < '" +  strCampo2 + "'";  
-         dblSomaCreditoIni   = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         jtxfSaldoInicial.setText(nf.format(dblSomaDebitoIni - dblSomaCreditoIni)); //new Double(dblSomaDebitoIni - dblSomaCreditoIni).toString());
-
-     //MOVIMENTO DO PERIODO
-         strConsultaSQL      = "Select sum(valordebito) from lancamentos where datalancam between  '" +  strCampo2 + "' and  '" +  strCampo3 + "'";  
-         dblSomaDebitoMov    = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         jtxfDebitos.setText(nf.format(dblSomaDebitoMov)); //new Double(dblSomaDebitoMov).toString());
-
-         //------------ Saldo Inicial somar creditos
-         strConsultaSQL      = "Select sum(valorcredito) from lancamentos where datalancam between  '" +  strCampo2 + "' and  '" +  strCampo3 + "'";    
-         dblSomaCreditoMov   = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         jtxfCreditos.setText(nf.format(dblSomaCreditoMov)); //new Double(dblSomaCreditoMov).toString());
-
-
-     //SALDO FINAL
-         //-----------  diferen�a entre somas
-         dblSaldoFinal = dblSomaDebitoIni -  dblSomaCreditoIni + dblSomaDebitoMov - dblSomaCreditoMov;
-         jtxfSaldoFinal.setText(nf.format(dblSaldoFinal)); //new Double(dblSaldoFinal).toString());
-
-         //------------ preencher Jtable
-         strConsultaSQL = "Select * from lancamentos where datalancam between  '" +  strCampo2 + "' and  '" +  strCampo3 + "'";
-         retrieveData(); 
-         //---------------------------------------
-         //strConsultaSQL = "";
-
-         jtxfCampoDois.setText(strCampo2); 
-         jtxfCampoTres.setText(strCampo3);
-         
-
-    }     
-
-  } //Fim class SaldoDeUmaData()
-  //-------------------------------------------
-  // Alt+P
-  public class SaldoDeUmPeriodo extends AbstractAction
-  {
-    public SaldoDeUmPeriodo() 
-    {
-      putValue(NAME, "Saldo de um Per�odo");
-      putValue(MNEMONIC_KEY, new Integer(KeyEvent.VK_P));
-    }
-    public void actionPerformed(ActionEvent ae) 
-    {
-/*
-  jtxfSaldoInicial
-  jtxfDebitos
-  jtxfCreditos
-  jtxfSaldoFinal
-
-  jtxfCampoUm
-  jtxfCampoDois
-  jtxfCampoTres
-
-select * from lancamentos where datalancam >= '24.07.2000' and datalancam <= '31.07.2004'
-select * from lancamentos where datalancam between  '24.07.2000' and  '31.07.2004'
-select sum(valordebito) as debito from lancamentos where datalancam between  '24.07.2000' and  '31.07.2004'
-
-   saldo inicial:
-   select sum(valordebito)  from lancamentos where datalancam < '24.07.2000'
-   select sum(valorcredito) from lancamentos where datalancam < '24.07.2000'
-
-   movimento
-   select sum(valordebito)  as debito from lancamentos where datalancam between  '24.07.2000' and  '31.07.2004'
-   select sum(valorcredito) as debito from lancamentos where datalancam between  '24.07.2000' and  '31.07.2004'
-
-*/
-         int    intErro        = 0;
-         double dblSomaDebitoIni  = 0;
-         double dblSomaCreditoIni = 0;
-         double dblSomaDebitoMov  = 0;
-         double dblSomaCreditoMov = 0;
-         double dblSaldoFinal     = 0;
-
-         String strCampo1      = "";
-         String strCampo2      = "";
-         String strCampo3      = "";
-
-         jtxfSaldoInicial.setText("");
-         jtxfDebitos.setText("");
-         jtxfCreditos.setText("");
-         jtxfSaldoFinal.setText("");
-
-         jtxfCampoUm.setText("");
-         //jtxfCampoDois.setText("");
-         //jtxfCampoTres.setText("");
-
-         ULancamentos lancamentos = new ULancamentos(conn );
-         UCalamGeral  calamgeral  = new UCalamGeral();
-
-     //SALDO INICIAL
-         //------------ Saldo Inicial somar debitos
-         //strCampo1 = jtxfCampoUm.getText();
-         //strCampo1 = strCampo1.trim();
-
-         strCampo2 = jtxfCampoDois.getText(); //data inicial
-         strCampo2 = strCampo2.trim();
-         
-         strCampo3 = jtxfCampoTres.getText(); //data final
-         strCampo3 = strCampo3.trim();
-
-        
-  //Data converter para dd.mm.aaaa
-
-         strCampo2 = calamgeral.ajeitarData(strCampo2);
-         intErro   = calamgeral.conferirFormatoDeData(strCampo2);
-         if(intErro > 0)
-         {
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Campo 2: " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-
-         strCampo3 = calamgeral.ajeitarData(strCampo3);
-         intErro   = calamgeral.conferirFormatoDeData(strCampo3);
-         if(intErro > 0)
-         {
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Campo 3: " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-
-         intErro = calamgeral.verificarSeDataEmOrdemCrescente(strCampo2,strCampo3);
-         if(intErro > 0)
-         {
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Datas invertidas: " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);           
-           return;
-         }
-
-         strConsultaSQL      = "Select sum(valordebito) from lancamentos where datalancam < '" +  strCampo2 + "'";  
-         dblSomaDebitoIni    = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         //jtxfDebitos.setText(new Double(dblSomaDebito).toString());
-
-         NumberFormat nf = NumberFormat.getInstance();
-
-         //------------ Saldo Inicial somar creditos
-         strConsultaSQL      = "Select sum(valorcredito) from lancamentos where datalancam < '" +  strCampo2 + "'";  
-         dblSomaCreditoIni   = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         jtxfSaldoInicial.setText(nf.format(dblSomaDebitoIni - dblSomaCreditoIni)); //new Double(dblSomaDebitoIni - dblSomaCreditoIni).toString());
-
-     //MOVIMENTO DO PERIODO
-         strConsultaSQL      = "Select sum(valordebito) from lancamentos where datalancam between  '" +  strCampo2 + "' and  '" +  strCampo3 + "'";  
-         dblSomaDebitoMov    = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         jtxfDebitos.setText(nf.format(dblSomaDebitoMov)); //new Double(dblSomaDebitoMov).toString());
-
-         //------------ Saldo Inicial somar creditos
-         strConsultaSQL      = "Select sum(valorcredito) from lancamentos where datalancam between  '" +  strCampo2 + "' and  '" +  strCampo3 + "'";    
-         dblSomaCreditoMov   = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         jtxfCreditos.setText(nf.format(dblSomaCreditoMov)); //new Double(dblSomaCreditoMov).toString());
-
-
-     //SALDO FINAL
-         //-----------  diferen�a entre somas
-         dblSaldoFinal = dblSomaDebitoIni -  dblSomaCreditoIni + dblSomaDebitoMov - dblSomaCreditoMov;
-         jtxfSaldoFinal.setText(nf.format(dblSaldoFinal)); //new Double(dblSaldoFinal).toString());
-
-         //------------ preencher Jtable
-         strConsultaSQL = "Select * from lancamentos where datalancam between  '" +  strCampo2 + "' and  '" +  strCampo3 + "'";
-         retrieveData(); 
-         //---------------------------------------
-         //strConsultaSQL = "";
-
-         jtxfCampoDois.setText(strCampo2); 
-         jtxfCampoTres.setText(strCampo3);
-    }
-  }
-  //========================================================
-  // ConsultarPlanoDeContas  N
-  public class ConsultarPlanoDeContas extends AbstractAction  
-  {
-    public ConsultarPlanoDeContas() 
-    {
-      putValue(NAME, "Plano de Contas");
-      putValue(MNEMONIC_KEY, new Integer(KeyEvent.VK_N));
-    }
-    public void actionPerformed(ActionEvent ae) 
-    {
-      //new MostrarPlanoDeContasGui(conn);
-      new MostrarPlanoDeContasGui(ConsultarLancamentosGui.this, "Mostrar Plano de Contas", "Versao JDialog", conn);      
-    }
-  }
-  //--------------------------------------------------------
-  //ConsultarHistoricos   H
-  public class ConsultarHistoricos extends AbstractAction  
-  {
-    public ConsultarHistoricos() 
-    {
-      putValue(NAME, "Historicos");
-      putValue(MNEMONIC_KEY, new Integer(KeyEvent.VK_H));
-    }
-    public void actionPerformed(ActionEvent ae) 
-    {
-      //new MostrarHistoricosGui(conn);
-      new MostrarHistoricosGui(ConsultarLancamentosGui.this, "Mostrar Historicos", "Versao JDialog", conn);      
-    }
-  }
-  //--------------------------------------------------------
-  //SalvarConsulta       V
-  public class SalvarConsulta extends AbstractAction  
-  {
-    FileOutputStream fout;
-
-    public SalvarConsulta() 
-    {
-      putValue(NAME, "Salvar Consulta");
-      putValue(MNEMONIC_KEY, new Integer(KeyEvent.VK_V));
-    }
-    public void actionPerformed(ActionEvent ae) 
-    {
-      int    intI                = 0; 
-      String strArquivoGravacaoConsulta = "";
-      String strConstulaExportar = "";
-      int intCaractereExportar   = 0;
-      //FileOutputStream fout;
-
-      strConstulaExportar = jtaTextoSQL.getText();
-      strConstulaExportar = strConstulaExportar.trim(); 
-
-      if(strConstulaExportar.equals("") == true)
-      {  
-        JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "N�o exista Consulta SQL no campo pr�prio a salvar", "Erro", JOptionPane.ERROR_MESSAGE);           
-         return;
-      }
-      //....................................................
-/*
- *     JFileChooser chooser = new JFileChooser();
- *     ExampleFileFilter filter = new ExampleFileFilter(
- *                   new String{"gif", "jpg"}, "JPEG & GIF Images")
- *     chooser.addChoosableFileFilter(filter);
- *     chooser.showOpenDialog(this);
-
-*/
-      JFileChooser chooser = new JFileChooser();
-      //salvarConsultaFileFilter filter = new ExampleFileFilter( new String{"sql"}, "Consulta SQL")
-
-
-      //setFileFilter(FileFilter�filter)
-
-      //int status = chooser.showOpenDialog(null); //f);
-      int status = chooser.showSaveDialog(null); 
-      if(status == JFileChooser.APPROVE_OPTION)
-      {
-         File choice = chooser.getSelectedFile();
-         strArquivoGravacaoConsulta = chooser.getName(choice);
-         strArquivoGravacaoConsulta = strArquivoGravacaoConsulta.trim();
-         //JOptionPane.showMessageDialog(null,"You choose: \"" + strArquivoGravacaoConsulta + "\".", "Thanks", JOptionPane.INFORMATION_MESSAGE);
-      }
-      //....................................................
-
-      //---------------------- Abrir arquivo de saida da consulta--------------------     
-      try
-      {
-        fout = new FileOutputStream(strArquivoGravacaoConsulta); //"Historic.txt");
-      }
-      catch(FileNotFoundException e)
-      {
-        JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Erro ao abrir arquivo de saida do " + strArquivoGravacaoConsulta + ".sql", "Erro", JOptionPane.ERROR_MESSAGE);  
-      }
-
-      //----------- gravar os caracteres da consulta  ---------------------------
-      try
-      {
-        for(int intK = 0; intK < strConstulaExportar.length(); intK++)
-        {
-          intCaractereExportar = strConstulaExportar.charAt(intK);
-          fout.write(intCaractereExportar);
+    private void selecionarLinha(int novaPosicao) {
+        int total = m_data.getRowCount();
+        if (total <= 0) {
+            intPosicao = 0;
+            return;
         }
-      }         
-      catch(IOException e)
-      {
-        System.out.println("Erro de Arquivo de Saida");
-      }
-      try
-      {
-        fout.close();
-      }
-      catch(Exception e)
-      {
-        System.out.println("erro ao fechar arquivo ");
-      }
-
-
-
-
+        intPosicao = Math.max(0, Math.min(novaPosicao, total - 1));
+        m_table.setRowSelectionInterval(intPosicao, intPosicao);
+        m_table.scrollRectToVisible(m_table.getCellRect(intPosicao, 0, true));
     }
-  }
-  //--------------------------------------------------------
-  //RecuperarConsulta    U
-  public class RecuperarConsulta extends AbstractAction  
-  {
-    public RecuperarConsulta() 
-    {
-      putValue(NAME, "Recuperar Consulta");
-      putValue(MNEMONIC_KEY, new Integer(KeyEvent.VK_U));
+
+    public void inicio() {
+        selecionarLinha(0);
     }
-    public void actionPerformed(ActionEvent ae) 
-    {
-       //....................................................
-       JFileChooser chooser = new JFileChooser();
-       int    status = chooser.showOpenDialog(null);
-       int    intI = 0;
-       String strConsultaSQL = "";
-       String strArquivoGravacaoConsulta = "";
 
-       //int status = chooser.showSaveDialog(null); 
-       if(status == JFileChooser.APPROVE_OPTION)
-       {
-          File choice = chooser.getSelectedFile();
-          //JOptionPane.showMessageDialog(null,"You choose: \"" + choice + "\".", "Thanks", JOptionPane.INFORMATION_MESSAGE);
-          //---------------------------------------------
-          strArquivoGravacaoConsulta = chooser.getName(choice);
-          //------------------------------
-          try 
-          {
-            //...........................................
-            BufferedReader br = new BufferedReader(new FileReader(strArquivoGravacaoConsulta));
-            String inputLine = "";
-
-            while((inputLine = br.readLine()) != null)
-            {
-              strConsultaSQL = strConsultaSQL + inputLine;
-            } 
-            br.close();    
-            //........................................... 
-            jtaTextoSQL.setText(strConsultaSQL);
-
-          }
-          catch(FileNotFoundException e) 
-          {
-          }
-          catch(IOException e) 
-          {
-          }
-          //---------------------------------------------
-       }
-       //....................................................
+    public void anterior() {
+        selecionarLinha(intPosicao - 1);
     }
-  }
-  //--------------------------------------------------------
-  //SalvarTabela         T
-  public class SalvarTabela extends AbstractAction  
-  {
-    public SalvarTabela() 
-    {
-      putValue(NAME, "Salvar Tabela");
-      putValue(MNEMONIC_KEY, new Integer(KeyEvent.VK_T));
+
+    public void seguinte() {
+        selecionarLinha(intPosicao + 1);
     }
-    public void actionPerformed(ActionEvent ae) 
-    {
-       UCalamGeral calamgeral = new UCalamGeral();
-       ULancamAux  lancamaux  = new ULancamAux();
 
-       int intErro = 0;
-
-         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-         try
-         {
-           //.................................................
-           intErro = lancamaux.esvaziarTabelaAuxiliar(); //conn);
-           if(intErro > 0)
-           {
-             JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Esvaziar Tabela: " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);           
-             return;
-           }
-           //.................................................
-           intErro = m_data.salvarPlanilhaEmLancamAux(conn);
-           if(intErro > 0)
-           {
-             JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Salvar Tabela: " + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);           
-             return;
-           }
-
-           //JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "intErro = " + intErro, "Error", JOptionPane.ERROR_MESSAGE);            
-
-         }
-         catch(Exception ex)
-         {
-           JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Error retrieving data: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-         }
-
-         setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
+    public void fim() {
+        selecionarLinha(m_data.getRowCount() - 1);
     }
-  }
-  //--------------------------------------------------------
-  //ReiniciarTabela      R
-  public class ReiniciarTabela extends AbstractAction  
-  {
-    public ReiniciarTabela() 
-    {
-      putValue(NAME, "Reiniciar Tabela");
-      putValue(MNEMONIC_KEY, new Integer(KeyEvent.VK_R));
+
+    public void voltar() {
+        dispose();
     }
-    public void actionPerformed(ActionEvent ae) 
-    {
-       //String strCampo1 = jtxfCampoUm.getText();
-       //strCampo1 = strCampo1.trim();
-       //if(strCampo1.equals("") == true)
-       //{  
-       //  JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Digite  no Campo 1 a Palavra que pretende \npesquisar no Complemento do Hist�rico", "Erro", JOptionPane.ERROR_MESSAGE);           
-       //  return;
-       //} 
-       strConsultaSQL = "Select * from lancamentos ";
-       retrieveData();
 
-       jtxfCampoUm.setText("");
-       jtxfCampoDois.setText("");
-       jtxfCampoTres.setText("");
-       jtxfSaldoInicial.setText("");
-       jtxfDebitos.setText("");
-       jtxfCreditos.setText("");
-       jtxfSaldoFinal.setText("");
+    // ==================== Consultas Pré-Definidas ====================
 
-       jtxfCampoUm.requestFocus();
+    /**
+     * F2: Saldo de Uma Conta em um Período (aceita código reduzido ou código contábil analítico).
+     */
+    public void saldoDeUmaConta() {
+        limparTotais();
+
+        String entradaConta = jtxfCampoUm.getText().trim();
+        if (entradaConta.isEmpty()) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Informe no Campo 1 o Código Reduzido ou o Código Contábil de uma conta Analítica.",
+                    "Saldo de Uma Conta",
+                    JOptionPane.WARNING_MESSAGE);
+            jtxfCampoUm.requestFocusInWindow();
+            return;
+        }
+
+        PlanoContasDados conta = resolverContaAnalitica(entradaConta);
+        if (conta == null) {
+            jtxfCampoUm.requestFocusInWindow();
+            return;
+        }
+
+        int codRed = conta.getCODIGOREDUZIDO().intValue();
+        jtxfCampoUm.setText(String.valueOf(codRed));
+
+        String dataIni = ValidadorData.validarEConverterComPopup(this, jtxfCampoDois.getText(), "Primeira Data (Campo 2)");
+        if (dataIni == null) {
+            jtxfCampoDois.requestFocusInWindow();
+            return;
+        }
+        String dataFim = ValidadorData.validarEConverterComPopup(this, jtxfCampoTres.getText(), "Segunda Data (Campo 3)");
+        if (dataFim == null) {
+            jtxfCampoTres.requestFocusInWindow();
+            return;
+        }
+        if (!ValidadorData.isPeriodoValido(dataIni, dataFim)) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "A Primeira Data não pode ser posterior à Segunda Data.",
+                    "Período Inválido",
+                    JOptionPane.ERROR_MESSAGE);
+            jtxfCampoDois.requestFocusInWindow();
+            return;
+        }
+
+        jtxfCampoDois.setText(ValidadorData.formatarParaExibicao(dataIni));
+        jtxfCampoTres.setText(ValidadorData.formatarParaExibicao(dataFim));
+
+        try {
+            BigDecimal debIni = somarBigDecimal(
+                    "SELECT COALESCE(SUM(valordebito), 0) FROM lancamentos WHERE debitoreduzido = ? AND datalancam < ?",
+                    codRed, dataIni);
+            BigDecimal credIni = somarBigDecimal(
+                    "SELECT COALESCE(SUM(valorcredito), 0) FROM lancamentos WHERE creditoreduzido = ? AND datalancam < ?",
+                    codRed, dataIni);
+            BigDecimal saldoInicial = debIni.subtract(credIni).setScale(2, RoundingMode.HALF_UP);
+
+            BigDecimal debMov = somarBigDecimal(
+                    "SELECT COALESCE(SUM(valordebito), 0) FROM lancamentos WHERE debitoreduzido = ? AND datalancam >= ? AND datalancam <= ?",
+                    codRed, dataIni, dataFim);
+            BigDecimal credMov = somarBigDecimal(
+                    "SELECT COALESCE(SUM(valorcredito), 0) FROM lancamentos WHERE creditoreduzido = ? AND datalancam >= ? AND datalancam <= ?",
+                    codRed, dataIni, dataFim);
+            BigDecimal saldoFinal = saldoInicial.add(debMov).subtract(credMov).setScale(2, RoundingMode.HALF_UP);
+
+            jtxfSaldoInicial.setText(formatarMoedaBR(saldoInicial));
+            jtxfDebitos.setText(formatarMoedaBR(debMov));
+            jtxfCreditos.setText(formatarMoedaBR(credMov));
+            jtxfSaldoFinal.setText(formatarMoedaBR(saldoFinal));
+
+            carregarConsulta(
+                    SELECT_BASE + "WHERE (debitoreduzido = ? OR creditoreduzido = ?) "
+                            + "AND datalancam >= ? AND datalancam <= ? ORDER BY datalancam, clave",
+                    codRed, codRed, dataIni, dataFim);
+        } catch (SQLException ex) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Erro ao apurar saldo da conta:\n" + ex.getMessage(),
+                    "Erro de Consulta",
+                    JOptionPane.ERROR_MESSAGE);
+        }
     }
-  }
-  //--------------------------------------------------------
-  //PlanilhaExterna      E
-  public class PlanilhaExterna extends AbstractAction  
-  {
 
-    public PlanilhaExterna() 
-    {
-      putValue(NAME, "Planilha Externa");
-      putValue(MNEMONIC_KEY, new Integer(KeyEvent.VK_E));
-    }
-    public void actionPerformed(ActionEvent ae) 
-    {
-       String strArquivoConsultaPlanilha = "";
-       //....................................................
-       JFileChooser chooser = new JFileChooser();
-       //int status = chooser.showOpenDialog(null); //f);
-       int status = chooser.showSaveDialog(null); 
-       if(status == JFileChooser.APPROVE_OPTION)
-       {
-          File choice = chooser.getSelectedFile();
-          //JOptionPane.showMessageDialog(null,"You choose: \"" + choice + "\".", "Thanks", JOptionPane.INFORMATION_MESSAGE);
-           
-          strArquivoConsultaPlanilha = chooser.getName(choice);           
+    private PlanoContasDados resolverContaAnalitica(String entrada) {
+        if (!entrada.matches("[0-9.]+")) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "O Código da Conta deve conter apenas dígitos (0-9) e ponto (.).",
+                    "Conta Inválida",
+                    JOptionPane.ERROR_MESSAGE);
+            return null;
+        }
 
-          setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-          try
-          {
-            m_data.exportarParaPlanilha(strArquivoConsultaPlanilha);
-          }
-          catch(Exception ex)
-          {
-            JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Erro recuperando dados: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-          }
-          setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-
-
-
-       }
-       //....................................................
-    }
-  }
-  //--------------------------------------------------------
-  //========================================================
-
-  //=========================================================
-  public void ativarConexaoFirebirdLancamentos() //Connection con)
-  {
-     //int intErro = 0;
-     try
-     {
-       //...............................................
-       if(conn == null)
-       {
-         //...............................................................
-         try 
-         {
-            ConectarFirebird fireBird  = new ConectarFirebird();
-            conn = fireBird.abrirBD();
-            if(conn == null)
-            {
-              System.out.println("1. UParamVar conn igual null");
+        PlanoContasDados conta;
+        if (entrada.contains(".")) {
+            conta = uLancamentos.buscarContaPorCodigoClassificacao(entrada);
+            if (conta == null) {
+                JOptionPane.showMessageDialog(
+                        this,
+                        "Código Contábil '" + entrada + "' não encontrado no Plano de Contas.",
+                        "Conta Não Encontrada",
+                        JOptionPane.ERROR_MESSAGE);
+                return null;
             }
-            else
-            {
-              System.out.println("2. UParamVar conn NOT igual null");
+        } else {
+            int codRed;
+            try {
+                codRed = Integer.parseInt(entrada);
+                if (codRed <= 0) {
+                    throw new NumberFormatException();
+                }
+            } catch (NumberFormatException ex) {
+                JOptionPane.showMessageDialog(
+                        this,
+                        "Informe um Código Reduzido inteiro maior que zero.",
+                        "Conta Inválida",
+                        JOptionPane.ERROR_MESSAGE);
+                return null;
             }
-         }
-         catch(Exception ex) 
-         {
-           ex.printStackTrace();
-         }
-         //.............................................
-       } 
-       else
-       {
-         //System.out.println("3. UParamVar conn diferente de null");
-       }  //fim if..else
-       //......................................................
-     }  //Fim Try
-     catch(Exception ex)  //SQLException ex) //
-     {
-       System.out.println("(4) SQL Exception... 6. Erro dos Bravos -- UParamVar");
-       ex.printStackTrace();
-     }
-     //--------------------------------------------------------
+            conta = uLancamentos.buscarContaPorCodigoReduzido(codRed);
+            if (conta == null) {
+                JOptionPane.showMessageDialog(
+                        this,
+                        "Código Reduzido " + codRed + " não encontrado no Plano de Contas.",
+                        "Conta Não Encontrada",
+                        JOptionPane.ERROR_MESSAGE);
+                return null;
+            }
+        }
 
-  } //Fim ativarConexaoFirebird
-  //==================================================================
+        if (!"A".equalsIgnoreCase(conta.getTIPODECONTA())) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "A conta " + conta.getCODIGODECLASSIFICACAO() + " (" + conta.getNOMEDACONTA()
+                            + ") é do tipo '" + conta.getTIPODECONTA()
+                            + "'. Informe uma conta Analítica ('A').",
+                    "Conta Não Analítica",
+                    JOptionPane.WARNING_MESSAGE);
+            return null;
+        }
+        return conta;
+    }
 
+    private void consultarSaldoPorIntervaloDatas(String dataIni, String dataFim) {
+        try {
+            BigDecimal debIni = somarBigDecimal(
+                    "SELECT COALESCE(SUM(valordebito), 0) FROM lancamentos WHERE datalancam < ?", dataIni);
+            BigDecimal credIni = somarBigDecimal(
+                    "SELECT COALESCE(SUM(valorcredito), 0) FROM lancamentos WHERE datalancam < ?", dataIni);
+            BigDecimal saldoInicial = debIni.subtract(credIni).setScale(2, RoundingMode.HALF_UP);
 
-} //Fim class ConsultarLancamentosGui
+            BigDecimal debMov = somarBigDecimal(
+                    "SELECT COALESCE(SUM(valordebito), 0) FROM lancamentos WHERE datalancam >= ? AND datalancam <= ?",
+                    dataIni, dataFim);
+            BigDecimal credMov = somarBigDecimal(
+                    "SELECT COALESCE(SUM(valorcredito), 0) FROM lancamentos WHERE datalancam >= ? AND datalancam <= ?",
+                    dataIni, dataFim);
+            BigDecimal saldoFinal = saldoInicial.add(debMov).subtract(credMov).setScale(2, RoundingMode.HALF_UP);
+
+            jtxfSaldoInicial.setText(formatarMoedaBR(saldoInicial));
+            jtxfDebitos.setText(formatarMoedaBR(debMov));
+            jtxfCreditos.setText(formatarMoedaBR(credMov));
+            jtxfSaldoFinal.setText(formatarMoedaBR(saldoFinal));
+
+            carregarConsulta(
+                    SELECT_BASE + "WHERE datalancam >= ? AND datalancam <= ? ORDER BY datalancam, clave",
+                    dataIni, dataFim);
+        } catch (SQLException ex) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Erro ao apurar saldo do período:\n" + ex.getMessage(),
+                    "Erro de Consulta",
+                    JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    // ==================== Validação SQL Somente Leitura ====================
+
+    private static String validarSqlSomenteLeitura(String sqlOriginal) {
+        if (sqlOriginal == null || sqlOriginal.isBlank()) {
+            return "Digite uma consulta SELECT no campo SQL antes de executar.";
+        }
+        String sql = sqlOriginal.trim();
+        if (sql.contains(";")) {
+            return "O caractere ';' não é permitido (múltiplos comandos bloqueados).";
+        }
+        if (sql.contains("--") || sql.contains("/*") || sql.contains("*/")) {
+            return "Comentários SQL ('--', '/*', '*/') não são permitidos.";
+        }
+        String semLiterais = removerLiteraisTexto(sql);
+        if (semLiterais == null) {
+            return "Consulta SQL inválida: aspas simples sem fechamento.";
+        }
+        String upper = semLiterais.trim().toUpperCase(Locale.ROOT);
+        boolean iniciaSelect = PADRAO_INICIO_SELECT.matcher(upper).find();
+        boolean iniciaWith = PADRAO_INICIO_WITH.matcher(upper).find();
+        if (!iniciaSelect && !(iniciaWith && PADRAO_CONTEM_SELECT.matcher(upper).find())) {
+            return "Apenas comandos SELECT sobre a tabela 'lancamentos' são permitidos.";
+        }
+        Matcher matcher = PADRAO_IDENTIFICADOR.matcher(upper);
+        while (matcher.find()) {
+            String token = matcher.group(1);
+            if (PALAVRAS_SQL_PROIBIDAS.contains(token)) {
+                return "O operador/comando '" + token + "' não é permitido nesta consulta.";
+            }
+        }
+        return null;
+    }
+
+    private static String removerLiteraisTexto(String sql) {
+        StringBuilder sb = new StringBuilder(sql.length());
+        boolean emAspas = false;
+        int len = sql.length();
+        for (int i = 0; i < len; i++) {
+            char c = sql.charAt(i);
+            if (emAspas) {
+                if (c == '\'') {
+                    if (i + 1 < len && sql.charAt(i + 1) == '\'') {
+                        i++;
+                    } else {
+                        emAspas = false;
+                        sb.append(' ');
+                    }
+                }
+            } else {
+                if (c == '\'') {
+                    emAspas = true;
+                    sb.append(' ');
+                } else {
+                    sb.append(c);
+                }
+            }
+        }
+        return emAspas ? null : sb.toString();
+    }
+
+    private static String formatarMoedaBR(BigDecimal valor) {
+        DecimalFormatSymbols simbolos = new DecimalFormatSymbols(Locale.forLanguageTag("pt-BR"));
+        simbolos.setDecimalSeparator(',');
+        simbolos.setGroupingSeparator('.');
+        DecimalFormat df = new DecimalFormat("#,##0.00", simbolos);
+        BigDecimal bd = valor == null ? ZERO_MOEDA : valor.setScale(2, RoundingMode.HALF_UP);
+        return df.format(bd);
+    }
+
+    // ==================== Actions (Alt + Tecla) ====================
+
+    public class ExecutarSQL extends AbstractAction {
+        public ExecutarSQL() {
+            putValue(NAME, "Executar SQL");
+            putValue(MNEMONIC_KEY, KeyEvent.VK_S);
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent ae) {
+            String sql = jtaTextoSQL.getText().trim();
+            String erro = validarSqlSomenteLeitura(sql);
+            if (erro != null) {
+                JOptionPane.showMessageDialog(
+                        ConsultarLancamentosGui.this, erro, "Consulta Não Permitida", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            strConsultaSQL = sql;
+            jtxfCampoUm.setText("");
+            jtxfCampoDois.setText("");
+            jtxfCampoTres.setText("");
+            limparTotais();
+            carregarConsulta(sql);
+        }
+    }
+
+    public class SomatorioDeLancamentos extends AbstractAction {
+        public SomatorioDeLancamentos() {
+            putValue(NAME, "Somatório de Lançamentos");
+            putValue(MNEMONIC_KEY, KeyEvent.VK_L);
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent ae) {
+            limparTotais();
+            jtxfCampoTres.setText("");
+
+            String c1 = jtxfCampoUm.getText().trim();
+            String c2 = jtxfCampoDois.getText().trim();
+            if (c1.isEmpty() || c2.isEmpty()) {
+                JOptionPane.showMessageDialog(
+                        ConsultarLancamentosGui.this,
+                        "Informe a Clave Inicial no Campo 1 e a Clave Final no Campo 2.",
+                        "Somatório de Lançamentos",
+                        JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+
+            long claveIni;
+            long claveFim;
+            try {
+                claveIni = Long.parseLong(c1);
+                claveFim = Long.parseLong(c2);
+                if (claveIni <= 0 || claveFim <= 0 || claveIni > claveFim) {
+                    throw new NumberFormatException();
+                }
+            } catch (NumberFormatException ex) {
+                JOptionPane.showMessageDialog(
+                        ConsultarLancamentosGui.this,
+                        "As Claves dos Campos 1 e 2 devem ser números inteiros positivos (Clave 1 <= Clave 2).",
+                        "Claves Inválidas",
+                        JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+
+            try {
+                BigDecimal debIni = somarBigDecimal(
+                        "SELECT COALESCE(SUM(valordebito), 0) FROM lancamentos WHERE clave < ?", claveIni);
+                BigDecimal credIni = somarBigDecimal(
+                        "SELECT COALESCE(SUM(valorcredito), 0) FROM lancamentos WHERE clave < ?", claveIni);
+                BigDecimal saldoIni = debIni.subtract(credIni).setScale(2, RoundingMode.HALF_UP);
+
+                BigDecimal debMov = somarBigDecimal(
+                        "SELECT COALESCE(SUM(valordebito), 0) FROM lancamentos WHERE clave >= ? AND clave <= ?",
+                        claveIni, claveFim);
+                BigDecimal credMov = somarBigDecimal(
+                        "SELECT COALESCE(SUM(valorcredito), 0) FROM lancamentos WHERE clave >= ? AND clave <= ?",
+                        claveIni, claveFim);
+                BigDecimal saldoFin = saldoIni.add(debMov).subtract(credMov).setScale(2, RoundingMode.HALF_UP);
+
+                jtxfSaldoInicial.setText(formatarMoedaBR(saldoIni));
+                jtxfDebitos.setText(formatarMoedaBR(debMov));
+                jtxfCreditos.setText(formatarMoedaBR(credMov));
+                jtxfSaldoFinal.setText(formatarMoedaBR(saldoFin));
+
+                carregarConsulta(
+                        SELECT_BASE + "WHERE clave >= ? AND clave <= ? ORDER BY clave",
+                        claveIni, claveFim);
+            } catch (SQLException ex) {
+                JOptionPane.showMessageDialog(
+                        ConsultarLancamentosGui.this,
+                        "Erro ao calcular somatório por claves:\n" + ex.getMessage(),
+                        "Erro de Consulta",
+                        JOptionPane.ERROR_MESSAGE);
+            }
+        }
+    }
+
+    public class SomaDeLancamentosMultiplos extends AbstractAction {
+        public SomaDeLancamentosMultiplos() {
+            putValue(NAME, "Soma de Lançam. Múltiplos");
+            putValue(MNEMONIC_KEY, KeyEvent.VK_M);
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent ae) {
+            limparTotais();
+            jtxfCampoDois.setText("");
+            jtxfCampoTres.setText("");
+
+            String c1 = jtxfCampoUm.getText().trim();
+            if (c1.isEmpty()) {
+                JOptionPane.showMessageDialog(
+                        ConsultarLancamentosGui.this,
+                        "Informe no Campo 1 o código CNPF (Não Primeira Fórmula) do Lançamento Múltiplo.",
+                        "Lançamento Múltiplo",
+                        JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+
+            long cnpf;
+            try {
+                cnpf = Long.parseLong(c1);
+                if (cnpf <= 0) {
+                    throw new NumberFormatException();
+                }
+            } catch (NumberFormatException ex) {
+                JOptionPane.showMessageDialog(
+                        ConsultarLancamentosGui.this,
+                        "O código CNPF deve ser um número inteiro maior que zero.",
+                        "CNPF Inválido",
+                        JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+
+            try {
+                BigDecimal deb = somarBigDecimal(
+                        "SELECT COALESCE(SUM(valordebito), 0) FROM lancamentos WHERE naoprimeiraformula = ?", cnpf);
+                BigDecimal cred = somarBigDecimal(
+                        "SELECT COALESCE(SUM(valorcredito), 0) FROM lancamentos WHERE naoprimeiraformula = ?", cnpf);
+                BigDecimal dif = deb.subtract(cred).setScale(2, RoundingMode.HALF_UP);
+
+                jtxfDebitos.setText(formatarMoedaBR(deb));
+                jtxfCreditos.setText(formatarMoedaBR(cred));
+                jtxfSaldoFinal.setText(formatarMoedaBR(dif));
+
+                carregarConsulta(
+                        SELECT_BASE + "WHERE naoprimeiraformula = ? ORDER BY clave", cnpf);
+            } catch (SQLException ex) {
+                JOptionPane.showMessageDialog(
+                        ConsultarLancamentosGui.this,
+                        "Erro ao consultar lançamento múltiplo:\n" + ex.getMessage(),
+                        "Erro de Consulta",
+                        JOptionPane.ERROR_MESSAGE);
+            }
+        }
+    }
+
+    public class PesquisaComplementoHistorico extends AbstractAction {
+        public PesquisaComplementoHistorico() {
+            putValue(NAME, "Complemento de Histórico");
+            putValue(MNEMONIC_KEY, KeyEvent.VK_C);
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent ae) {
+            String termo = jtxfCampoUm.getText().trim();
+            if (termo.isEmpty()) {
+                JOptionPane.showMessageDialog(
+                        ConsultarLancamentosGui.this,
+                        "Digite no Campo 1 o texto a pesquisar no Complemento do Histórico.",
+                        "Pesquisa em Complemento",
+                        JOptionPane.WARNING_MESSAGE);
+                jtxfCampoUm.requestFocusInWindow();
+                return;
+            }
+
+            jtxfCampoDois.setText("");
+            jtxfCampoTres.setText("");
+            limparTotais();
+
+            carregarConsulta(
+                    SELECT_BASE + "WHERE UPPER(complemento) LIKE UPPER(?) ORDER BY datalancam, clave",
+                    "%" + termo + "%");
+        }
+    }
+
+    public class SaldoDeUmaData extends AbstractAction {
+        public SaldoDeUmaData() {
+            putValue(NAME, "Saldo de uma Data");
+            putValue(MNEMONIC_KEY, KeyEvent.VK_D);
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent ae) {
+            limparTotais();
+            jtxfCampoUm.setText("");
+
+            String data = ValidadorData.validarEConverterComPopup(
+                    ConsultarLancamentosGui.this, jtxfCampoDois.getText(), "Data (Campo 2)");
+            if (data == null) {
+                jtxfCampoDois.requestFocusInWindow();
+                return;
+            }
+
+            String dataExib = ValidadorData.formatarParaExibicao(data);
+            jtxfCampoDois.setText(dataExib);
+            jtxfCampoTres.setText(dataExib);
+
+            consultarSaldoPorIntervaloDatas(data, data);
+        }
+    }
+
+    public class SaldoDeUmPeriodo extends AbstractAction {
+        public SaldoDeUmPeriodo() {
+            putValue(NAME, "Saldo de um Período");
+            putValue(MNEMONIC_KEY, KeyEvent.VK_P);
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent ae) {
+            limparTotais();
+            jtxfCampoUm.setText("");
+
+            String dataIni = ValidadorData.validarEConverterComPopup(
+                    ConsultarLancamentosGui.this, jtxfCampoDois.getText(), "Primeira Data (Campo 2)");
+            if (dataIni == null) {
+                jtxfCampoDois.requestFocusInWindow();
+                return;
+            }
+            String dataFim = ValidadorData.validarEConverterComPopup(
+                    ConsultarLancamentosGui.this, jtxfCampoTres.getText(), "Segunda Data (Campo 3)");
+            if (dataFim == null) {
+                jtxfCampoTres.requestFocusInWindow();
+                return;
+            }
+            if (!ValidadorData.isPeriodoValido(dataIni, dataFim)) {
+                JOptionPane.showMessageDialog(
+                        ConsultarLancamentosGui.this,
+                        "A Primeira Data não pode ser posterior à Segunda Data.",
+                        "Período Inválido",
+                        JOptionPane.ERROR_MESSAGE);
+                jtxfCampoDois.requestFocusInWindow();
+                return;
+            }
+
+            jtxfCampoDois.setText(ValidadorData.formatarParaExibicao(dataIni));
+            jtxfCampoTres.setText(ValidadorData.formatarParaExibicao(dataFim));
+
+            consultarSaldoPorIntervaloDatas(dataIni, dataFim);
+        }
+    }
+
+    public class ConsultarPlanoDeContas extends AbstractAction {
+        public ConsultarPlanoDeContas() {
+            putValue(NAME, "Plano de Contas");
+            putValue(MNEMONIC_KEY, KeyEvent.VK_N);
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent ae) {
+            new MostrarPlanoDeContasGui(ConsultarLancamentosGui.this, "Mostrar Plano de Contas", "Versao JDialog");
+        }
+    }
+
+    public class ConsultarHistoricos extends AbstractAction {
+        public ConsultarHistoricos() {
+            putValue(NAME, "Históricos");
+            putValue(MNEMONIC_KEY, KeyEvent.VK_H);
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent ae) {
+            new MostrarHistoricosGui(ConsultarLancamentosGui.this, "Mostrar Históricos", "Versao JDialog");
+        }
+    }
+
+    public class SalvarConsulta extends AbstractAction {
+        public SalvarConsulta() {
+            putValue(NAME, "Salvar Consulta");
+            putValue(MNEMONIC_KEY, KeyEvent.VK_V);
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent ae) {
+            String sql = jtaTextoSQL.getText().trim();
+            if (sql.isEmpty()) {
+                JOptionPane.showMessageDialog(
+                        ConsultarLancamentosGui.this,
+                        "Não há consulta SQL digitada para salvar.",
+                        "Salvar Consulta",
+                        JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+
+            JFileChooser chooser = new JFileChooser(new File("."));
+            chooser.setDialogTitle("Salvar Consulta SQL");
+            chooser.setFileFilter(new FileNameExtensionFilter("Consultas SQL (*.sql, *.txt)", "sql", "txt"));
+            if (chooser.showSaveDialog(ConsultarLancamentosGui.this) == JFileChooser.APPROVE_OPTION) {
+                File arquivo = chooser.getSelectedFile();
+                try {
+                    Files.writeString(arquivo.toPath(), sql, StandardCharsets.UTF_8);
+                    JOptionPane.showMessageDialog(
+                            ConsultarLancamentosGui.this,
+                            "Consulta salva com sucesso em:\n" + arquivo.getAbsolutePath(),
+                            "Salvar Consulta",
+                            JOptionPane.INFORMATION_MESSAGE);
+                } catch (IOException ex) {
+                    JOptionPane.showMessageDialog(
+                            ConsultarLancamentosGui.this,
+                            "Erro ao salvar arquivo:\n" + ex.getMessage(),
+                            "Erro de Arquivo",
+                            JOptionPane.ERROR_MESSAGE);
+                }
+            }
+        }
+    }
+
+    public class RecuperarConsulta extends AbstractAction {
+        public RecuperarConsulta() {
+            putValue(NAME, "Recuperar Consulta");
+            putValue(MNEMONIC_KEY, KeyEvent.VK_U);
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent ae) {
+            JFileChooser chooser = new JFileChooser(new File("."));
+            chooser.setDialogTitle("Recuperar Consulta SQL");
+            chooser.setFileFilter(new FileNameExtensionFilter("Consultas SQL (*.sql, *.txt)", "sql", "txt"));
+            if (chooser.showOpenDialog(ConsultarLancamentosGui.this) == JFileChooser.APPROVE_OPTION) {
+                File arquivo = chooser.getSelectedFile();
+                try {
+                    String conteudo = Files.readString(arquivo.toPath(), StandardCharsets.UTF_8);
+                    jtaTextoSQL.setText(conteudo.trim());
+                } catch (IOException ex) {
+                    JOptionPane.showMessageDialog(
+                            ConsultarLancamentosGui.this,
+                            "Erro ao ler arquivo de consulta:\n" + ex.getMessage(),
+                            "Erro de Arquivo",
+                            JOptionPane.ERROR_MESSAGE);
+                }
+            }
+        }
+    }
+
+    public class SalvarTabela extends AbstractAction {
+        public SalvarTabela() {
+            putValue(NAME, "Salvar Tabela");
+            putValue(MNEMONIC_KEY, KeyEvent.VK_T);
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent ae) {
+            if (m_data.estaVazio()) {
+                JOptionPane.showMessageDialog(
+                        ConsultarLancamentosGui.this,
+                        "Não há registros exibidos na tabela para salvar em LancamAux.",
+                        "Salvar Tabela",
+                        JOptionPane.INFORMATION_MESSAGE);
+                return;
+            }
+
+            setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+            try {
+                int erroLimpar = uLancamAux.esvaziarTabelaAuxiliar();
+                if (erroLimpar > 0) {
+                    JOptionPane.showMessageDialog(
+                            ConsultarLancamentosGui.this,
+                            "Erro ao esvaziar LancamAux:\n" + uLancamAux.textoDeErro(erroLimpar),
+                            "Erro",
+                            JOptionPane.ERROR_MESSAGE);
+                    return;
+                }
+                int erroSalvar = m_data.salvarPlanilhaEmLancamAux(null);
+                if (erroSalvar > 0) {
+                    JOptionPane.showMessageDialog(
+                            ConsultarLancamentosGui.this,
+                            "Erro ao salvar registros em LancamAux:\n" + uLancamAux.textoDeErro(erroSalvar),
+                            "Erro",
+                            JOptionPane.ERROR_MESSAGE);
+                    return;
+                }
+                JOptionPane.showMessageDialog(
+                        ConsultarLancamentosGui.this,
+                        m_data.getRowCount() + " registro(s) salvo(s) na tabela auxiliar LancamAux.",
+                        "Salvar Tabela",
+                        JOptionPane.INFORMATION_MESSAGE);
+            } catch (SQLException ex) {
+                JOptionPane.showMessageDialog(
+                        ConsultarLancamentosGui.this,
+                        "Erro ao salvar dados em LancamAux:\n" + ex.getMessage(),
+                        "Erro",
+                        JOptionPane.ERROR_MESSAGE);
+            } finally {
+                setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
+            }
+        }
+    }
+
+    public class ReiniciarTabela extends AbstractAction {
+        public ReiniciarTabela() {
+            putValue(NAME, "Reiniciar Tabela");
+            putValue(MNEMONIC_KEY, KeyEvent.VK_R);
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent ae) {
+            jtxfCampoUm.setText("");
+            jtxfCampoDois.setText("");
+            jtxfCampoTres.setText("");
+            limparTotais();
+            carregarTodosLancamentos();
+            jtxfCampoUm.requestFocusInWindow();
+        }
+    }
+
+    public class PlanilhaExterna extends AbstractAction {
+        public PlanilhaExterna() {
+            putValue(NAME, "Planilha Externa");
+            putValue(MNEMONIC_KEY, KeyEvent.VK_E);
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent ae) {
+            if (m_data.estaVazio()) {
+                JOptionPane.showMessageDialog(
+                        ConsultarLancamentosGui.this,
+                        "Não há registros na grade para exportar.",
+                        "Planilha Externa",
+                        JOptionPane.INFORMATION_MESSAGE);
+                return;
+            }
+
+            JFileChooser chooser = new JFileChooser(new File("."));
+            chooser.setDialogTitle("Exportar para Planilha Externa");
+            chooser.setFileFilter(new FileNameExtensionFilter("Arquivos de Texto / CSV (*.txt, *.csv)", "txt", "csv"));
+            if (chooser.showSaveDialog(ConsultarLancamentosGui.this) == JFileChooser.APPROVE_OPTION) {
+                File arquivo = chooser.getSelectedFile();
+                setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+                try {
+                    m_data.exportarParaPlanilha(arquivo.getAbsolutePath());
+                    JOptionPane.showMessageDialog(
+                            ConsultarLancamentosGui.this,
+                            "Planilha exportada com sucesso para:\n" + arquivo.getAbsolutePath(),
+                            "Planilha Externa",
+                            JOptionPane.INFORMATION_MESSAGE);
+                } catch (SQLException ex) {
+                    JOptionPane.showMessageDialog(
+                            ConsultarLancamentosGui.this,
+                            "Erro ao exportar planilha:\n" + ex.getMessage(),
+                            "Erro",
+                            JOptionPane.ERROR_MESSAGE);
+                } finally {
+                    setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
+                }
+            }
+        }
+    }
+
+    // ==================== Política de Foco ====================
+
+    class MyOwnFocusTraversalPolicy extends FocusTraversalPolicy {
+        @Override
+        public Component getComponentAfter(Container focusCycleRoot, Component aComponent) {
+            if (aComponent.equals(jtxfCampoUm)) {
+                return jtxfCampoDois;
+            }
+            if (aComponent.equals(jtxfCampoDois)) {
+                return jtxfCampoTres;
+            }
+            if (aComponent.equals(jtxfCampoTres)) {
+                return jtxfCampoUm;
+            }
+            return jtxfCampoUm;
+        }
+
+        @Override
+        public Component getComponentBefore(Container focusCycleRoot, Component aComponent) {
+            if (aComponent.equals(jtxfCampoTres)) {
+                return jtxfCampoDois;
+            }
+            if (aComponent.equals(jtxfCampoDois)) {
+                return jtxfCampoUm;
+            }
+            return jtxfCampoTres;
+        }
+
+        @Override
+        public Component getDefaultComponent(Container focusCycleRoot) {
+            return jtxfCampoUm;
+        }
+
+        @Override
+        public Component getLastComponent(Container focusCycleRoot) {
+            return jtxfCampoTres;
+        }
+
+        @Override
+        public Component getFirstComponent(Container focusCycleRoot) {
+            return jtxfCampoUm;
+        }
+    }
+
+    public static void main(String[] args) {
+        try {
+            UIManager.setLookAndFeel("javax.swing.plaf.metal.MetalLookAndFeel");
+        } catch (Exception ignored) {
+        }
+        SwingUtilities.invokeLater(() -> {
+            JFrame frame = new JFrame("Teste Consultar Tabela de Lançamentos");
+            frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+            new ConsultarLancamentosGui(frame, "Consultar Tabela de Lançamentos", "Versao JDialog");
+            frame.dispose();
+        });
+    }
+}

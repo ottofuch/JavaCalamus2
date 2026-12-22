@@ -1,818 +1,463 @@
 package javacalamusteste;
 
-// FerramentasGui  23-01-2006 JDialog
-
-import java.awt.*;
-import java.awt.event.*;
-import javax.swing.*;
-import javax.swing.border.*;
-
-//..............................
-import java.util.*;
-import java.io.*;
-import java.text.*;
-import java.util.Date;
-import java.sql.*;
-
-import javax.swing.event.*;
-import javax.swing.table.*;
-
-//..............................
-
-
+import java.awt.AWTKeyStroke;
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.Dimension;
+import java.awt.FocusTraversalPolicy;
+import java.awt.Font;
+import java.awt.Frame;
+import java.awt.Insets;
+import java.awt.KeyboardFocusManager;
+import java.awt.Rectangle;
+import java.awt.Toolkit;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.HashSet;
+import java.util.Set;
+import javax.swing.AbstractAction;
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.KeyStroke;
+import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
+import javax.swing.border.TitledBorder;
 
 /**
- * <p>Title: </p>
- * <p>Description: </p>
- * <p>Copyright: Copyright (c) 2004</p>
- * <p>Company: </p>
- * @author not attributable
- * @version 1.0
-
-
+ * Módulo Ramo: F10 Ferramentas (FerramentasGui).
+ * Acessado pelo botão F10 Ferramentas no Módulo Raiz (JavaCalamusTeste).
+ *
+ * Java 17 LTS + H2 Database (SelectApp) + Swing 100% em código puro (sem .form).
+ * Botões obsoletos eliminados: Compactar Base de Dados, Reparar Base de Dados e
+ * Impressão em Linha de Comando.
  */
+public class FerramentasGui extends JDialog {
 
-public class FerramentasGui extends JDialog //JFrame 
-{
-  JPanel contentPane;
+    JPanel contentPane;
 
-  JButton jbtnEncerramentoDoExercicio = new JButton();
-  JButton jbtnGerarDadosBasicos = new JButton();
-  JButton jbtnCompactarBaseDeDados = new JButton();
-  JButton jbtnRepararBaseDeDados = new JButton();
-  JButton jbtnExcluirFaixaDeRegistros = new JButton();
-  JButton jbtnExcluirRegistrosDeUmPeriodo = new JButton();
-  JButton jbtnLancamentosMultiplos = new JButton();
-  JButton jbtnEsvaziarTabelaAuxiliar = new JButton();
-  JButton jbtnImpressaoEmLinhaDeComando = new JButton();
-  JButton jbtnZerarValoresDoPlanoDeContas = new JButton();
-  JButton jbtnConferenciasDiversas = new JButton();
-  JButton jbtnVoltar = new JButton();
+    JButton jbtnEncerramentoDoExercicio     = new JButton();
+    JButton jbtnGerarDadosBasicos           = new JButton();
+    JButton jbtnExcluirFaixaDeRegistros     = new JButton();
+    JButton jbtnExcluirRegistrosDeUmPeriodo = new JButton();
+    JButton jbtnLancamentosMultiplos        = new JButton();
+    JButton jbtnEsvaziarTabelaAuxiliar      = new JButton();
+    JButton jbtnZerarValoresDoPlanoDeContas = new JButton();
+    JButton jbtnConferenciasDiversas        = new JButton();
+    JButton jbtnVoltar                      = new JButton();
 
-  JPanel jPanel1 = new JPanel();
-  Border border1;
-  TitledBorder titledBorder1;
-  JButton jbtnVerificarCorrespondencia = new JButton();
-  JLabel jlblEntreCodigoReduzido = new JLabel();
-  JLabel jlblECodigoContabil = new JLabel();
+    JPanel jPanel1 = new JPanel();
+    TitledBorder titledBorder1;
+    JButton jbtnVerificarCorrespondencia = new JButton();
+    JLabel jlblEntreCodigoReduzido       = new JLabel();
+    JLabel jlblECodigoContabil           = new JLabel();
 
-  private Action CompactarBaseDeDados      = new CompactarBaseDeDados();
-  private Action RepararBaseDeDados        = new RepararBaseDeDados();
-  private Action ImpressaoEmLinhaDeComando = new ImpressaoEmLinhaDeComando();
+    String strInicioPeriodo = "";
+    String strFimPeriodo    = "";
 
-  String strInicioPeriodo = "";
-  String strFimPeriodo    = "";
+    private final UParamVar uParamVar       = new UParamVar();
+    private final ULancamAux uLancamAux     = new ULancamAux();
+    private final ULancamentos uLancamentos = new ULancamentos();
+    private final UPlanoContas uPlanoContas = new UPlanoContas();
 
-  Connection conn = null;  
-  String strMensagem = "";
+    private MyOwnFocusTraversalPolicy newPolicy;
 
-  static MyOwnFocusTraversalPolicy newPolicy;
+    // ==================== Construtores ====================
 
-  //=====================================================
-  public FerramentasGui(Frame f, String title, String message,String strPeriodoInicio, String strPeriodoFim) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     strInicioPeriodo = strPeriodoInicio; 
-     strFimPeriodo    = strPeriodoFim;
-     executarFerramentasGui(conn);
-  }
-  //-------------------------------------------
-  public FerramentasGui(Frame f, String title, String message,Connection con, String strPeriodoInicio, String strPeriodoFim) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     conn = con;
-     strInicioPeriodo = strPeriodoInicio; 
-     strFimPeriodo    = strPeriodoFim;
-     executarFerramentasGui(conn);
-  }
-  //-------------------------------------------
-  public FerramentasGui(JDialog f, String title, String message,Connection con, String strPeriodoInicio, String strPeriodoFim) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     conn = con;
-     strInicioPeriodo = strPeriodoInicio; 
-     strFimPeriodo    = strPeriodoFim;
-//JOptionPane.showMessageDialog(null, strMensagem);
-     executarFerramentasGui(conn);
-  }
-  //-------------------------------------------
-  public void executarFerramentasGui(Connection con) 
-  {
-    enableEvents(AWTEvent.WINDOW_EVENT_MASK);
-    newPolicy = new MyOwnFocusTraversalPolicy();
-
-    KeyHandler listener = new KeyHandler();
-    this.addKeyListener(listener);
-    this.setFocusable(true);  
-
-    try 
-    {
-      //JOptionPane.showMessageDialog(null, strMensagem);
-      //---------------------- Acessando o Firebird -----------------------
-      if(conn == null)
-      try 
-      {
-        ativarConexaoFirebirdLancamentos();
-      }  //Fim Try
-      catch(Exception ex)  //SQLException ex) //
-      {
-        System.out.println("(2) SQL Exception... 6. Erro dos Bravos");
-        ex.printStackTrace();
-      }
-      //--------------------------------------------------------
-      Set forwardKeys = getFocusTraversalKeys( KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
-      Set newForwardKeys = new HashSet(forwardKeys);
-      newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
-      setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
-      this.setFocusTraversalPolicy(newPolicy);
-      //-------------------------------------------------
-
-      jbInit();
-      //conn = con;
-      //if(conn == null)
-      // {
-      //   //...............................................................
-      //   try 
-      //   {
-      //      ConectarFirebird fireBird  = new ConectarFirebird();
-      //      conn = fireBird.abrirBD();
-      //      if(conn == null)
-      //      {
-      //        System.out.println("1. FerramentasGui conec igual null");
-      //      }
-      //      else
-      //      {
-      //        System.out.println("2. FerramentasGui conec NOT igual null");
-      //      }
-      //      new UPlanoContas(conn);      
-      //   }
-      //   catch(Exception ex) 
-      //   {
-      //     ex.printStackTrace();
-      //   }
-      // } 
-      // else
-      // {
-      //   System.out.println("FerramentasGui conn diferente de null");
-      // }  //fim if..else
-      //.................................................
-       //...........................................
-       //-------------------------------------------------
-       //Set forwardKeys = getFocusTraversalKeys( KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
-       //Set newForwardKeys = new HashSet(forwardKeys);
-       //newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
-       //setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
-       //this.setFocusTraversalPolicy(newPolicy);
-       //...........................................
-    }
-    catch(Exception e) 
-    {
-      e.printStackTrace();
-    }
-  }
-
-
-  //==========================================
-  private void jbInit() throws Exception  
-  {
-    contentPane = (JPanel) this.getContentPane();
-    border1 = BorderFactory.createLineBorder(SystemColor.controlText,1);
-//    titledBorder1 = new TitledBorder(border1," Verificar Correspond�ncia ");
-//    titledBorder1 = new TitledBorder(BorderFactory.createLineBorder(SystemColor.controlText,1)," Verificar Correspond�ncia ");
-    titledBorder1 = new TitledBorder(BorderFactory.createEtchedBorder(Color.white,new Color(148, 145, 140)),"");
-
-   //.......................................
-   this.setSize(new Dimension(586,427)); //735, 427)); //606,
-   this.setTitle("Ferramentas 23-01-2006 JDialog");
-
-
-    Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
-    Dimension frameSize = this.getSize();
-    if (frameSize.height > screenSize.height) 
-    {
-      frameSize.height = screenSize.height;
-    }
-    if (frameSize.width > screenSize.width) 
-    {
-      frameSize.width = screenSize.width;
+    public FerramentasGui(
+            Frame f, String title, String message, String strPeriodoInicio, String strPeriodoFim) {
+        super(f, title == null || title.isBlank() ? "Ferramentas" : title, true);
+        carregarPeriodo(strPeriodoInicio, strPeriodoFim);
+        executarFerramentasGui();
     }
 
-    this.setLocation((screenSize.width - frameSize.width) / 2, (screenSize.height - frameSize.height) / 2);
-    //..........................................................
-    contentPane.setLayout(null);
-
-    int intDistVertical = 15; 
-    int intLinha = 33;
-    jbtnEncerramentoDoExercicio.setBounds(new Rectangle(42, intLinha, 207, 25));
-    jbtnEncerramentoDoExercicio.setMargin(new Insets(2, 1, 2, 1));
-    jbtnEncerramentoDoExercicio.setText("Encerramento do Exercicio F2");
-    jbtnEncerramentoDoExercicio.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnEncerramentoDoExercicio.setFocusable(false); 
-
-    intLinha += 25 + intDistVertical;
-    jbtnGerarDadosBasicos.setBounds(new Rectangle(42, intLinha , 207, 25));
-    jbtnGerarDadosBasicos.setMargin(new Insets(2, 1, 2, 1));
-    jbtnGerarDadosBasicos.setText("Gerar Novo Periodo F3");
-    jbtnGerarDadosBasicos.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnGerarDadosBasicos.setFocusable(false); 
-
-    intLinha += 25 + intDistVertical;
-  jbtnCompactarBaseDeDados = new JButton(CompactarBaseDeDados);
-    jbtnCompactarBaseDeDados.setBounds(new Rectangle(42, intLinha, 207, 25));
-    jbtnCompactarBaseDeDados.setMargin(new Insets(2, 1, 2, 1));
-    //jbtnCompactarBaseDeDados.setText("Compactar Base de Dados");
-    jbtnCompactarBaseDeDados.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnCompactarBaseDeDados.setFocusable(true); //(false); 
-
-    intLinha += 25 + intDistVertical;
-  jbtnRepararBaseDeDados = new JButton(RepararBaseDeDados);
-    jbtnRepararBaseDeDados.setBounds(new Rectangle(42, intLinha, 207, 25));
-    jbtnRepararBaseDeDados.setMargin(new Insets(2, 1, 2, 1));
-    //jbtnRepararBaseDeDados.setText("Reparar Base de Dados");
-    jbtnRepararBaseDeDados.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnRepararBaseDeDados.setFocusable(false); 
-
-  //jbtnCompactarBaseDeDados         C
-  //jbtnRepararBaseDeDados           R
-  //jbtnImpressaoEmLinhaDeComando    I
-
-    intLinha += 25 + intDistVertical;
-    jbtnExcluirFaixaDeRegistros.setBounds(new Rectangle(42, intLinha, 207, 25));
-    jbtnExcluirFaixaDeRegistros.setMargin(new Insets(2, 1, 2, 1));
-    jbtnExcluirFaixaDeRegistros.setText("Excluir Faixa de Registros F9");
-    jbtnExcluirFaixaDeRegistros.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnExcluirFaixaDeRegistros.setFocusable(false); 
-
-    intLinha += 25 + intDistVertical;
-    jbtnExcluirRegistrosDeUmPeriodo.setBounds(new Rectangle(42, intLinha, 207, 25));
-    jbtnExcluirRegistrosDeUmPeriodo.setMargin(new Insets(2, 1, 2, 1));
-    jbtnExcluirRegistrosDeUmPeriodo.setText("Excluir Registros de um Periodo  F10");
-    jbtnExcluirRegistrosDeUmPeriodo.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnExcluirRegistrosDeUmPeriodo.setFocusable(false); 
-
-    intLinha += 25 + intDistVertical;
-    jbtnLancamentosMultiplos.setBounds(new Rectangle(42, intLinha, 207, 25));
-    jbtnLancamentosMultiplos.setMargin(new Insets(2, 1, 2, 1));
-    jbtnLancamentosMultiplos.setText("Editar LancamAux F5");
-    jbtnLancamentosMultiplos.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnLancamentosMultiplos.setFocusable(false); 
-
-    intLinha = 33;                                                       
-    jbtnEsvaziarTabelaAuxiliar.setBounds(new Rectangle(306, intLinha, 207, 25));
-    jbtnEsvaziarTabelaAuxiliar.setMargin(new Insets(2, 1, 2, 1));
-    jbtnEsvaziarTabelaAuxiliar.setText("Esvaziar Tabela Auxiliar F6");
-    jbtnEsvaziarTabelaAuxiliar.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnEsvaziarTabelaAuxiliar.setFocusable(false); 
-
-    intLinha += 25 + intDistVertical;
-  jbtnImpressaoEmLinhaDeComando = new JButton(ImpressaoEmLinhaDeComando);
-    jbtnImpressaoEmLinhaDeComando.setBounds(new Rectangle(306, intLinha /*74*/, 207, 25));
-    jbtnImpressaoEmLinhaDeComando.setMargin(new Insets(2, 1, 2, 1));
-    jbtnImpressaoEmLinhaDeComando.setText("Impressao em Linha de Comando");
-    jbtnImpressaoEmLinhaDeComando.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnImpressaoEmLinhaDeComando.setFocusable(false); 
-
-    intLinha += 25 + intDistVertical;
-    jPanel1.setBorder(titledBorder1);
-    jPanel1.setBounds(new Rectangle(288, intLinha, 245, 105 /*119*/ ));
-    jPanel1.setFont(new java.awt.Font("Dialog", 0, 11));
-    jPanel1.setLayout(null);
-
-    intLinha += 105 + intDistVertical;
-    jbtnZerarValoresDoPlanoDeContas.setBounds(new Rectangle(306, intLinha /*243*/ , 207, 25));
-    jbtnZerarValoresDoPlanoDeContas.setMargin(new Insets(2, 1, 2, 1));
-    jbtnZerarValoresDoPlanoDeContas.setText("Zerar Valores do Plano de Contas F11");
-    jbtnZerarValoresDoPlanoDeContas.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnZerarValoresDoPlanoDeContas.setFocusable(false); 
-
-    intLinha += 25 + intDistVertical;
-    jbtnConferenciasDiversas.setBounds(new Rectangle(306, intLinha /*284*/ , 207, 25));
-    jbtnConferenciasDiversas.setMargin(new Insets(2, 1, 2, 1));
-    jbtnConferenciasDiversas.setText("Conferencias Diversas F8");
-    jbtnConferenciasDiversas.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnConferenciasDiversas.setFocusable(false); 
-
-    int intPosicao = (frameSize.width / 2) - (118 / 2);
-    intLinha += 25 + (intDistVertical * 2);
-
-    jbtnVoltar.setBounds(new Rectangle(intPosicao, intLinha /*339*/ , 118, 25)); 
-    jbtnVoltar.setMargin(new Insets(2, 1, 2, 1));
-    jbtnVoltar.setText("Voltar F4");
-    jbtnVoltar.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnVoltar.setFocusable(false); 
-
-    jbtnVerificarCorrespondencia.setBounds(new Rectangle(18, 59 /*66*/, 207, 25));
-    jbtnVerificarCorrespondencia.setMargin(new Insets(2, 1, 2, 1));
-    jbtnVerificarCorrespondencia.setText("Verificar Correspondencia F7");
-    jbtnVerificarCorrespondencia.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnVerificarCorrespondencia.setFocusable(false); 
-
-    jlblEntreCodigoReduzido.setText("Verificar Correspond�ncia entre C�digo");
-    jlblEntreCodigoReduzido.setBounds(new Rectangle(27, 15 /*22*/, 200 /*130*/, 15));
-    jlblEntreCodigoReduzido.setFont(new java.awt.Font("Dialog", 0, 11));
-
-    jlblECodigoContabil.setIconTextGap(4);
-    jlblECodigoContabil.setText("Reduzido e C�digo Cont�bil");
-    jlblECodigoContabil.setBounds(new Rectangle(27, 35 /*42*/, 137, 14));
-    jlblECodigoContabil.setFont(new java.awt.Font("Dialog", 0, 11));
-
-    contentPane.add(jbtnEsvaziarTabelaAuxiliar, null);
-    contentPane.add(jbtnZerarValoresDoPlanoDeContas, null);
-    contentPane.add(jbtnConferenciasDiversas, null);
-    contentPane.add(jbtnVoltar, null);
-    contentPane.add(jbtnImpressaoEmLinhaDeComando, null);
-
-    jPanel1.add(jlblEntreCodigoReduzido, null);
-    jPanel1.add(jlblECodigoContabil, null);
-    jPanel1.add(jbtnVerificarCorrespondencia, null);
-
-    contentPane.add(jbtnEncerramentoDoExercicio, null);
-    contentPane.add(jbtnGerarDadosBasicos, null);
-    contentPane.add(jbtnCompactarBaseDeDados, null);
-    contentPane.add(jbtnRepararBaseDeDados, null);
-    contentPane.add(jbtnExcluirFaixaDeRegistros, null);
-    contentPane.add(jbtnExcluirRegistrosDeUmPeriodo, null);
-    contentPane.add(jbtnLancamentosMultiplos, null);
-    contentPane.add(jPanel1, null);
-
-    //this.setVisible(true);
-
-    //....................... F4 ................
-    jbtnVoltar.addActionListener(new java.awt.event.ActionListener()    //new ActionListener() // Voltar  Button1
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-         voltar();
-         //dispose(); //System.exit(0); // 
-      } 
-    });
-    //........................ F7 ...............
-    jbtnVerificarCorrespondencia.addActionListener(new java.awt.event.ActionListener()    //new ActionListener() // Voltar  Button1
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-         verificarCorrespondencia();
-      } 
-    });
-
-    //........................ F6 ...............
-    jbtnEsvaziarTabelaAuxiliar.addActionListener(new java.awt.event.ActionListener()    //new ActionListener() // Voltar  Button1
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-         esvaziarTabelaAuxiliar();
-      } 
-    });
-    //........................ F2 ...............
-    jbtnEncerramentoDoExercicio.addActionListener(new java.awt.event.ActionListener()    //new ActionListener() // Voltar  Button1
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-         encerramentoDoExercicio();
-         //  new EncerramentoDoExercicioGui();
-      } 
-    });
-    //........................ F3 ...............
-    jbtnGerarDadosBasicos.addActionListener(new java.awt.event.ActionListener()    //new ActionListener() 
-    {
-      public void actionPerformed(ActionEvent evt) 
-      {
-         gerarDadosBasicos();  
-         // new GerarDadosBasicosGui(); 
-      }
-    });
-    //........................ F9 ...............
-    jbtnExcluirFaixaDeRegistros.addActionListener(new java.awt.event.ActionListener()    //new ActionListener() 
-    {
-      public void actionPerformed(ActionEvent evt) 
-      {
-        excluirFaixaDeRegistros();
-         // new ExcluirFaixaDeRegistrosPorClavesGui(); 
-      }
-    });
-    //........................ F5 ...............
-    jbtnLancamentosMultiplos.addActionListener(new java.awt.event.ActionListener()    //new ActionListener() 
-    {
-      public void actionPerformed(ActionEvent evt) 
-      {
-        lancamentosMultiplos();
-        //new LancamentoMultiploAuxiliarGui(conn); 
-      }
-    });
-    //........................ F8 ...............
-    jbtnConferenciasDiversas.addActionListener(new java.awt.event.ActionListener()    //new ActionListener() 
-    {
-      public void actionPerformed(ActionEvent evt) 
-      {
-         conferenciasDiversas();    
-         //new ConferenciasDiversasGui(); 
-      }
-    });
-    //........................ F10 ...............
-    jbtnExcluirRegistrosDeUmPeriodo.addActionListener(new java.awt.event.ActionListener()    //new ActionListener() 
-    {
-      public void actionPerformed(ActionEvent evt) 
-      {
-        excluirRegistrosDeUmPeriodo() ;
-        // new ExcluirRegistrosDeumPeriodoGui() ; 
-      }
-    });
-    //........................ F11 ................
-    jbtnZerarValoresDoPlanoDeContas.addActionListener(new java.awt.event.ActionListener()    //new ActionListener() 
-    {
-      public void actionPerformed(ActionEvent evt) 
-      { 
-        zerarValoresDoPlanoDeContas();
-      }
-    });
-    //.............................................
-    this.setVisible(true);
-
-  } //Fim Init
-
-  //Overridden so we can exit when window is closed
-  protected void processWindowEvent(WindowEvent e) 
-  {
-    super.processWindowEvent(e);
-    if (e.getID() == WindowEvent.WINDOW_CLOSING) 
-    {
-      System.exit(0);
-    }
-  }
-
-  public static void main(String argv[])
-  {
-    try 
-    {
-      //UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
-      UIManager.setLookAndFeel("javax.swing.plaf.metal.MetalLookAndFeel");
-    }
-    catch(Exception e) 
-    {
-    }
-    //........................................
-    final JFrame f = new JFrame("Test SimpleConfirmDialog");
-    f.addWindowListener(new WindowAdapter() 
-    {
-      public void windowClosing(WindowEvent evt) 
-      {
-        System.exit(0);
-      }
-    });
-    JButton button = new JButton("Press for dialog");
-    f.getContentPane().add(button, BorderLayout.CENTER);
-
-    final Connection con = null;
-
-    button.addActionListener(new java.awt.event.ActionListener() 
-    {
-       public void actionPerformed(ActionEvent evt) 
-       {
-          //FerramentasGui d = new FerramentasGui(f, "FerramentasGui","Versao JDialog", con);
-          //FerramentasGui ferramentas = new FerramentasGui(con, "01.08.2000", "31.08.2000");           
-          FerramentasGui ferramentas = new FerramentasGui(f, "FerramentasGui","Versao JDialog",con, "01.08.2000", "31.08.2000");           
-       }
-    });
-     f.pack();
-     f.setVisible(true);
-    //.........................................
-    //FerramentasGui frame = new FerramentasGui("01.10.2000", "31.10.2000");
-    //frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-    //frame.setVisible(true);
-
-  }
-
-
-
-  //==================================================================
-
-  class MyOwnFocusTraversalPolicy extends FocusTraversalPolicy 
-  { 
-       public Component getComponentAfter(Container focusCycleRoot, Component aComponent) 
-       {
-         if (
-              aComponent.equals(jbtnEncerramentoDoExercicio)     || // F2
-              aComponent.equals(jbtnGerarDadosBasicos)           || // F3
-              aComponent.equals(jbtnVoltar)                      || // F4
-              aComponent.equals(jbtnLancamentosMultiplos)        || // F5
-              aComponent.equals(jbtnEsvaziarTabelaAuxiliar)      || // F6
-              aComponent.equals(jbtnVerificarCorrespondencia)    || // F7
-              aComponent.equals(jbtnConferenciasDiversas)        || // F8
-              aComponent.equals(jbtnExcluirFaixaDeRegistros)     || // F9
-              aComponent.equals(jbtnExcluirRegistrosDeUmPeriodo) || // F10
-              aComponent.equals(jbtnZerarValoresDoPlanoDeContas) || // F11
-              aComponent.equals(jbtnCompactarBaseDeDados)        || // Alt+C
-              aComponent.equals(jbtnRepararBaseDeDados)          || // Alt+R
-              aComponent.equals(jbtnImpressaoEmLinhaDeComando)      // Alt+I
-            )
-         {
-            return FerramentasGui.this;
-         } 
-
-         return FerramentasGui.this;
-     } 
-
-     public Component getComponentBefore(Container focusCycleRoot, Component aComponent) 
-     {
-         if (
-              aComponent.equals(jbtnEncerramentoDoExercicio)     || // F2
-              aComponent.equals(jbtnGerarDadosBasicos)           || // F3
-              aComponent.equals(jbtnVoltar)                      || // F4
-              aComponent.equals(jbtnLancamentosMultiplos)        || // F5
-              aComponent.equals(jbtnEsvaziarTabelaAuxiliar)      || // F6
-              aComponent.equals(jbtnVerificarCorrespondencia)    || // F7
-              aComponent.equals(jbtnConferenciasDiversas)        || // F8
-              aComponent.equals(jbtnExcluirFaixaDeRegistros)     || // F9
-              aComponent.equals(jbtnExcluirRegistrosDeUmPeriodo) || // F10
-              aComponent.equals(jbtnZerarValoresDoPlanoDeContas) || // F11
-              aComponent.equals(jbtnCompactarBaseDeDados)        || // Alt+C
-              aComponent.equals(jbtnRepararBaseDeDados)          || // Alt+R
-              aComponent.equals(jbtnImpressaoEmLinhaDeComando)      // Alt+I
-            )
-         {
-            return FerramentasGui.this;
-         } 
-
-         return FerramentasGui.this;
-     }
-     public Component getDefaultComponent(Container focusCycleRoot) 
-     {
-        return FerramentasGui.this;
-     } 
-     public Component getLastComponent(Container focusCycleRoot) 
-     {
-       return FerramentasGui.this;
-     }
-
-     public Component getFirstComponent(Container focusCycleRoot) 
-     { 
-       return FerramentasGui.this; 
-     }
-   }
-
-
-  //=================================================
-  private class KeyHandler implements KeyListener
-  {
-    public void keyPressed(KeyEvent event)
-    {
-      int keyCode = event.getKeyCode();
-      if(     keyCode == KeyEvent.VK_F2)  {encerramentoDoExercicio()    ; }   
-      else if(keyCode == KeyEvent.VK_F3)  {gerarDadosBasicos()          ; }
-      else if(keyCode == KeyEvent.VK_F4)  {voltar()                     ; }
-      else if(keyCode == KeyEvent.VK_F5)  {lancamentosMultiplos()       ; }
-      else if(keyCode == KeyEvent.VK_F6)  {esvaziarTabelaAuxiliar()     ; }
-      else if(keyCode == KeyEvent.VK_F7)  {verificarCorrespondencia()   ; }
-      else if(keyCode == KeyEvent.VK_F8)  {conferenciasDiversas()       ; }
-      else if(keyCode == KeyEvent.VK_F9)  {excluirFaixaDeRegistros()    ; }
-      else if(keyCode == KeyEvent.VK_F10) {excluirRegistrosDeUmPeriodo(); }
-      else if(keyCode == KeyEvent.VK_F11) {zerarValoresDoPlanoDeContas(); }
-      else if(keyCode == KeyEvent.VK_F12) {jbtnCompactarBaseDeDados.requestFocus();}
-    }
-    public void keyReleased(KeyEvent event)
-    {
+    public FerramentasGui(
+            Frame f, String title, String message, Connection con,
+            String strPeriodoInicio, String strPeriodoFim) {
+        this(f, title, message, strPeriodoInicio, strPeriodoFim);
     }
 
-    public void keyTyped(KeyEvent event)
-    {
+    public FerramentasGui(
+            JDialog f, String title, String message, Connection con,
+            String strPeriodoInicio, String strPeriodoFim) {
+        super(f, title == null || title.isBlank() ? "Ferramentas" : title, true);
+        carregarPeriodo(strPeriodoInicio, strPeriodoFim);
+        executarFerramentasGui();
     }
 
-  } //Fim class KeyHandler
-
-/*
-  ..jbtnEncerramentoDoExercicio      F2
-  ..jbtnGerarDadosBasicos            F3
-  ..jbtnVoltar                       F4
-  ..jbtnLancamentosMultiplos         F5
-  ..jbtnEsvaziarTabelaAuxiliar       F6
-  ..jbtnVerificarCorrespondencia     F7
-  ..jbtnConferenciasDiversas         F8
-  ..jbtnExcluirFaixaDeRegistros      F9
-  ..jbtnExcluirRegistrosDeUmPeriodo  F10
-  ..jbtnZerarValoresDoPlanoDeContas  F11
-  jbtnCompactarBaseDeDados         C
-  jbtnRepararBaseDeDados           R
-  jbtnImpressaoEmLinhaDeComando    I
-
-*/
-
-
-  //-------------------------------------------------------------------
-  //                F2
-  public void encerramentoDoExercicio()
-  {
-    //JOptionPane.showMessageDialog(null, "apertou F2");
-    new EncerramentoDoExercicioGui(FerramentasGui.this,"Encerramento do Exercicio","Versao JDialog"); //,conn);
-  }
-  //-------------------------------------------------------------------
-  //                    F3
-  public void gerarDadosBasicos()
-  {
-    //JOptionPane.showMessageDialog(null, "apertou F3");
-    //new GerarDadosBasicosGui(conn, strInicioPeriodo, strFimPeriodo); 
-    new GerarDadosBasicosGui(FerramentasGui.this, "Gerar Dados B�sicos", "Versao JDialog", conn, strInicioPeriodo, strFimPeriodo); 
-  }
-  //-------------------------------------------------------------------
-  //                   F4
-  public void voltar()
-  {
-    dispose();  //System.exit(0);
-  }
-  //-------------------------------------------------------------------
-  //               F5
-  public void lancamentosMultiplos()
-  {
-    new EditarLancamAuxGui(FerramentasGui.this, "Editar LancamAux", "Versao JDialog");
-  }
-  //-------------------------------------------------------------------
-  //                 F6
-  public void esvaziarTabelaAuxiliar()
-  {
-
-    //JOptionPane.showMessageDialog(null, "apertou F6");
-    //----------------------------------------------
-    if(JOptionPane.showConfirmDialog(null, //DialogBoxes.this,
-             "Deseja mesmo esvaziar a Tabela Auxiliar de Lan�amentos?",
-              "Decis�o de Esvaziar", //null, //BOX_TITLE,
-              JOptionPane.YES_NO_OPTION) == JOptionPane.NO_OPTION)
-    {
-       return;
-    }
-    //-------------------------------------------------------
-    int intErro = 0;
-    UCalamGeral calamgeral = new UCalamGeral();
-    ULancamAux  lancamaux  = new ULancamAux();
-
-    intErro = lancamaux.esvaziarTabelaAuxiliar(); //conn);
-    if(intErro > 0)
-    {
-       JOptionPane.showMessageDialog(FerramentasGui.this,calamgeral.textoDeErro(intErro) , "Erro", JOptionPane.ERROR_MESSAGE);
-       return;
+    public FerramentasGui(
+            JDialog f, String title, String message, String strPeriodoInicio, String strPeriodoFim) {
+        this(f, title, message, null, strPeriodoInicio, strPeriodoFim);
     }
 
-  }
-  //-------------------------------------------------------------------
-  //                 F7
-  public void verificarCorrespondencia()
-  {
-    //JOptionPane.showMessageDialog(null, "apertou F7");
-    ULancamentos lancamentos = new ULancamentos();
-    UCalamGeral  calamgeral  = new UCalamGeral();
-    String strErro = "";
+    // ==================== Inicialização ====================
 
-    strErro = lancamentos.VerificarCorrespondenciaCodReduzidoCodContabil(conn);
-    if(strErro.trim().equals("Sem Erros") == false)
-    {
-      JOptionPane.showMessageDialog(FerramentasGui.this,strErro , "Erro", JOptionPane.ERROR_MESSAGE);
-    }
-    else
-    {
-      //JOptionPane.showMessageDialog(FerramentasGui.this,strErro , "Mensagem", JOptionPane.PLAIN_MESSAGE);
-      JOptionPane.showMessageDialog(null, strErro);
-    }
-  }
-  //-------------------------------------------------------------------
-  //                 F8
-  public void conferenciasDiversas()
-  {
-    //JOptionPane.showMessageDialog(null, "apertou F8");
-    //new ConferenciasDiversasGui(conn);
-    new ConferenciasDiversasGui(FerramentasGui.this,"Conferencias Diversas Gui","Versao JDialog");     //,conn);
-  }
-  //-------------------------------------------------------------------
-  //                 F9
-  public void excluirFaixaDeRegistros()
-  {
-    //JOptionPane.showMessageDialog(null, "apertou F9");
-    // new ExcluirFaixaDeRegistrosPorClavesGui(conn);
-    new ExcluirFaixaDeRegistrosPorClavesGui(FerramentasGui.this,"Excluir Faixa De Registros Por Claves","Versao JDialog",conn); 
-  }
-  //-------------------------------------------------------------------
-  //                 F10
-  public void excluirRegistrosDeUmPeriodo()
-  {
-    //JOptionPane.showMessageDialog(null, "apertou F10");
-    new ExcluirRegistrosDeumPeriodoGui(FerramentasGui.this,"Excluir Registros De um Periodo","Versao JDialog",conn); 
-  }
-  //-------------------------------------------------------------------
-  //                 F11
-  public void zerarValoresDoPlanoDeContas() //zerarTodosOsCampos()
-  {
-    //JOptionPane.showMessageDialog(null, "apertou F11");
-    //----------------------------------------------
-    if(JOptionPane.showConfirmDialog(null, //DialogBoxes.this,
-             "Deseja mesmo zerar todos campos de valor/ne de data da tabela do Plano de Contas?",
-              "Decis�o de Zerar", //null, //BOX_TITLE,
-              JOptionPane.YES_NO_OPTION) == JOptionPane.NO_OPTION)
-    {
-       return;
-    }
-    //-------------------------------------------------------
-    int intErro = 0;
-    UCalamGeral calamgeral = new UCalamGeral();
-    UPlanoContas  planodecontas  = new UPlanoContas();
-
-    intErro = planodecontas.zerarTodosCamposDeValorDoPlanoDeContas(conn);
-    if(intErro > 0)
-    {
-       JOptionPane.showMessageDialog(FerramentasGui.this,calamgeral.textoDeErro(intErro) , "Erro", JOptionPane.ERROR_MESSAGE);
-       return;
+    private void carregarPeriodo(String inicioInformado, String fimInformado) {
+        String ini = ValidadorData.paraAAAAMMDD(inicioInformado);
+        String fim = ValidadorData.paraAAAAMMDD(fimInformado);
+        if (ini == null || ini.isBlank()) {
+            ini = ValidadorData.paraAAAAMMDD(uParamVar.obterDataInicial());
+        }
+        if (fim == null || fim.isBlank()) {
+            fim = ValidadorData.paraAAAAMMDD(uParamVar.obterDataFinal());
+        }
+        this.strInicioPeriodo = ini != null ? ini : "";
+        this.strFimPeriodo    = fim != null ? fim : "";
     }
 
-  }
-  //-------------------------------------------------------------------
+    private void executarFerramentasGui() {
+        setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        newPolicy = new MyOwnFocusTraversalPolicy();
 
+        Set<AWTKeyStroke> forwardKeys =
+                getFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
+        Set<AWTKeyStroke> newForwardKeys = new HashSet<>(forwardKeys);
+        newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
+        setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
+        setFocusTraversalPolicy(newPolicy);
 
-  //====================== Alt + Tecla ==============
-  public class CompactarBaseDeDados extends AbstractAction 
-  {
-    public CompactarBaseDeDados() 
-    {
-      putValue(NAME, "Compactar Base de Dados");
-      putValue(MNEMONIC_KEY, new Integer(KeyEvent.VK_C));
-    }
-    public void actionPerformed(ActionEvent ae) 
-    {
-      JOptionPane.showMessageDialog(null, "Esta operaaoo e executada em programa auxiliar de manutencao");      //Apertou Alt+C");
-    }
-  }
-  //------------------------------------------------
-  public class RepararBaseDeDados extends AbstractAction 
-  {
-    public RepararBaseDeDados() 
-    {
-      putValue(NAME, "Reparar Base de Dados");
-      putValue(MNEMONIC_KEY, new Integer(KeyEvent.VK_R));
-    }
-    public void actionPerformed(ActionEvent ae) 
-    {
-      JOptionPane.showMessageDialog(null, "Esta operacao e executada em programa auxiliar de manutencao");    //Apertou Alt+R");
-    }
-  }
-  //-------------------------------------------------
-  public class ImpressaoEmLinhaDeComando extends AbstractAction 
-  {
-    public ImpressaoEmLinhaDeComando() 
-    {
-      putValue(NAME, "Impress�o em Linha de Comando");
-      putValue(MNEMONIC_KEY, new Integer(KeyEvent.VK_I));
-    }
-    public void actionPerformed(ActionEvent ae) 
-    {
-      JOptionPane.showMessageDialog(null, "Prov�velmente desnecess�rio - poder� ser eliminado"); //Apertou Alt+I");
+        montarInterface();
+        configurarAtalhosTeclado();
 
+        setVisible(true);
     }
-  }
-  //-------------------------------------------
 
-  //=========================================================
-  public void ativarConexaoFirebirdLancamentos() //Connection con)
-  {
-     //int intErro = 0;
-     try
-     {
-       //...............................................
-       if(conn == null)
-       {
-         //...............................................................
-         try 
-         {
-            ConectarFirebird fireBird  = new ConectarFirebird();
-            conn = fireBird.abrirBD();
-            if(conn == null)
-            {
-              System.out.println("1. UParamVar conn igual null");
+    private void montarInterface() {
+        contentPane = (JPanel) getContentPane();
+        contentPane.setLayout(null);
+
+        Font fonteBotao = new Font("Dialog", Font.PLAIN, 11);
+        Insets margemMin = new Insets(2, 1, 2, 1);
+
+        titledBorder1 = new TitledBorder(
+                BorderFactory.createEtchedBorder(Color.white, new Color(148, 145, 140)),
+                " Conferência entre Códigos ",
+                TitledBorder.LEFT,
+                TitledBorder.TOP,
+                fonteBotao);
+
+        setSize(new Dimension(586, 375));
+        setTitle("Calamus 2 - Ferramentas (F10)");
+        setResizable(false);
+
+        Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
+        Dimension frameSize = getSize();
+        setLocation(
+                Math.max(0, (screenSize.width - frameSize.width) / 2),
+                Math.max(0, (screenSize.height - frameSize.height) / 2));
+
+        int intDistVertical = 18;
+        int intLinha = 28;
+
+        // Coluna esquerda (5 botões mantidos; Compactar e Reparar eliminados)
+        configurarBotao(jbtnEncerramentoDoExercicio, "Encerramento do Exercício (F2)",
+                42, intLinha, 215, 28, fonteBotao, margemMin);
+
+        intLinha += 28 + intDistVertical;
+        configurarBotao(jbtnGerarDadosBasicos, "Gerar Novo Período (F3)",
+                42, intLinha, 215, 28, fonteBotao, margemMin);
+
+        intLinha += 28 + intDistVertical;
+        configurarBotao(jbtnLancamentosMultiplos, "Editar LancamAux (F5)",
+                42, intLinha, 215, 28, fonteBotao, margemMin);
+
+        intLinha += 28 + intDistVertical;
+        configurarBotao(jbtnExcluirFaixaDeRegistros, "Excluir Faixa de Registros (F9)",
+                42, intLinha, 215, 28, fonteBotao, margemMin);
+
+        intLinha += 28 + intDistVertical;
+        configurarBotao(jbtnExcluirRegistrosDeUmPeriodo, "Excluir Registros de um Período (F10)",
+                42, intLinha, 215, 28, fonteBotao, margemMin);
+
+        // Coluna direita (Impressão em Linha de Comando eliminada)
+        intLinha = 28;
+        configurarBotao(jbtnEsvaziarTabelaAuxiliar, "Esvaziar Tabela Auxiliar (F6)",
+                306, intLinha, 215, 28, fonteBotao, margemMin);
+
+        intLinha += 28 + 14;
+        jPanel1.setBorder(titledBorder1);
+        jPanel1.setBounds(new Rectangle(290, intLinha, 248, 96));
+        jPanel1.setFont(fonteBotao);
+        jPanel1.setLayout(null);
+
+        jlblEntreCodigoReduzido.setText("Verificar correspondência entre Código");
+        jlblEntreCodigoReduzido.setBounds(new Rectangle(18, 20, 215, 15));
+        jlblEntreCodigoReduzido.setFont(fonteBotao);
+
+        jlblECodigoContabil.setText("Reduzido e Código Contábil");
+        jlblECodigoContabil.setBounds(new Rectangle(18, 36, 215, 15));
+        jlblECodigoContabil.setFont(fonteBotao);
+
+        configurarBotao(jbtnVerificarCorrespondencia, "Conferência entre Códigos (F7)",
+                16, 58, 215, 26, fonteBotao, margemMin);
+
+        jPanel1.add(jlblEntreCodigoReduzido);
+        jPanel1.add(jlblECodigoContabil);
+        jPanel1.add(jbtnVerificarCorrespondencia);
+
+        intLinha += 96 + 14;
+        configurarBotao(jbtnZerarValoresDoPlanoDeContas, "Zerar Valores do Plano de Contas (F11)",
+                306, intLinha, 215, 28, fonteBotao, margemMin);
+
+        intLinha += 28 + 14;
+        configurarBotao(jbtnConferenciasDiversas, "Conferências Diversas (F8)",
+                306, intLinha, 215, 28, fonteBotao, margemMin);
+
+        // Botão Voltar (F4) centralizado no rodapé
+        int posXVoltar = (frameSize.width - 120) / 2;
+        configurarBotao(jbtnVoltar, "Voltar (F4)", posXVoltar, 290, 120, 28, fonteBotao, margemMin);
+
+        contentPane.add(jbtnEncerramentoDoExercicio);
+        contentPane.add(jbtnGerarDadosBasicos);
+        contentPane.add(jbtnLancamentosMultiplos);
+        contentPane.add(jbtnExcluirFaixaDeRegistros);
+        contentPane.add(jbtnExcluirRegistrosDeUmPeriodo);
+        contentPane.add(jbtnEsvaziarTabelaAuxiliar);
+        contentPane.add(jPanel1);
+        contentPane.add(jbtnZerarValoresDoPlanoDeContas);
+        contentPane.add(jbtnConferenciasDiversas);
+        contentPane.add(jbtnVoltar);
+
+        // Listeners
+        jbtnEncerramentoDoExercicio.addActionListener(e -> encerramentoDoExercicio());
+        jbtnGerarDadosBasicos.addActionListener(e -> gerarDadosBasicos());
+        jbtnVoltar.addActionListener(e -> voltar());
+        jbtnLancamentosMultiplos.addActionListener(e -> lancamentosMultiplos());
+        jbtnEsvaziarTabelaAuxiliar.addActionListener(e -> esvaziarTabelaAuxiliar());
+        jbtnVerificarCorrespondencia.addActionListener(e -> verificarCorrespondencia());
+        jbtnConferenciasDiversas.addActionListener(e -> conferenciasDiversas());
+        jbtnExcluirFaixaDeRegistros.addActionListener(e -> excluirFaixaDeRegistros());
+        jbtnExcluirRegistrosDeUmPeriodo.addActionListener(e -> excluirRegistrosDeUmPeriodo());
+        jbtnZerarValoresDoPlanoDeContas.addActionListener(e -> zerarValoresDoPlanoDeContas());
+    }
+
+    private void configurarBotao(
+            JButton botao, String texto, int x, int y, int largura, int altura,
+            Font fonte, Insets margem) {
+        botao.setBounds(new Rectangle(x, y, largura, altura));
+        botao.setMargin(margem);
+        botao.setText(texto);
+        botao.setFont(fonte);
+        botao.setFocusable(false);
+    }
+
+    private void configurarAtalhosTeclado() {
+        registrarAtalho(KeyEvent.VK_F2,     "encerramento",    this::encerramentoDoExercicio);
+        registrarAtalho(KeyEvent.VK_F3,     "gerarPeriodo",    this::gerarDadosBasicos);
+        registrarAtalho(KeyEvent.VK_F4,     "voltarF4",        this::voltar);
+        registrarAtalho(KeyEvent.VK_ESCAPE, "voltarEsc",       this::voltar);
+        registrarAtalho(KeyEvent.VK_F5,     "editarLancamAux", this::lancamentosMultiplos);
+        registrarAtalho(KeyEvent.VK_F6,     "esvaziarAux",     this::esvaziarTabelaAuxiliar);
+        registrarAtalho(KeyEvent.VK_F7,     "conferirCodigos", this::verificarCorrespondencia);
+        registrarAtalho(KeyEvent.VK_F8,     "conferencias",    this::conferenciasDiversas);
+        registrarAtalho(KeyEvent.VK_F9,     "excluirFaixa",    this::excluirFaixaDeRegistros);
+        registrarAtalho(KeyEvent.VK_F10,    "excluirPeriodo",  this::excluirRegistrosDeUmPeriodo);
+        registrarAtalho(KeyEvent.VK_F11,    "zerarValoresPC",  this::zerarValoresDoPlanoDeContas);
+    }
+
+    private void registrarAtalho(int keyCode, String nomeAcao, Runnable acao) {
+        getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(KeyStroke.getKeyStroke(keyCode, 0), nomeAcao);
+        getRootPane().getActionMap().put(nomeAcao, new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                acao.run();
             }
-            else
-            {
-              System.out.println("2. UParamVar conn NOT igual null");
-            }
-         }
-         catch(Exception ex) 
-         {
-           ex.printStackTrace();
-         }
-         //.............................................
-       } 
-       else
-       {
-         //System.out.println("3. UParamVar conn diferente de null");
-       }  //fim if..else
-       //......................................................
-     }  //Fim Try
-     catch(Exception ex)  //SQLException ex) //
-     {
-       System.out.println("(4) SQL Exception... 6. Erro dos Bravos -- UParamVar");
-       ex.printStackTrace();
-     }
-     //--------------------------------------------------------
+        });
+    }
 
-  } //Fim ativarConexaoFirebird
-  //==================================================================
+    // ==================== Ações dos Módulos ====================
 
+    /** F2: Encerramento do Exercício */
+    public void encerramentoDoExercicio() {
+        new EncerramentoDoExercicioGui(
+                FerramentasGui.this, "Encerramento do Exercício", "Versao JDialog");
+    }
 
+    /** F3: Gerar Novo Período */
+    public void gerarDadosBasicos() {
+        new GerarDadosBasicosGui(
+                FerramentasGui.this, "Gerar Novo Período", "Versao JDialog",
+                null, strInicioPeriodo, strFimPeriodo);
+    }
 
+    /** F4: Voltar */
+    public void voltar() {
+        dispose();
+    }
+
+    /** F5: Editar LancamAux (já migrado) */
+    public void lancamentosMultiplos() {
+        new EditarLancamAuxGui(FerramentasGui.this, "Editar LancamAux", "Versao JDialog");
+    }
+
+    /** F6: Esvaziar Tabela Auxiliar (Lancamaux) */
+    public void esvaziarTabelaAuxiliar() {
+        int resposta = JOptionPane.showConfirmDialog(
+                this,
+                "Deseja mesmo esvaziar a Tabela Auxiliar de Lançamentos (LancamAux)?",
+                "Confirmar Esvaziamento",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.QUESTION_MESSAGE);
+        if (resposta != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        int erro = uLancamAux.esvaziarTabelaAuxiliar();
+        if (erro > 0) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Não foi possível esvaziar a tabela LancamAux:\n" + uLancamAux.textoDeErro(erro),
+                    "Erro",
+                    JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
+        JOptionPane.showMessageDialog(
+                this,
+                "Tabela Auxiliar de Lançamentos (LancamAux) esvaziada com sucesso.",
+                "Esvaziar Tabela Auxiliar",
+                JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    /** F7: Conferência entre Código Reduzido e Código Contábil */
+    public void verificarCorrespondencia() {
+        String resultado = uLancamentos.VerificarCorrespondenciaCodReduzidoCodContabil(null);
+        String limpo = resultado == null ? "" : resultado.trim();
+
+        if ("OK".equalsIgnoreCase(limpo) || "Sem Erros".equalsIgnoreCase(limpo)) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Conferência concluída sem erros: todos os lançamentos possuem correspondência exata\n"
+                            + "entre Código Reduzido e Código Contábil no Plano de Contas.",
+                    "Conferência entre Códigos",
+                    JOptionPane.INFORMATION_MESSAGE);
+        } else {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Divergências encontradas entre Código Reduzido e Código Contábil:\n\n" + limpo,
+                    "Divergências Encontradas",
+                    JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    /** F8: Conferências Diversas */
+    public void conferenciasDiversas() {
+        try (Connection dialogConn = SelectApp.connect()) {
+            new ConferenciasDiversasGui(
+                    FerramentasGui.this, "Conferências Diversas", "Versao JDialog", dialogConn);
+        } catch (SQLException ex) {
+            exibirErroConexao(ex);
+        }
+    }
+
+    /** F9: Excluir Faixa de Registros por Claves */
+    public void excluirFaixaDeRegistros() {
+        try (Connection dialogConn = SelectApp.connect()) {
+            new ExcluirFaixaDeRegistrosPorClavesGui(
+                    FerramentasGui.this, "Excluir Faixa de Registros por Claves", "Versao JDialog", dialogConn);
+        } catch (SQLException ex) {
+            exibirErroConexao(ex);
+        }
+    }
+
+    /** F10: Excluir Registros de um Período */
+    public void excluirRegistrosDeUmPeriodo() {
+        try (Connection dialogConn = SelectApp.connect()) {
+            new ExcluirRegistrosDeumPeriodoGui(
+                    FerramentasGui.this, "Excluir Registros de um Período", "Versao JDialog", dialogConn);
+        } catch (SQLException ex) {
+            exibirErroConexao(ex);
+        }
+    }
+
+    /** F11: Zerar Valores do Plano de Contas */
+    public void zerarValoresDoPlanoDeContas() {
+        int resposta = JOptionPane.showConfirmDialog(
+                this,
+                "Deseja mesmo zerar todos os campos de valor da tabela do Plano de Contas?",
+                "Confirmar Operação",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.QUESTION_MESSAGE);
+        if (resposta != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        int erro = uPlanoContas.zerarTodosCamposDeValorDoPlanoDeContas(null);
+        if (erro > 0) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Erro ao zerar os valores do Plano de Contas (código " + erro + ").",
+                    "Erro",
+                    JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
+        JOptionPane.showMessageDialog(
+                this,
+                "Todos os campos de valor do Plano de Contas foram zerados com sucesso.",
+                "Valores do Plano de Contas",
+                JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    private void exibirErroConexao(SQLException ex) {
+        JOptionPane.showMessageDialog(
+                this,
+                "Erro ao conectar ao banco H2:\n" + ex.getMessage(),
+                "Erro de Conexão",
+                JOptionPane.ERROR_MESSAGE);
+    }
+
+    // ==================== Política de Foco ====================
+
+    class MyOwnFocusTraversalPolicy extends FocusTraversalPolicy {
+        @Override
+        public Component getComponentAfter(Container focusCycleRoot, Component aComponent) {
+            return FerramentasGui.this;
+        }
+
+        @Override
+        public Component getComponentBefore(Container focusCycleRoot, Component aComponent) {
+            return FerramentasGui.this;
+        }
+
+        @Override
+        public Component getDefaultComponent(Container focusCycleRoot) {
+            return FerramentasGui.this;
+        }
+
+        @Override
+        public Component getLastComponent(Container focusCycleRoot) {
+            return FerramentasGui.this;
+        }
+
+        @Override
+        public Component getFirstComponent(Container focusCycleRoot) {
+            return FerramentasGui.this;
+        }
+    }
+
+    public static void main(String[] args) {
+        try {
+            UIManager.setLookAndFeel("javax.swing.plaf.metal.MetalLookAndFeel");
+        } catch (Exception ignored) {
+        }
+        SwingUtilities.invokeLater(() -> {
+            JFrame frame = new JFrame("Teste Ferramentas");
+            frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+            UParamVar pv = new UParamVar();
+            new FerramentasGui(
+                    frame, "Ferramentas", "Versao JDialog",
+                    pv.obterDataInicial(), pv.obterDataFinal());
+            frame.dispose();
+        });
+    }
 }

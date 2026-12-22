@@ -192,6 +192,43 @@ public class LancamentosTableData extends AbstractTableModel {
         fireTableDataChanged();
     }
 
+    /**
+     * Carrega lançamentos no H2 usando PreparedStatement parametrizado e try-with-resources.
+     */
+    public void retrieveDataComParametros(String sql, Object... parametros) throws SQLException {
+        m_vector = new Vector<>();
+        String consulta = (sql == null || sql.isBlank()) ? SQL_PADRAO : sql;
+
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                throw new SQLException("Não foi possível estabelecer conexão com o banco H2.");
+            }
+            conn.setReadOnly(true);
+            try (PreparedStatement pst = conn.prepareStatement(consulta)) {
+                if (parametros != null) {
+                    for (int i = 0; i < parametros.length; i++) {
+                        Object p = parametros[i];
+                        if (p instanceof Integer val) {
+                            pst.setInt(i + 1, val);
+                        } else if (p instanceof Long val) {
+                            pst.setLong(i + 1, val);
+                        } else if (p instanceof BigDecimal val) {
+                            pst.setBigDecimal(i + 1, val);
+                        } else {
+                            pst.setString(i + 1, p == null ? "" : p.toString());
+                        }
+                    }
+                }
+                try (ResultSet rs = pst.executeQuery()) {
+                    while (rs.next()) {
+                        m_vector.addElement(lerRegistro(rs));
+                    }
+                }
+            }
+        }
+        fireTableDataChanged();
+    }
+
     private static LancamentosData lerRegistro(ResultSet rs) throws SQLException {
         long clave             = rs.getLong("clave");
         String dataBanco       = normalizarDataBanco(rs.getString("datalancam"));
