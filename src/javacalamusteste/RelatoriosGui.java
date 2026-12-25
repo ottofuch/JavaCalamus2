@@ -1,656 +1,290 @@
 package javacalamusteste;
 
-//  RelatoriosGui 16-04-2005
-
-import java.awt.*;
-import java.awt.event.*;
-import javax.swing.*;
-import javax.swing.border.*;
-
-//...............................
-
-import java.util.*;
-//import java.io.*;
-//import java.text.*;
-//import java.util.Date;
-import java.sql.*;
-import javacalamusteste.RelatorioDiarioGui;
-
-//...............................
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.Frame;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.GridLayout;
+import java.awt.Insets;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
+import java.sql.Connection;
+import java.sql.SQLException;
+import javax.swing.AbstractAction;
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.KeyStroke;
+import javax.swing.SwingConstants;
+import javax.swing.border.CompoundBorder;
+import javax.swing.border.EmptyBorder;
+import javax.swing.border.TitledBorder;
 
 /**
- * <p>Title: </p>
- * <p>Description: </p>
- * <p>Copyright: Copyright (c) 2004</p>
- * <p>Company: </p>
- * @author not attributable
- * @version 1.0
+ * Módulo Ramo: Menu de Relatórios do Calamus 2 (Etapa 12 — Java 17 + H2 + HTML A4).
+ * Preserva todos os botões e atalhos originais (F2..F10 e F4/ESC), sem Firebird e sem .form.
  */
+public class RelatoriosGui extends JDialog {
 
-public class RelatoriosGui extends JDialog //JFrame 
-{
-  JPanel contentPane;
-  JButton jbtnPlanoDeContas = new JButton();
-  JButton jbtnHistoricos = new JButton();
-  JButton jbtnDiario = new JButton();
-  JButton jbtnRazao = new JButton();
-  JButton jbtnBalancete = new JButton();
-  JButton jbtnBalanco = new JButton();
-  JButton jbtnTermoDeAbertura = new JButton();
-  JButton jbtnVoltar = new JButton();
-  JPanel jPanel1 = new JPanel();
-  Border border1;
-  JLabel jlblDataInicialTitulo = new JLabel();
-  JLabel jlblDataInicialValor = new JLabel();
-  JLabel jlblDataFinalTitulo = new JLabel();
-  JLabel jlblDataFinalValor = new JLabel();
-  JButton jbtnGerarNovoPeriodo = new JButton();
+    private final JButton jbtnPlanoDeContas = new JButton("Plano de Contas  (F2)");
+    private final JButton jbtnHistoricos = new JButton("Históricos  (F3)");
+    private final JButton jbtnDiario = new JButton("Diário  (F5)");
+    private final JButton jbtnRazao = new JButton("Razão  (F6)");
+    private final JButton jbtnBalancete = new JButton("Balancete  (F7)");
+    private final JButton jbtnBalanco = new JButton("Balanço  (F9)");
+    private final JButton jbtnTermoDeAbertura = new JButton("Termo de Abertura  (F10)");
+    private final JButton jbtnGerarNovoPeriodo = new JButton("Gerar Novo Período  (F8)");
+    private final JButton jbtnVoltar = new JButton("Voltar  (F4 / ESC)");
 
-  //48, 34, 175, 25
-  int intBtnCol    = 48;
-  int intBtnLin    = 34;
-  int intBtnLarg   = 175;
-  int intBtnAlt    = 25;
-  int intDeltaVert = 12;
-  int intDeltaHor  = 263 - 48 - 175;
+    private final JLabel jlblDataInicialValor = new JLabel();
+    private final JLabel jlblDataFinalValor = new JLabel();
 
-  String strInicioPeriodo = "";
-  String strFimPeriodo    = "";
+    private String strInicioPeriodo = "";
+    private String strFimPeriodo = "";
 
-  Connection conn = null;
-  String strMensagem = "";
+    // ==================== Construtores Compatíveis ====================
 
-  static MyOwnFocusTraversalPolicy newPolicy;
-
-  //------------------------------------
-  public RelatoriosGui(Frame f, String title, String message, String strPeriodoInicio, String strPeriodoFim) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     strInicioPeriodo = strPeriodoInicio; 
-     strFimPeriodo    = strPeriodoFim;
-     executarRelatoriosGui(conn);
-  }
-  //------------------------------------------------
-  public RelatoriosGui(Frame f, String title, String message, Connection con, String strPeriodoInicio, String strPeriodoFim) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     conn = con;
-     strInicioPeriodo = strPeriodoInicio; 
-     strFimPeriodo    = strPeriodoFim;
-     executarRelatoriosGui(conn);
-  }
-  //------------------------------------------------
-  public RelatoriosGui(JDialog f, String title, String message, Connection con, String strPeriodoInicio, String strPeriodoFim) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     conn = con;
-     strInicioPeriodo = strPeriodoInicio; 
-     strFimPeriodo    = strPeriodoFim;
-     executarRelatoriosGui(conn);
-  }
-  //------------------------------------------------
-  public void executarRelatoriosGui(Connection con) 
-  {
-    enableEvents(AWTEvent.WINDOW_EVENT_MASK);
-    newPolicy = new MyOwnFocusTraversalPolicy();
-
-    KeyHandler listener = new KeyHandler();
-    this.addKeyListener(listener);
-    this.setFocusable(true);  
-
-    try 
-    {
-      //JOptionPane.showMessageDialog(null, strMensagem);
-      //---------------------- Acessando o Firebird -----------------------
-      if(conn == null)
-      try 
-      {
-        ativarConexaoFirebirdLancamentos();
-      }  //Fim Try
-      catch(Exception ex)  //SQLException ex) //
-      {
-        System.out.println("(2) SQL Exception... 6. Erro dos Bravos");
-        ex.printStackTrace();
-      }
-      //--------------------------------------------------------
-      Set forwardKeys = getFocusTraversalKeys( KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
-      Set newForwardKeys = new HashSet(forwardKeys);
-      newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
-      setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
-      this.setFocusTraversalPolicy(newPolicy);
-      //-------------------------------------------------
-
-      jbInit();
-
-      UCalamGeral calamgeral = new UCalamGeral();
-      jlblDataInicialValor.setText(strInicioPeriodo);
-      jlblDataFinalValor.setText(strFimPeriodo);
-
-      //if(conn == null)
-      //{
-      //   //...............................................................
-      //   try 
-      //   {
-      //      ConectarFirebird fireBird  = new ConectarFirebird();
-      //      conn = fireBird.abrirBD();
-      //      if(conn == null)
-      //      {
-      //        System.out.println("1. RelatiosGuiJava executarRelatoriosGui conec igual null");
-      //      }
-      //      else
-      //      {
-      //        System.out.println("2. RelatiosGuiJava executarRelatoriosGui conec NOT igual null");
-      //      }
-      //      //new UPlanoContas(conn);      
-      //   }
-      //   catch(Exception ex) 
-      //   {
-      //     ex.printStackTrace();
-      //   }
-      // } 
-      // else
-      // {
-      //   System.out.println("RelatiosGuiJava executarRelatoriosGui conn diferente de null");
-      // }  //fim if..else
-      //-------------------------------------------------
-      //Set forwardKeys = getFocusTraversalKeys( KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
-      //Set newForwardKeys = new HashSet(forwardKeys);
-      //newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
-      //setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
-      //this.setFocusTraversalPolicy(newPolicy);
-    }
-    catch(Exception e) 
-    {
-      e.printStackTrace();
-    }
-  }
-
-  //----------------------------------------------
-  private void jbInit() throws Exception  
-  {
-    contentPane = (JPanel) this.getContentPane();
-    border1 = BorderFactory.createEtchedBorder(Color.white,new Color(148, 145, 140));
-    contentPane.setLayout(null);
-
-    this.setSize(new Dimension(527, 348));  //692, 472));
-    this.setTitle("Relatorios 16-04-2005");
-
-    //...........................................
-    Toolkit kit = Toolkit.getDefaultToolkit();
-
-    Dimension screenSize = kit.getScreenSize();
-    int screenHeight = screenSize.height;
-    int screenWidth  = screenSize.width;
-
-    this.setLocation((screenWidth - 527) / 2, (screenHeight - 348) / 2);
-
-    //...........................................
-
-    jbtnPlanoDeContas.setBounds(new Rectangle(intBtnCol /*48*/, intBtnLin /*34*/, intBtnLarg /*175*/, intBtnAlt /*25*/));
-    jbtnPlanoDeContas.setText("Plano de Contas F2");
-    jbtnPlanoDeContas.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnPlanoDeContas.setMargin(new Insets(2, 1, 2, 1));
-    jbtnPlanoDeContas.setFocusable(false);
-
-
-    jbtnHistoricos.setBounds(new Rectangle( intBtnCol , intBtnLin += intBtnAlt + intDeltaVert  , intBtnLarg , intBtnAlt )); //  49, 71, 176, 25));
-    jbtnHistoricos.setText("Historicos F3");
-    jbtnHistoricos.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnHistoricos.setMargin(new Insets(2, 1, 2, 1));
-    jbtnHistoricos.setFocusable(false);
-
-    jbtnDiario.setBounds(new Rectangle(intBtnCol , intBtnLin += intBtnAlt + intDeltaVert , intBtnLarg , intBtnAlt )); //51, 110, 175, 25));
-    jbtnDiario.setText("Diario F5");
-    jbtnDiario.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnDiario.setMargin(new Insets(2, 1, 2, 1));
-    jbtnDiario.setFocusable(false);
-
-    jbtnRazao.setBounds(new Rectangle(intBtnCol , intBtnLin += intBtnAlt + intDeltaVert , intBtnLarg , intBtnAlt )); //51, 152, 173, 25));
-    jbtnRazao.setText("Razao F6");
-    jbtnRazao.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnRazao.setMargin(new Insets(2, 1, 2, 1));
-    jbtnRazao.setFocusable(false);
-
-    jbtnBalancete.setBounds(new Rectangle(intBtnCol , intBtnLin += intBtnAlt + intDeltaVert , intBtnLarg , intBtnAlt )); //53, 191, 172, 25));
-    jbtnBalancete.setText("Balancete F7");
-    jbtnBalancete.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnBalancete.setMargin(new Insets(2, 1, 2, 1));
-    jbtnBalancete.setFocusable(false);
-
-    jbtnBalanco.setBounds(new Rectangle(intBtnCol , intBtnLin += intBtnAlt + intDeltaVert , intBtnLarg , intBtnAlt )); //53, 232, 170, 25));
-    jbtnBalanco.setText("Balanco F9");
-    jbtnBalanco.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnBalanco.setMargin(new Insets(2, 1, 2, 1));
-    jbtnBalanco.setFocusable(false);
-
-    jbtnTermoDeAbertura.setBounds(new Rectangle(intBtnCol , intBtnLin += intBtnAlt + intDeltaVert , intBtnLarg , intBtnAlt )); //56, 274, 164, 25));
-    jbtnTermoDeAbertura.setText("Termo de Abertura F10");
-    jbtnTermoDeAbertura.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnTermoDeAbertura.setMargin(new Insets(2, 1, 2, 1));
-    jbtnTermoDeAbertura.setFocusable(false);
-
-    jbtnVoltar.setBounds(new Rectangle(281 + 30, intBtnLin /*270*/, 125, 25));
-    jbtnVoltar.setText("Voltar F4");
-    jbtnVoltar.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnVoltar.setMargin(new Insets(2, 1, 2, 1));
-    jbtnVoltar.setFocusable(false);
-
-    jPanel1.setBorder(border1);
-
-    jPanel1.setBounds(new Rectangle(263, 32, 210, 191));
-    jPanel1.setLayout(null);
-
-    jlblDataInicialTitulo.setText("Data Inicial do Exercicio");
-    jlblDataInicialTitulo.setBounds(new Rectangle(27, 16, 150, 17)); //129, 17));
-    jlblDataInicialTitulo.setFont(new java.awt.Font("Dialog", 0, 11));
-    //jlblDataInicialTitulo.setMargin(new Insets(2, 1, 2, 1));
-
-    jlblDataInicialValor.setText("00-00-0000");
-    jlblDataInicialValor.setBounds(new Rectangle(55, 48, 93, 15));
-    jlblDataInicialValor.setFont(new java.awt.Font("Dialog", 0, 11));
-    //.setMargin(new Insets(2, 1, 2, 1));
-
-    jlblDataFinalTitulo.setText("Data Final do Exercicio");
-    jlblDataFinalTitulo.setBounds(new Rectangle(27, 79, 137, 15)); //116, 15));
-    jlblDataFinalTitulo.setFont(new java.awt.Font("Dialog", 0, 11));
-    //jlblDataFinalTitulo.setMargin(new Insets(2, 1, 2, 1));
-
-    jlblDataFinalValor.setText("00-00-0000");
-    jlblDataFinalValor.setBounds(new Rectangle(53, 109, 76, 15));
-    jlblDataFinalValor.setFont(new java.awt.Font("Dialog", 0, 11));
-    //.setMargin(new Insets(2, 1, 2, 1));
-
-    jbtnGerarNovoPeriodo.setBounds(new Rectangle(27, 142, 162, 25));
-    jbtnGerarNovoPeriodo.setText("Gerar Novo Periodo F8");
-    jbtnGerarNovoPeriodo.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnGerarNovoPeriodo.setMargin(new Insets(2, 1, 2, 1));
-    jbtnGerarNovoPeriodo.setFocusable(false);
-
-    contentPane.add(jbtnPlanoDeContas, null);
-    contentPane.add(jbtnHistoricos, null);
-    contentPane.add(jbtnDiario, null);
-    contentPane.add(jbtnRazao, null);
-    contentPane.add(jbtnBalancete, null);
-    contentPane.add(jbtnBalanco, null);
-    contentPane.add(jbtnTermoDeAbertura, null);
-    contentPane.add(jbtnVoltar, null);
-    contentPane.add(jPanel1, null);
-    jPanel1.add(jlblDataInicialTitulo, null);
-    jPanel1.add(jlblDataFinalTitulo, null);
-    jPanel1.add(jbtnGerarNovoPeriodo, null);
-    jPanel1.add(jlblDataInicialValor, null);
-    jPanel1.add(jlblDataFinalValor, null);
-
-    //this.setVisible(true);
-
-    //-----------------------------------------------------------
-    jbtnVoltar.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-        voltar();
-        //dispose(); //System.exit(0); //
-      } 
-    });
-    //--------------------------------------
-    jbtnPlanoDeContas.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-        planoDeContas();   
-        //new RelatorioPlanoDeContasGui();
-      } 
-    });
-    jbtnHistoricos.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-        historicos();
-        //new RelatorioHistoricosGui();
-      } 
-    });
-    jbtnDiario.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-        diario(); 
-        //new RelatorioDiarioGui();
-      } 
-    });
-    jbtnRazao.addActionListener(new java.awt.event.ActionListener() 
-    {
-      public void actionPerformed(ActionEvent evt) 
-      {
-        razao();
-        //new RelatorioRazaoGui(); 
-      }
-    });
-    jbtnGerarNovoPeriodo.addActionListener(new java.awt.event.ActionListener() 
-    {
-      public void actionPerformed(ActionEvent evt) 
-      {
-        gerarNovoPeriodo(); 
-        //new GerarDadosBasicosGui(); 
-      }
-    });
-    jbtnBalancete.addActionListener(new java.awt.event.ActionListener() 
-    {
-      public void actionPerformed(ActionEvent evt) 
-      {
-        balancete();
-        //new RelatorioBalanceteGui(); 
-      }
-    });
-    jbtnBalanco.addActionListener(new java.awt.event.ActionListener() 
-    {
-      public void actionPerformed(ActionEvent evt) 
-      {
-        balanco(); 
-        //new RelatorioBalancoGui(); 
-      }
-    });
-    jbtnTermoDeAbertura.addActionListener(new java.awt.event.ActionListener() 
-    {
-      public void actionPerformed(ActionEvent evt) 
-      {
-        termoDeAbertura();
-        //new RelatorioTermoDeAberturaGui(); 
-      }
-    });
-    //-------------------------------------------------------
-
-    UCalamGeral calamgeral = new UCalamGeral();
-    jlblDataInicialValor.setText(strInicioPeriodo);
-    jlblDataFinalValor.setText(strFimPeriodo);
-
-    this.setVisible(true);
-
-
-  } //Fim jbInit
-
-
-  //Overridden so we can exit when window is closed
-  protected void processWindowEvent(WindowEvent e) 
-  {
-    super.processWindowEvent(e);
-    if (e.getID() == WindowEvent.WINDOW_CLOSING) 
-    {
-      System.exit(0);
-    }
-  }
-
-  //---------------------------------------------------------
-  public static void main(String[] args) 
-  {
-    String strInicioPeriodo = "31.12.1999"; //1999-12-31"; //
-    String strFimPeriodo    = "31.12.2000"; //2000-12-31"; //
-    try 
-    {
-      //UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
-      UIManager.setLookAndFeel("javax.swing.plaf.metal.MetalLookAndFeel");
-    }
-    catch(Exception e) 
-    {
-      e.printStackTrace();
-    }
-    //........................................
-    final JFrame f = new JFrame("Test SimpleConfirmDialog");
-    f.addWindowListener(new WindowAdapter() 
-    {
-      public void windowClosing(WindowEvent evt) 
-      {
-        System.exit(0);
-      }
-    });
-    JButton button = new JButton("Press for dialog");
-    f.getContentPane().add(button, BorderLayout.CENTER);
-    final Connection con = null;
-
-    button.addActionListener(new java.awt.event.ActionListener() 
-    {
-       public void actionPerformed(ActionEvent evt) 
-       {
-          RelatoriosGui d = new RelatoriosGui(f, "Relatorios", "Versao JDialog", con, "31.12.1999", "31.12.2000"); 
-       }
-    });
-     f.pack();
-     f.setVisible(true);
-    //.........................................
-
-  }
-
-  //==================================================================
-
-  class MyOwnFocusTraversalPolicy extends FocusTraversalPolicy 
-  { 
-       public Component getComponentAfter(Container focusCycleRoot, Component aComponent) 
-       {
-         if (
-                  aComponent.equals(jbtnPlanoDeContas)    ||
-                  aComponent.equals(jbtnHistoricos)       ||
-                  aComponent.equals(jbtnVoltar)           ||
-                  aComponent.equals(jbtnDiario)           ||
-                  aComponent.equals(jbtnRazao)            ||
-                  aComponent.equals(jbtnBalancete)        ||
-                  aComponent.equals(jbtnGerarNovoPeriodo) ||
-                  aComponent.equals(jbtnBalanco)          ||
-                  aComponent.equals(jbtnTermoDeAbertura)  )
-         {
-            return RelatoriosGui.this;
-         } 
-         return RelatoriosGui.this;
-     } 
-     public Component getComponentBefore(Container focusCycleRoot, Component aComponent) 
-     {
-         if ( 
-                  aComponent.equals(jbtnPlanoDeContas)    ||
-                  aComponent.equals(jbtnHistoricos)       ||
-                  aComponent.equals(jbtnVoltar)           ||
-                  aComponent.equals(jbtnDiario)           ||
-                  aComponent.equals(jbtnRazao)            ||
-                  aComponent.equals(jbtnBalancete)        ||
-                  aComponent.equals(jbtnGerarNovoPeriodo) ||
-                  aComponent.equals(jbtnBalanco)          ||
-                  aComponent.equals(jbtnTermoDeAbertura)  )
-         {
-            return RelatoriosGui.this;
-         } 
-
-         return RelatoriosGui.this;
-     }
-     public Component getDefaultComponent(Container focusCycleRoot) 
-     {
-         return RelatoriosGui.this;
-     } 
-     public Component getLastComponent(Container focusCycleRoot) 
-     {
-         return RelatoriosGui.this;
-     }
-     public Component getFirstComponent(Container focusCycleRoot) 
-     { 
-         return RelatoriosGui.this;
-     }
-   }
-   //=================================================
-  //=================================================
-
-// VK_END       jbtnFim             fim()
-// VK_PAGE_UP   jbtnSeguinte        seguinte()
-// VK_HOME      jbtnInicio          inicio()
-// VK_PAGE_DOWN jbtnAnterior        anterior()
-// VK_F4        jbtnVoltar          voltar()
-// VK_F8        jbtnGravar          gravarLancamento()
-// VK_F7        jbtnCancelar        cancelarLancamento()
-// VK_F9        jbtnExcluir         excluirLancamento()
-// VK_F6        jbtnAlterar         alterarLancamento()
-// VK_F5        jbtnIncluir         incluirLancamento()
-// VK_F3        jbtnAchar           Achar() 
-// VK_F2        jbtnConsultarConta  consultarContas()
-
-//  .jbtnPlanoDeContas    F2
-//  .jbtnHistoricos       F3
-//  .jbtnVoltar           F4
-//  .jbtnDiario           F5
-//  .jbtnRazao            F6
-//  .jbtnBalancete        F7
-//  .jbtnGerarNovoPeriodo F8
-//  .jbtnBalanco          F9
-//  .jbtnTermoDeAbertura  F10
-
-
-
-  private class KeyHandler implements KeyListener
-  {
-    public void keyPressed(KeyEvent event)
-    {
-      int keyCode = event.getKeyCode();
-      if( 
-              keyCode == KeyEvent.VK_F2)  {planoDeContas()   ; }   
-      else if(keyCode == KeyEvent.VK_F3)  {historicos()      ; }
-      else if(keyCode == KeyEvent.VK_F4)  {voltar()          ; }
-      else if(keyCode == KeyEvent.VK_F5)  {diario()          ; }
-      else if(keyCode == KeyEvent.VK_F6)  {razao()           ; }
-      else if(keyCode == KeyEvent.VK_F7)  {balancete()       ; }
-      else if(keyCode == KeyEvent.VK_F8)  {gerarNovoPeriodo(); }
-      else if(keyCode == KeyEvent.VK_F9)  {balanco()         ; }
-      else if(keyCode == KeyEvent.VK_F10) {termoDeAbertura() ; }
-    }
-    public void keyReleased(KeyEvent event)
-    {
+    public RelatoriosGui(Frame f, String title, String message, String strPeriodoInicio, String strPeriodoFim) {
+        this(f, title, message, null, strPeriodoInicio, strPeriodoFim);
     }
 
-    public void keyTyped(KeyEvent event)
-    {
+    public RelatoriosGui(Frame f, String title, String message, Connection con, String strPeriodoInicio, String strPeriodoFim) {
+        super(f, title != null && !title.isBlank() ? title : "Calamus 2 — Relatórios", true);
+        this.strInicioPeriodo = URelatorioHtml.limpar(strPeriodoInicio);
+        this.strFimPeriodo = URelatorioHtml.limpar(strPeriodoFim);
+        inicializarDialogo(true);
     }
 
-  } //Fim class KeyHandler
+    public RelatoriosGui(JDialog f, String title, String message, Connection con, String strPeriodoInicio, String strPeriodoFim) {
+        super(f, title != null && !title.isBlank() ? title : "Calamus 2 — Relatórios", true);
+        this.strInicioPeriodo = URelatorioHtml.limpar(strPeriodoInicio);
+        this.strFimPeriodo = URelatorioHtml.limpar(strPeriodoFim);
+        inicializarDialogo(true);
+    }
 
-  //-------------------------------------------------------------------
-  //  jbtnPlanoDeContas    F2
-  public void planoDeContas()
-  {
-     //JOptionPane.showMessageDialog(RelatoriosGui.this, "Apertou F2");   
-     //new RelatorioPlanoDeContasGui(conn);
-     new RelatorioPlanoDeContasGui(RelatoriosGui.this, "Relatorio Plano De Contas", "Versao JDialog", conn); 
-  }
-  //-------------------------------------------------------------------
-  //  jbtnHistoricos       F3
-  public void historicos()
-  {
-     //JOptionPane.showMessageDialog(RelatoriosGui.this, "Apertou F3");   
-     //new RelatorioHistoricosGui(conn);
-     new RelatorioHistoricosGui(RelatoriosGui.this, "Relatorio Historicos", "Versao JDialog", conn); 
-  }
-  //-------------------------------------------------------------------
-  //  jbtnVoltar           F4
-  public void voltar()
-  {
-    dispose(); //System.exit(0); //
-  }
-  //-------------------------------------------------------------------
-  //  jbtnDiario           F5
-  public void diario()
-  {
-     //JOptionPane.showMessageDialog(RelatoriosGui.this, "Apertou F5");   
-     //new RelatorioDiarioGui(conn);
-     new RelatorioDiarioGui(RelatoriosGui.this, "Relatorio Diario", "Versao JDialog", conn); 
-  }
-  //-------------------------------------------------------------------
-  //  jbtnRazao            F6
-  public void razao()
-  {
-     //JOptionPane.showMessageDialog(RelatoriosGui.this, "Apertou F6");   
-     //new RelatorioRazaoGui(conn); 
-     //new RelatorioRazaoGui(RelatoriosGui.this, "Relatorio Razao", "Versao JDialog", conn); 
-     new RelatorioRazaoGui(RelatoriosGui.this, "Relatorio Razao","Versao JDialog", conn);
+    private void inicializarDialogo(boolean exibir) {
+        montarInterface();
+        atualizarDatasPeriodo();
+        configurarEventosEAtalhos();
+        if (exibir) {
+            setVisible(true);
+        }
+    }
 
-  }
-  //-------------------------------------------------------------------
-  //  jbtnBalancete        F7
-  public void balancete()
-  {
-     //JOptionPane.showMessageDialog(RelatoriosGui.this, "Apertou F7");   
-     //new RelatorioBalanceteGui(conn); 
-     new RelatorioBalanceteGui(RelatoriosGui.this, "Relatorio Balancete", "Versao JDialog", conn); 
-  }
-  //-------------------------------------------------------------------
-  //  jbtnGerarNovoPeriodo F8
-  public void gerarNovoPeriodo()
-  {
-     //JOptionPane.showMessageDialog(RelatoriosGui.this, "Apertou F8");   
-     //new GerarDadosBasicosGui(conn, strInicioPeriodo, strFimPeriodo);
-     System.out.println("RelatoriosGui->gerarNovoPeriodo strInicioPeriodo "+ strInicioPeriodo + " strFimPeriodo " + strFimPeriodo + "<==========<<"); 
-     new GerarDadosBasicosGui(RelatoriosGui.this, "Gerar Dados B�sicos", "Versao JDialog", conn,strInicioPeriodo, strFimPeriodo); 
-  }
-  //-------------------------------------------------------------------
-  //  jbtnBalanco          F9
-  public void balanco()
-  {
-     //JOptionPane.showMessageDialog(RelatoriosGui.this, "Apertou F9");
-     //new RelatorioBalancoGui(conn); 
-     new RelatorioBalancoGui(RelatoriosGui.this, "Relatorio Balanco", "Versao JDialog", conn); 
-  }
-  //-------------------------------------------------------------------
-  //  jbtnTermoDeAbertura  F10
-  public void termoDeAbertura()
-  {
-     //JOptionPane.showMessageDialog(RelatoriosGui.this, "Apertou F10");   
-     //new RelatorioTermoDeAberturaGui(conn);
-     new RelatorioTermoDeAberturaGui(RelatoriosGui.this, "Relatorio Termo De Abertura", "Versao JDialog", conn); 
-  }
-  //-------------------------------------------------------------------
+    private void montarInterface() {
+        setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        setLayout(new BorderLayout(8, 8));
 
-   //=================================================
+        // Cabeçalho
+        JPanel topo = new JPanel(new BorderLayout(0, 3));
+        topo.setBackground(new Color(28, 56, 92));
+        topo.setBorder(new EmptyBorder(12, 16, 12, 16));
+        JLabel lblTitulo = new JLabel("Módulo de Relatórios Contábeis");
+        lblTitulo.setFont(new Font("Dialog", Font.BOLD, 16));
+        lblTitulo.setForeground(Color.WHITE);
+        JLabel lblSub = new JLabel("Relatórios em HTML A4 prontos para visualização interna, impressão jato de tinta/laser e PDF.");
+        lblSub.setFont(new Font("Dialog", Font.PLAIN, 11));
+        lblSub.setForeground(new Color(210, 226, 245));
+        topo.add(lblTitulo, BorderLayout.NORTH);
+        topo.add(lblSub, BorderLayout.SOUTH);
+        add(topo, BorderLayout.NORTH);
 
-  //=========================================================
-  public void ativarConexaoFirebirdLancamentos() //Connection con)
-  {
-     //int intErro = 0;
-     try
-     {
-       //...............................................
-       if(conn == null)
-       {
-         //...............................................................
-         try 
-         {
-            ConectarFirebird fireBird  = new ConectarFirebird();
-            conn = fireBird.abrirBD();
-            if(conn == null)
-            {
-              System.out.println("1. UParamVar conn igual null");
+        // Corpo (2 colunas: 7 relatórios à esquerda, período + Gerar Novo Período + Voltar à direita)
+        JPanel centro = new JPanel(new GridBagLayout());
+        centro.setBorder(new EmptyBorder(10, 14, 12, 14));
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.insets = new Insets(4, 6, 4, 6);
+        gbc.fill = GridBagConstraints.BOTH;
+
+        JPanel pnlRelatorios = new JPanel(new GridLayout(7, 1, 0, 8));
+        pnlRelatorios.setBorder(new CompoundBorder(
+                new TitledBorder(" Relatórios Disponíveis "),
+                new EmptyBorder(8, 10, 8, 10)
+        ));
+
+        Font fonteBtn = new Font("Dialog", Font.PLAIN, 12);
+        for (JButton btn : new JButton[]{
+                jbtnPlanoDeContas, jbtnHistoricos, jbtnDiario, jbtnRazao,
+                jbtnBalancete, jbtnBalanco, jbtnTermoDeAbertura}) {
+            btn.setFont(fonteBtn);
+            btn.setHorizontalAlignment(SwingConstants.LEFT);
+            btn.setMargin(new Insets(6, 12, 6, 12));
+            btn.setFocusable(false);
+            pnlRelatorios.add(btn);
+        }
+
+        gbc.gridx = 0;
+        gbc.gridy = 0;
+        gbc.weightx = 0.56;
+        gbc.weighty = 1.0;
+        centro.add(pnlRelatorios, gbc);
+
+        // Painel direito: Período + Gerar Novo Período + Voltar
+        JPanel pnlDireito = new JPanel(new BorderLayout(0, 14));
+
+        JPanel pnlPeriodo = new JPanel(new GridBagLayout());
+        pnlPeriodo.setBorder(new CompoundBorder(
+                new TitledBorder(" Período do Exercício "),
+                new EmptyBorder(10, 12, 10, 12)
+        ));
+        GridBagConstraints gp = new GridBagConstraints();
+        gp.gridx = 0;
+        gp.anchor = GridBagConstraints.CENTER;
+        gp.fill = GridBagConstraints.HORIZONTAL;
+        gp.weightx = 1.0;
+        gp.insets = new Insets(4, 2, 4, 2);
+
+        JLabel lblIniTit = new JLabel("Data Inicial do Exercício:", SwingConstants.CENTER);
+        lblIniTit.setFont(new Font("Dialog", Font.BOLD, 12));
+        jlblDataInicialValor.setHorizontalAlignment(SwingConstants.CENTER);
+        jlblDataInicialValor.setFont(new Font(Font.MONOSPACED, Font.BOLD, 13));
+        jlblDataInicialValor.setForeground(new Color(28, 56, 92));
+
+        JLabel lblFimTit = new JLabel("Data Final do Exercício:", SwingConstants.CENTER);
+        lblFimTit.setFont(new Font("Dialog", Font.BOLD, 12));
+        jlblDataFinalValor.setHorizontalAlignment(SwingConstants.CENTER);
+        jlblDataFinalValor.setFont(new Font(Font.MONOSPACED, Font.BOLD, 13));
+        jlblDataFinalValor.setForeground(new Color(28, 56, 92));
+
+        jbtnGerarNovoPeriodo.setFont(new Font("Dialog", Font.BOLD, 12));
+        jbtnGerarNovoPeriodo.setFocusable(false);
+        jbtnGerarNovoPeriodo.setMargin(new Insets(8, 10, 8, 10));
+
+        gp.gridy = 0; pnlPeriodo.add(lblIniTit, gp);
+        gp.gridy = 1; pnlPeriodo.add(jlblDataInicialValor, gp);
+        gp.gridy = 2; gp.insets = new Insets(12, 2, 4, 2); pnlPeriodo.add(lblFimTit, gp);
+        gp.gridy = 3; gp.insets = new Insets(4, 2, 14, 2); pnlPeriodo.add(jlblDataFinalValor, gp);
+        gp.gridy = 4; gp.insets = new Insets(8, 2, 4, 2); pnlPeriodo.add(jbtnGerarNovoPeriodo, gp);
+
+        jbtnVoltar.setFont(new Font("Dialog", Font.BOLD, 12));
+        jbtnVoltar.setFocusable(false);
+        jbtnVoltar.setMargin(new Insets(8, 12, 8, 12));
+        JPanel pnlVoltar = new JPanel(new BorderLayout());
+        pnlVoltar.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
+        pnlVoltar.add(jbtnVoltar, BorderLayout.SOUTH);
+
+        pnlDireito.add(pnlPeriodo, BorderLayout.CENTER);
+        pnlDireito.add(pnlVoltar, BorderLayout.SOUTH);
+
+        gbc.gridx = 1;
+        gbc.weightx = 0.44;
+        centro.add(pnlDireito, gbc);
+        add(centro, BorderLayout.CENTER);
+
+        pack();
+        int larg = Math.max(getWidth() + 30, 580);
+        int alt = Math.max(getHeight() + 16, 400);
+        setSize(larg, alt);
+        setMinimumSize(new Dimension(larg, alt));
+        setLocationRelativeTo(getOwner());
+    }
+
+    private void atualizarDatasPeriodo() {
+        String ini = strInicioPeriodo;
+        String fim = strFimPeriodo;
+
+        if (ini.isEmpty() || fim.isEmpty()) {
+            URelatorioHtml.PeriodoReferencia ref = URelatorioHtml.obterPeriodoReferencia();
+            if (ini.isEmpty()) {
+                ini = ref.dataInicialAAAAMMDD();
             }
-            else
-            {
-              System.out.println("2. UParamVar conn NOT igual null");
+            if (fim.isEmpty()) {
+                fim = ref.dataFinalAAAAMMDD();
             }
-         }
-         catch(Exception ex) 
-         {
-           ex.printStackTrace();
-         }
-         //.............................................
-       } 
-       else
-       {
-         //System.out.println("3. UParamVar conn diferente de null");
-       }  //fim if..else
-       //......................................................
-     }  //Fim Try
-     catch(Exception ex)  //SQLException ex) //
-     {
-       System.out.println("(4) SQL Exception... 6. Erro dos Bravos -- UParamVar");
-       ex.printStackTrace();
-     }
-     //--------------------------------------------------------
+        }
 
-  } //Fim ativarConexaoFirebird
-  //==================================================================
+        jlblDataInicialValor.setText(ini.isEmpty() ? "(Não definido)" : URelatorioHtml.formatarDataBR(ini));
+        jlblDataFinalValor.setText(fim.isEmpty() ? "(Não definido)" : URelatorioHtml.formatarDataBR(fim));
+    }
 
+    private void configurarEventosEAtalhos() {
+        jbtnPlanoDeContas.addActionListener(e -> planoDeContas());
+        jbtnHistoricos.addActionListener(e -> historicos());
+        jbtnDiario.addActionListener(e -> diario());
+        jbtnRazao.addActionListener(e -> razao());
+        jbtnBalancete.addActionListener(e -> balancete());
+        jbtnGerarNovoPeriodo.addActionListener(e -> gerarNovoPeriodo());
+        jbtnBalanco.addActionListener(e -> balanco());
+        jbtnTermoDeAbertura.addActionListener(e -> termoDeAbertura());
+        jbtnVoltar.addActionListener(e -> voltar());
 
+        registrarAtalho(KeyEvent.VK_F2, "planoF2", this::planoDeContas);
+        registrarAtalho(KeyEvent.VK_F3, "histF3", this::historicos);
+        registrarAtalho(KeyEvent.VK_F4, "voltarF4", this::voltar);
+        registrarAtalho(KeyEvent.VK_ESCAPE, "voltarEsc", this::voltar);
+        registrarAtalho(KeyEvent.VK_F5, "diarioF5", this::diario);
+        registrarAtalho(KeyEvent.VK_F6, "razaoF6", this::razao);
+        registrarAtalho(KeyEvent.VK_F7, "balanceteF7", this::balancete);
+        registrarAtalho(KeyEvent.VK_F8, "novoPeriodoF8", this::gerarNovoPeriodo);
+        registrarAtalho(KeyEvent.VK_F9, "balancoF9", this::balanco);
+        registrarAtalho(KeyEvent.VK_F10, "termoF10", this::termoDeAbertura);
+    }
 
-} //Fim class RelatoriosGui
-//
+    private void registrarAtalho(int keyCode, String nome, Runnable acao) {
+        JComponent root = getRootPane();
+        root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(KeyStroke.getKeyStroke(keyCode, 0), nome);
+        root.getActionMap().put(nome, new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                acao.run();
+            }
+        });
+    }
+
+    // ==================== Ações do Menu de Relatórios ====================
+
+    public void planoDeContas() {
+        new RelatorioPlanoDeContasGui(this, "Relatório — Plano de Contas", "HTML A4", null);
+    }
+
+    public void historicos() {
+        new RelatorioHistoricosGui(this, "Relatório — Históricos", "HTML A4", null);
+    }
+
+    public void diario() {
+        new RelatorioDiarioGui(this, "Relatório — Livro Diário", "HTML A4", null);
+    }
+
+    public void razao() {
+        new RelatorioRazaoGui(this, "Relatório — Livro Razão", "HTML A4", null);
+    }
+
+    public void balancete() {
+        new RelatorioBalanceteGui(this, "Relatório — Balancete de Verificação", "HTML A4", null);
+    }
+
+    public void gerarNovoPeriodo() {
+        try (Connection dialogConn = SelectApp.connect()) {
+            new GerarDadosBasicosGui(
+                    this, "Gerar Novo Período", "Versao JDialog", dialogConn, strInicioPeriodo, strFimPeriodo);
+            atualizarDatasPeriodo();
+        } catch (SQLException ex) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Erro ao conectar ao banco H2:\n" + ex.getMessage(),
+                    "Erro de Conexão",
+                    JOptionPane.ERROR_MESSAGE
+            );
+        }
+    }
+
+    public void balanco() {
+        new RelatorioBalancoGui(this, "Relatório — Balanço Patrimonial", "HTML A4", null);
+    }
+
+    public void termoDeAbertura() {
+        new RelatorioTermoDeAberturaGui(this, "Relatório — Termos de Abertura e Encerramento", "HTML A4", null);
+    }
+
+    public void voltar() {
+        dispose();
+    }
+}
