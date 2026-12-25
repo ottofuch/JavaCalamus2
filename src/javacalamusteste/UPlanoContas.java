@@ -908,12 +908,19 @@ public class UPlanoContas {
 
     // ==================== Consistência, Saldos e Balancete ====================
 
+    public record ResultadoConsistenciaPlano(int totalContasVerificadas, List<String> inconsistencias) {
+        public boolean isConsistente() {
+            return inconsistencias == null || inconsistencias.isEmpty();
+        }
+    }
+
     /**
      * Verifica consistência hierárquica do Plano de Contas (todas as contas S e A devem ter
-     * toda a cadeia superior cadastrada e grau coerente com a classificação).
+     * toda a cadeia superior cadastrada e grau coerente com a classificação), retornando resultado estruturado.
      */
-    public String verificarConsistenciaPlanoContas(Connection con) {
-        StringBuilder relatorio = new StringBuilder();
+    public ResultadoConsistenciaPlano verificarConsistenciaPlanoContasDetalhado() throws SQLException {
+        List<String> inconsistencias = new ArrayList<>();
+        int totalContas = 0;
         String sql = """
                 SELECT codigoreduzido, TIPODECONTA, CODIGODECLASSIFICACAO, NOMEDACONTA, GRAU
                 FROM planodecontas
@@ -921,12 +928,12 @@ public class UPlanoContas {
                 """;
         try (Connection conn = SelectApp.connect()) {
             if (conn == null) {
-                return "Erro: não foi possível conectar ao banco H2.";
+                throw new SQLException("Não foi possível conectar ao banco H2.");
             }
             try (PreparedStatement ps = conn.prepareStatement(sql);
                  ResultSet rs = ps.executeQuery()) {
-                int inconsistencias = 0;
                 while (rs.next()) {
+                    totalContas++;
                     int codRed = rs.getInt("codigoreduzido");
                     String tipo = PlanoContasDados.normalizarTipoConta(rs.getString("TIPODECONTA"));
                     String cod = limpar(rs.getString("CODIGODECLASSIFICACAO"));
@@ -934,29 +941,38 @@ public class UPlanoContas {
                     int grauEsperado = determinarOGrauDaConta(cod);
 
                     if (grauBanco != grauEsperado) {
-                        relatorio.append("Conta ").append(codRed).append(" (").append(cod)
-                                .append("): grau divergente (banco=").append(grauBanco)
-                                .append(", esperado=").append(grauEsperado).append(")\n");
-                        inconsistencias++;
+                        inconsistencias.add("Conta " + codRed + " (" + cod
+                                + "): grau divergente (banco=" + grauBanco
+                                + ", esperado=" + grauEsperado + ")");
                     }
                     if ("S".equals(tipo) || "A".equals(tipo)) {
                         for (String pai : obterCadeiaSuperior(cod)) {
                             if (!verificarSeCodigoContabilExisteBoolean(pai)) {
-                                relatorio.append("Conta ").append(codRed).append(" (").append(cod)
-                                        .append("): conta superior ausente -> ").append(pai).append("\n");
-                                inconsistencias++;
+                                inconsistencias.add("Conta " + codRed + " (" + cod
+                                        + "): conta superior ausente -> " + pai);
                             }
                         }
                     }
                 }
-                if (inconsistencias == 0) {
-                    return "Plano de Contas consistente! Nenhuma irregularidade encontrada.";
-                }
             }
+        }
+        return new ResultadoConsistenciaPlano(totalContas, inconsistencias);
+    }
+
+    /**
+     * Verifica consistência hierárquica do Plano de Contas (todas as contas S e A devem ter
+     * toda a cadeia superior cadastrada e grau coerente com a classificação).
+     */
+    public String verificarConsistenciaPlanoContas(Connection con) {
+        try {
+            ResultadoConsistenciaPlano res = verificarConsistenciaPlanoContasDetalhado();
+            if (res.isConsistente()) {
+                return "Plano de Contas consistente! Nenhuma irregularidade encontrada.";
+            }
+            return String.join("\n", res.inconsistencias()) + "\n";
         } catch (SQLException e) {
             return "Erro ao verificar consistência do Plano de Contas: " + e.getMessage();
         }
-        return relatorio.toString();
     }
 
     public int zerarTodosCamposDeValorDoPlanoDeContas(Connection con) {

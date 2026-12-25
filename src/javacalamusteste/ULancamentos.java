@@ -949,7 +949,13 @@ public class ULancamentos {
     }
 
     public String batimentoValorPartidaContraDebOuCred(Connection con) {
-        String sql = "SELECT clave, valordebito, valorcredito, valorpartida FROM lancamentos ORDER BY clave";
+        String sql = """
+                SELECT clave, debitoreduzido, creditoreduzido, valordebito, valorcredito,
+                       valorpartida, naoprimeiraformula
+                FROM lancamentos
+                ORDER BY clave
+                """;
+        BigDecimal zero = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         StringBuilder divergencias = new StringBuilder();
         try (Connection conn = SelectApp.connect()) {
             if (conn == null) {
@@ -959,19 +965,59 @@ public class ULancamentos {
                  ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     long clave = rs.getLong("clave");
+                    int debRed = rs.getInt("debitoreduzido");
+                    int credRed = rs.getInt("creditoreduzido");
+                    long npf = rs.getLong("naoprimeiraformula");
                     BigDecimal deb = rs.getBigDecimal("valordebito");
                     BigDecimal cred = rs.getBigDecimal("valorcredito");
+                    deb = (deb == null ? zero : deb).setScale(2, RoundingMode.HALF_UP);
+                    cred = (cred == null ? zero : cred).setScale(2, RoundingMode.HALF_UP);
                     BigDecimal partida = parseBigDecimalSeguro(rs.getString("valorpartida"));
-                    BigDecimal esperado = (deb != null && deb.compareTo(BigDecimal.ZERO) > 0) ? deb : cred;
-                    if (esperado != null && partida.compareTo(esperado.setScale(2, RoundingMode.HALF_UP)) != 0) {
-                        divergencias.append("Clave ").append(clave).append("; ");
+
+                    if (debRed > 0 && credRed > 0) {
+                        if (partida.compareTo(deb) != 0 || partida.compareTo(cred) != 0 || deb.compareTo(cred) != 0) {
+                            divergencias.append("Erro na Clave ").append(clave)
+                                    .append(" (Partida Simples) — ValorPartida=").append(partida.toPlainString())
+                                    .append(" | Débito=").append(deb.toPlainString())
+                                    .append(" | Crédito=").append(cred.toPlainString()).append("\n");
+                        }
+                        if (npf != 0L) {
+                            divergencias.append("Erro na Clave ").append(clave)
+                                    .append(" — Partida Simples com CNPF diferente de zero (").append(npf).append(")\n");
+                        }
+                    } else if (debRed > 0) {
+                        if (partida.compareTo(deb) != 0 || cred.compareTo(zero) != 0) {
+                            divergencias.append("Erro na Clave ").append(clave)
+                                    .append(" (Débito Múltiplo) — ValorPartida=").append(partida.toPlainString())
+                                    .append(" | Débito=").append(deb.toPlainString())
+                                    .append(" | Crédito=").append(cred.toPlainString()).append("\n");
+                        }
+                        if (npf <= 0L) {
+                            divergencias.append("Erro na Clave ").append(clave)
+                                    .append(" — Partida Múltipla órfã (CNPF deve ser > 0)\n");
+                        }
+                    } else if (credRed > 0) {
+                        if (partida.compareTo(cred) != 0 || deb.compareTo(zero) != 0) {
+                            divergencias.append("Erro na Clave ").append(clave)
+                                    .append(" (Crédito Múltiplo) — ValorPartida=").append(partida.toPlainString())
+                                    .append(" | Débito=").append(deb.toPlainString())
+                                    .append(" | Crédito=").append(cred.toPlainString()).append("\n");
+                        }
+                        if (npf <= 0L) {
+                            divergencias.append("Erro na Clave ").append(clave)
+                                    .append(" — Partida Múltipla órfã (CNPF deve ser > 0)\n");
+                        }
+                    } else {
+                        divergencias.append("Erro na Clave ").append(clave)
+                                .append(" — Contas de Débito e Crédito ambas zeradas (Débito=")
+                                .append(deb.toPlainString()).append(" | Crédito=").append(cred.toPlainString()).append(")\n");
                     }
                 }
             }
         } catch (SQLException e) {
             return "Erro ao verificar batimento: " + e.getMessage();
         }
-        return divergencias.isEmpty() ? "OK" : divergencias.toString();
+        return divergencias.isEmpty() ? "OK" : divergencias.toString().trim();
     }
 
     public String VerificarCorrespondenciaCodReduzidoCodContabil(Connection con) {

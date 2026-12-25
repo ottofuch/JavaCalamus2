@@ -1,952 +1,509 @@
 package javacalamusteste;
 
-// ConferenciasDiversasGui 18-02-2005 Dialog
-
-import java.awt.*;
-import java.awt.event.*;
-import javax.swing.*;
-import javax.swing.border.*;
-
-
-//.........................
-import java.util.*;
-import java.io.*;
-import java.text.*;
-import java.util.Date;
-import java.sql.*;
-
-import javax.swing.event.*;
-import javax.swing.table.*;
-//.........................
-
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Cursor;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.Frame;
+import java.awt.GridLayout;
+import java.awt.Insets;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import javax.swing.AbstractAction;
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
+import javax.swing.KeyStroke;
+import javax.swing.border.CompoundBorder;
+import javax.swing.border.EmptyBorder;
+import javax.swing.border.TitledBorder;
 
 /**
- * <p>Title: </p>
- * <p>Description: </p>
- * <p>Copyright: Copyright (c) 2004</p>
- * <p>Company: </p>
- * @author not attributable
- * @version 1.0
-
-//////////////// incluir ///////////////////////////////////////////////////////////
-// Incluir:
-// Verificar se todos os dias est�o balanceados
-// select datalancam, sum(valordebito) as debito, sum(valorcredito) as credito, sum(valordebito) - sum(valorcredito) as diferenca
-// from lancamentos
-// group by datalancam
-//
-// (Todos campos ser�o null se diferenca for igual a 0)
-// select datalancam, sum(valordebito) as debito, sum(valorcredito) as credito, sum(valordebito) - sum(valorcredito) as diferenca
-// from lancamentos
-// group by datalancam
-// having (sum(valordebito) - sum(valorcredito)) > 0
-// ----------------------------------------------------------------------------------
-// Tamb�m transferir para c� Verificar Correpondencia de Ferramentas
-// (Conferencia entre C�digo Reduzido e C�digo Cont�bil)
-// ----------------------------------------------------------------------------------
-// Eliminar a grid, por desnecess�ria. Aproveitar o espa�o para esclarecimentos 
-/////////////////////////////////////////////////////////////////////////////////////
+ * Módulo Folha: Conferências Diversas (Java 17 + H2 + Swing puro, sem .form e sem Firebird).
+ *
+ * Funcionalidades:
+ * - F2 Valor Partida: confere valorpartida contra valordebito/valorcredito em BigDecimal (centavos exatos).
+ * - F3 Somar Débitos e Créditos: totaliza toda a tabela lancamentos em BigDecimal.
+ * - F5 Não Primeira Fórmula: totaliza e verifica equilíbrio dos Lançamentos Múltiplos em BigDecimal.
+ * - F6 Consistência do Plano de Contas: valida hierarquia e graus de planodecontas.
+ * - Grava sempre o resultado em relatorios/Conferencia.txt (caminho absoluto explícito) e exibe o caminho completo.
  */
+public class ConferenciasDiversasGui extends JDialog {
 
-public class ConferenciasDiversasGui extends JDialog //JFrame 
-{
-  JPanel contentPane;
-  JPanel jpnlConferir = new JPanel();
-  Border border1;
-  JButton jbtnConferirValorPartida = new JButton();
-  JButton jbtnSomarDebitosECreditos = new JButton();
-  JButton jbtnNaoPrimeiraFormula = new JButton();
-  JButton jbtnConsistenciaPlanoDeContas = new JButton();
+    private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+    private static final DateTimeFormatter FMT_DATA_HORA = DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm:ss");
 
-  JTextArea jtxaMensagens = new JTextArea();
-  JScrollPane jscrollpps = new JScrollPane();
-  String strAjuda = "";
-  int intStatusAjuda     = 0;
+    private final JButton jbtnConferirValorPartida = new JButton("Valor Partida  (F2)");
+    private final JButton jbtnSomarDebitosECreditos = new JButton("Somar Débitos e Créditos  (F3)");
+    private final JButton jbtnNaoPrimeiraFormula = new JButton("Não Primeira Fórmula  (F5)");
+    private final JButton jbtnConsistenciaPlanoDeContas = new JButton("Consistência do Plano de Contas  (F6)");
+    private final JButton jbtnVoltar = new JButton("Voltar  (F4 / ESC)");
 
+    private final JTextArea jtxaMensagens = new JTextArea();
+    private final JLabel lblArquivoSaida = new JLabel();
 
-  Border border2;
-  JScrollPane jScrollPane1 = new JScrollPane();
-  Border border3;
-  JButton jbtnVoltar = new JButton();
-  JPanel jpnlNavegar = new JPanel();
-  Border border4;
-  JButton jbtnInicio = new JButton();
-  JButton jbtnAnterior = new JButton();
-  JButton jbtnSeguinte = new JButton();
-  JButton jbtnFim = new JButton();
-  Border border5;
-  JLabel jlblVideArquivoTexto = new JLabel();
-  Border border6;
+    // ==================== Construtores Compatíveis ====================
 
-  //private Action SaiDoTexto = new SaiDoTexto();
-
-  String strConsultaSQL = "";
-
-  Connection conn = null;
-  String strMensagem = "";
-
-  static MyOwnFocusTraversalPolicy newPolicy; 
-
-  //=====================================================
-  public ConferenciasDiversasGui(Frame f, String title, String message) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     executarConferenciasDiversasGui(conn);
-  }
-  //-------------------------------------------------------
-  public ConferenciasDiversasGui(JDialog f, String title, String message,Connection con) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     conn = con;
-     executarConferenciasDiversasGui(conn);
-  }
-  //------------------------------------------------------
-  public ConferenciasDiversasGui(JDialog f, String title, String message) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     executarConferenciasDiversasGui(conn);
-  }
-  //------------------------------------------------------
-  //ConferenciasDiversasGui(FerramentasGui.this,"Conferencias Diversas Gui","Versao JDialog",conn); 
-  //-------------------------------------------------------
-  public ConferenciasDiversasGui(Frame f, String title, String message,Connection con) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     conn = con;
-     executarConferenciasDiversasGui(conn);
-  }
-  //================ executarConferenciasDiversasGui com con ==================
-  public void executarConferenciasDiversasGui(Connection con) 
-  {
-    enableEvents(AWTEvent.WINDOW_EVENT_MASK);
-    newPolicy = new MyOwnFocusTraversalPolicy();
-
-    KeyHandler listener = new KeyHandler();
-    this.addKeyListener(listener);
-    this.setFocusable(true);  
-
-    try 
-    {
-      //JOptionPane.showMessageDialog(null, strMensagem);
-      //---------------------- Acessando o Firebird -----------------------
-      if(conn == null)
-      try 
-      {
-        ativarConexaoFirebirdLancamentos();
-      }  //Fim Try
-      catch(Exception ex)  //SQLException ex) //
-      {
-        System.out.println("(2) SQL Exception... 6. Erro dos Bravos");
-        ex.printStackTrace();
-      }
-      //--------------------------------------------------------
-      Set forwardKeys = getFocusTraversalKeys( KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
-      Set newForwardKeys = new HashSet(forwardKeys);
-      newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
-      setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
-      this.setFocusTraversalPolicy(newPolicy);
-      //-------------------------------------------------
-      jbInit();
-    }
-    catch(Exception e) 
-    {
-      e.printStackTrace();
-    }
-  }  //Fim executarConferenciasDiversasGui com con
-  //=====================================================
-  //============== executarConferenciasDiversasGui sem con ==============
-  public void executarConferenciasDiversasGui() 
-  {
-    enableEvents(AWTEvent.WINDOW_EVENT_MASK);
-    newPolicy = new MyOwnFocusTraversalPolicy();
-    KeyHandler listener = new KeyHandler();
-    this.addKeyListener(listener);
-    this.setFocusable(true);  
-    try 
-    {
-      //JOptionPane.showMessageDialog(null, strMensagem);
-      //-------------------- Acessando o Firebird -----------------------
-      //-----------------------------------------------------------------
-      Set forwardKeys = getFocusTraversalKeys( KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
-      Set newForwardKeys = new HashSet(forwardKeys);
-      newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
-      setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
-      this.setFocusTraversalPolicy(newPolicy);
-      //-------------------------------------------------
-      jbInit();
-    }
-    catch(Exception e) 
-    {
-      e.printStackTrace();
-    }
-  } //Fim executarConferenciasDiversasGui sem con
-  //=====================================================
-
-  //-------------------------------------------------------
-  private void jbInit() throws Exception  
-  {
-    contentPane = (JPanel) this.getContentPane();
-    border1 = new TitledBorder(BorderFactory.createEtchedBorder(Color.white,new Color(148, 145, 140))," Conferir ",0,0,new java.awt.Font("Dialog", 0, 11));
-
-    border2 = BorderFactory.createEtchedBorder(Color.white,new Color(178, 178, 178));
-    border3 = BorderFactory.createLineBorder(Color.black,1);
-    border4 = BorderFactory.createEtchedBorder(Color.white,new Color(148, 145, 140));
-    border5 = BorderFactory.createEtchedBorder(Color.white,new Color(148, 145, 140));
-    border6 = BorderFactory.createLineBorder(SystemColor.controlText,1);
-    contentPane.setLayout(null);
-
-    this.setSize(new Dimension(724, 433));
-    this.setTitle("Conferncias Diversas  18-02-2005 Dialog");
-
-    //............................................
-    Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
-    Dimension frameSize = this.getSize();
-    if (frameSize.height > screenSize.height) 
-    {
-      frameSize.height = screenSize.height;
-    }
-    if (frameSize.width > screenSize.width) 
-    {
-      frameSize.width = screenSize.width;
-    }
-    //this.setLocation(100,100); //(screenSize.width - frameSize.width) / 2, (screenSize.height - frameSize.height) / 2);
-    this.setLocation((screenSize.width - frameSize.width) / 2, (screenSize.height - frameSize.height) / 2);
-    //..........................................................
-
-
-    jpnlConferir.setBackground(Color.cyan);
-    jpnlConferir.setBorder(border1);
-    jpnlConferir.setBounds(new Rectangle(31, 12, 428, 120));
-    jpnlConferir.setLayout(null);
-
-    jbtnConferirValorPartida.setBounds(new Rectangle(13, 31, 168, 25));
-    jbtnConferirValorPartida.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnConferirValorPartida.setMargin(new Insets(2, 1, 2, 1));
-    jbtnConferirValorPartida.setText("Valor Partida F2");
-    jbtnConferirValorPartida.setFocusable(false);
- 
-    jbtnSomarDebitosECreditos.setBounds(new Rectangle(199, 28, 210, 25));
-    jbtnSomarDebitosECreditos.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnSomarDebitosECreditos.setMargin(new Insets(2, 1, 2, 1));
-    jbtnSomarDebitosECreditos.setText("Somar Debitos e Creditos F3");
-    jbtnSomarDebitosECreditos.setFocusable(false);
- 
-    jbtnNaoPrimeiraFormula.setBounds(new Rectangle(14, 70, 170, 25));
-    jbtnNaoPrimeiraFormula.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnNaoPrimeiraFormula.setMargin(new Insets(2, 1, 2, 1));
-    jbtnNaoPrimeiraFormula.setText("Nao Primeira Formula F5");
-    jbtnNaoPrimeiraFormula.setFocusable(false);
- 
-    jbtnConsistenciaPlanoDeContas.setBounds(new Rectangle(198, 70, 213, 25));
-    jbtnConsistenciaPlanoDeContas.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnConsistenciaPlanoDeContas.setMargin(new Insets(2, 1, 2, 1));
-    jbtnConsistenciaPlanoDeContas.setText("Consistencia do Plano de Contas F6");
-    jbtnConsistenciaPlanoDeContas.setFocusable(false);
-
-    jtxaMensagens.setBorder(border2);
-    jtxaMensagens.setText("Mensagens");
-    jtxaMensagens.setBounds(new Rectangle(31, 142, 652, 96));
-    jtxaMensagens.setFocusable(false);
-
-
-    strAjuda = "";
-    //..........................................................
-    jscrollpps.setBorder(BorderFactory.createLineBorder(Color.black));
-    jscrollpps.setBounds(new Rectangle(31, 142, 652, 96));
-    jscrollpps.setFocusable(false);
-    //..........................................................
-
-
-    jScrollPane1.setBorder(border5);
-    jScrollPane1.setBounds(new Rectangle(32, 248, 653, 124));
-
-    jbtnVoltar.setBounds(new Rectangle(545, 47, 73, 25));
-    jbtnVoltar.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnVoltar.setMargin(new Insets(2, 1, 2, 1));
-    jbtnVoltar.setText("Voltar F4");
-    jbtnVoltar.setFocusable(false);
-
-    jpnlNavegar.setBorder(border4);
-    jpnlNavegar.setBounds(new Rectangle(477, 88, 207, 39));
-    jpnlNavegar.setLayout(null);
-
-    jbtnInicio.setBounds(new Rectangle(10, 6, 40, 25));
-    jbtnInicio.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnInicio.setMargin(new Insets(2, 1, 2, 1));
-    jbtnInicio.setText("<<");
-    jbtnInicio.setFocusable(false);
-
-    jbtnAnterior.setBounds(new Rectangle(56, 6, 39, 25));
-    jbtnAnterior.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnAnterior.setMargin(new Insets(2, 1, 2, 1));
-    jbtnAnterior.setText("<");
-    jbtnAnterior.setFocusable(false);
-
-    jbtnSeguinte.setBounds(new Rectangle(104, 6, 40, 25));
-    jbtnSeguinte.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnSeguinte.setMargin(new Insets(2, 1, 2, 1));
-    jbtnSeguinte.setText(">");
-    jbtnSeguinte.setFocusable(false);
-
-    jbtnFim.setBounds(new Rectangle(150, 7, 39, 25));
-    jbtnFim.setFont(new java.awt.Font("Dialog", 0, 11));
-    jbtnFim.setMargin(new Insets(2, 1, 2, 1));
-    jbtnFim.setText(">>");
-    jbtnFim.setFocusable(false);
-
-    jlblVideArquivoTexto.setBackground(Color.yellow);
-    jlblVideArquivoTexto.setFont(new java.awt.Font("Dialog", 1, 11));
-    jlblVideArquivoTexto.setBorder(border6);
-    jlblVideArquivoTexto.setOpaque(true);
-    jlblVideArquivoTexto.setHorizontalAlignment(SwingConstants.CENTER);
-    jlblVideArquivoTexto.setText("Vide arquivo Conferencia.txt");
-    jlblVideArquivoTexto.setBounds(new Rectangle(476, 15, 214, 21));
-
-    jpnlConferir.add(jbtnConferirValorPartida, null);
-    jpnlConferir.add(jbtnNaoPrimeiraFormula, null);
-    jpnlConferir.add(jbtnConsistenciaPlanoDeContas, null);
-    jpnlConferir.add(jbtnSomarDebitosECreditos, null);
-
-    contentPane.add(jbtnVoltar, null);
-    contentPane.add(jlblVideArquivoTexto, null);
-    //contentPane.add(jtxaMensagens, null);
-    contentPane.add(jScrollPane1, null);
-    contentPane.add(jpnlNavegar, null);
-    jpnlNavegar.add(jbtnInicio, null);
-    jpnlNavegar.add(jbtnFim, null);
-    jpnlNavegar.add(jbtnSeguinte, null);
-    jpnlNavegar.add(jbtnAnterior, null);
-    contentPane.add(jpnlConferir, null);
-
-    //...................................
-    //jtxaMensagens
-    contentPane.add(jscrollpps, null);
-    jscrollpps.getViewport().setBackground(jtxaMensagens.getBackground());
-    jscrollpps.getViewport().add(jtxaMensagens); 
-    //...................................
-
-
-    //.......................................
-    //this.setVisible(true);
-    
-    //........................................
-    jbtnConferirValorPartida.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-         conferirValorPartida();
-      }
-    });
-    //........................................
-    jbtnVoltar.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-        voltar();
-        //dispose();  //System.exit(0);
-      }
-    });
-    //.......................................
-    jbtnSomarDebitosECreditos.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-         somarDebitosECreditos();
-      }
-    });
-    //........................................
-    jbtnNaoPrimeiraFormula.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-         naoPrimeiraFormula();
-      }
-    });
-    //........................................
-    jbtnConsistenciaPlanoDeContas.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-         consistenciaPlanoDeContas(); 
-      }
-    });
-    //........................................
-    jbtnInicio.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-         inicio();
-      }
-    });
-    //........................................
-    jbtnAnterior.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-         anterior();
-      }
-    });
-    //........................................
-    jbtnSeguinte.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-        seguinte();
-      }
-    });
-    //........................................
-    jbtnFim.addActionListener(new java.awt.event.ActionListener()
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-         fim();
-      }
-    });
-    //........................................
-
-
-    this.setVisible(true);
-
-
-  } //Fim jbInit
-
-  //Overridden so we can exit when window is closed
-  protected void processWindowEvent(WindowEvent e) 
-  {
-    super.processWindowEvent(e);
-    if (e.getID() == WindowEvent.WINDOW_CLOSING) 
-    {
-      System.exit(0);
-    }
-  }
-  //ConferenciasDiversasGui
-  public static void main(String argv[])
-  {
-    try
-    {
-      UIManager.setLookAndFeel("javax.swing.plaf.metal.MetalLookAndFeel");
-    }
-    catch(Exception e)
-    {
-    }
-    //........................................
-    final JFrame f = new JFrame("Test SimpleConfirmDialog");
-    f.addWindowListener(new WindowAdapter() 
-    {
-      public void windowClosing(WindowEvent evt) 
-      {
-        System.exit(0);
-      }
-    });
-    JButton button = new JButton("Press for dialog");
-    f.getContentPane().add(button, BorderLayout.CENTER);
-    final Connection con = null;
-
-    button.addActionListener(new java.awt.event.ActionListener() 
-    {
-       public void actionPerformed(ActionEvent evt) 
-       {
-          ConferenciasDiversasGui d = new ConferenciasDiversasGui(f, "Conferencias Diversas",
-                                  "Versao JDialog", con); //"Teste");  
-       }
-    });
-     f.pack();
-     f.setVisible(true);
-
-    //.........................................
-
-    //ConferenciasDiversasGui frame = new ConferenciasDiversasGui();
-    //frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-    //frame.setVisible(true);
-  }
-
-
-  //============================================================================
-
-  class MyOwnFocusTraversalPolicy extends FocusTraversalPolicy 
-  { 
-       public Component getComponentAfter(Container focusCycleRoot, Component aComponent) 
-       {
-         //...............................................
-         if (
-              aComponent.equals(jtxaMensagens)                ||
-              aComponent.equals(jScrollPane1)                 ||
-              aComponent.equals(jbtnConferirValorPartida)     || // F2
-              aComponent.equals(jbtnSomarDebitosECreditos)    || // F3
-              aComponent.equals(jbtnNaoPrimeiraFormula)       || // F5
-              aComponent.equals(jbtnConsistenciaPlanoDeContas)|| // F6
-              aComponent.equals(jbtnVoltar)                   || // F4
-              aComponent.equals(jbtnInicio)                   || // Home
-              aComponent.equals(jbtnAnterior)                 || // Page Down
-              aComponent.equals(jbtnSeguinte)                 || // Page Up
-              aComponent.equals(jbtnFim)                         // End
-           )
-         { 
-            return ConferenciasDiversasGui.this;
-         } 
-         //...............................................
-         return ConferenciasDiversasGui.this;
-      } 
-/*
-  jtxaMensagens
-  jScrollPane1
-  jbtnConferirValorPartida      F2
-  jbtnSomarDebitosECreditos     F3
-  jbtnNaoPrimeiraFormula        F5
-  jbtnConsistenciaPlanoDeContas F6
-  jbtnVoltar                    F4 
-  jbtnInicio                    Home
-  jbtnAnterior                  Page Down 
-  jbtnSeguinte                  Page Up
-  jbtnFim                       End
-
-*/
-     public Component getComponentBefore(Container focusCycleRoot, Component aComponent) 
-     {
-         //...............................................
-         if (
-              aComponent.equals(jtxaMensagens)                ||
-              aComponent.equals(jScrollPane1)                 ||
-              aComponent.equals(jbtnConferirValorPartida)     || // F2
-              aComponent.equals(jbtnSomarDebitosECreditos)    || // F3
-              aComponent.equals(jbtnNaoPrimeiraFormula)       || // F5
-              aComponent.equals(jbtnConsistenciaPlanoDeContas)|| // F6
-              aComponent.equals(jbtnVoltar)                   || // F4
-              aComponent.equals(jbtnInicio)                   || // Home
-              aComponent.equals(jbtnAnterior)                 || // Page Down
-              aComponent.equals(jbtnSeguinte)                 || // Page Up
-              aComponent.equals(jbtnFim)                         // End
-           )
-         { 
-            return ConferenciasDiversasGui.this;
-         } 
-         //...............................................
-         return ConferenciasDiversasGui.this;
-     }
-     public Component getDefaultComponent(Container focusCycleRoot) 
-     {
-        return ConferenciasDiversasGui.this;
-     } 
-     public Component getLastComponent(Container focusCycleRoot) 
-     {
-       return ConferenciasDiversasGui.this;
-     }
-     public Component getFirstComponent(Container focusCycleRoot) 
-     { 
-       return ConferenciasDiversasGui.this; 
-     }
-   }
-
-  //=================================================
-
-  //-----------------------------------------------
-
-  private class KeyHandler implements KeyListener
-  {
-    public void keyPressed(KeyEvent event)
-    {
-      int keyCode = event.getKeyCode();
-      if(   
-              keyCode == KeyEvent.VK_F2)        {conferirValorPartida()     ; }    
-      else if(keyCode == KeyEvent.VK_F3)        {somarDebitosECreditos()    ; } // F3
-      else if(keyCode == KeyEvent.VK_F5)        {naoPrimeiraFormula()       ; } //  F5
-      else if(keyCode == KeyEvent.VK_F6)        {consistenciaPlanoDeContas(); } // F6
-      else if(keyCode == KeyEvent.VK_F4)        {voltar()                   ; }
-      else if(keyCode == KeyEvent.VK_PAGE_UP)   {seguinte()                 ; }
-      else if(keyCode == KeyEvent.VK_PAGE_DOWN) {anterior()                 ; }
-      else if(keyCode == KeyEvent.VK_HOME)      {inicio()                   ; }
-      else if(keyCode == KeyEvent.VK_END)       {fim()                      ; }
-    }
-    public void keyReleased(KeyEvent event)
-    {
+    public ConferenciasDiversasGui(Frame f, String title, String message) {
+        this(f, title, message, null);
     }
 
-    public void keyTyped(KeyEvent event)
-    {
+    public ConferenciasDiversasGui(Frame f, String title, String message, Connection con) {
+        super(f, title != null && !title.isBlank() ? title : "Calamus 2 — Conferências Diversas", true);
+        inicializarDialogo(true);
     }
 
-  } //Fim class KeyHandler
-
-/*
-  jbtnConferirValorPartida      F2
-  jbtnSomarDebitosECreditos     F3
-  jbtnNaoPrimeiraFormula        F5
-  jbtnConsistenciaPlanoDeContas F6
-  jbtnVoltar                    F4 
-  jbtnInicio                    Home
-  jbtnAnterior                  Page Down 
-  jbtnSeguinte                  Page Up
-  jbtnFim                       End
-*/
-
-  //-------------------------------------------------------------------
-  //           F2
-  public void conferirValorPartida()
-  {
-    //JOptionPane.showMessageDialog(null, "Apertou F2");
-    ULancamentos lancamentos = new ULancamentos();
-    UCalamGeral  calamgeral  = new UCalamGeral();
-    int intErro    = 0;
-    String strErro = "";
-    String  strDataDeHoje = calamgeral.obterDAtaDeHoje(".");
-
-    String strMensagens   = "";
-
-    setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-
-    strErro = lancamentos.batimentoValorPartidaContraDebOuCred(conn);
-    strErro = strErro.trim();
-    if(strErro.substring(0,1).equals("-"))
-    {
-      //------------- verificar se s� tem n�meros e o sinal negativo ---
-      if(calamgeral.verSeStringSoTemNumeros(strErro.substring(1)) == false)
-      {
-         JOptionPane.showMessageDialog(ConferenciasDiversasGui.this, "Erro de Sistema retornou " + strErro + "\nConferir em ULancamentos.batimentoValorPartidaContraDebOuCred(conn)", "Erro", JOptionPane.ERROR_MESSAGE);      
-         setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-         return;
-      } 
-      else
-      {
-         intErro = Integer.parseInt(strErro);
-         if(intErro < 0) {intErro = intErro * -1;}
-         JOptionPane.showMessageDialog(ConferenciasDiversasGui.this, calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);      
-         setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-         return; 
-      }
-    }
-    else
-    {
-      strMensagens   = strDataDeHoje + "\n" + "Valor Partida\n" + 
-          "Mensagem: " + strErro; // + "\n"; // +
-
-          //"Consulte o arquivo Conferencia.txt";
-      if(strErro.substring(0).equals("Com Erro(s)") == true)
-      {
-         strMensagens = strMensagens + "\nConsulte o arquivo Conferencia.txt";
-      }
+    public ConferenciasDiversasGui(JDialog f, String title, String message) {
+        this(f, title, message, null);
     }
 
-    jtxaMensagens.setText("");   
-    jtxaMensagens.setText(strMensagens);
+    public ConferenciasDiversasGui(JDialog f, String title, String message, Connection con) {
+        super(f, title != null && !title.isBlank() ? title : "Calamus 2 — Conferências Diversas", true);
+        inicializarDialogo(true);
+    }
 
-    setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
+    ConferenciasDiversasGui(Frame f, boolean exibir) {
+        super(f, "Calamus 2 — Conferências Diversas", true);
+        inicializarDialogo(exibir);
+    }
 
-  }
-  //------------------------------------------------------------------
-  //           F3
-  public void somarDebitosECreditos()
-  {
-
-    //JOptionPane.showMessageDialog(null, "Apertou F3");
-    //....................................................
-         int    intErro        = 0;
-         double dblSomaDebito  = 0;
-         double dblSomaCredito = 0;
-         String strCampo       = "";
-
-         String strSomaDebito  = "";
-         String strSomaCredito = "";
-         String strSaldoFinal  = "";
-         String strDataDeHoje  = "";
-
-         ULancamentos lancamentos = new ULancamentos(conn );
-         UCalamGeral  calamgeral  = new UCalamGeral();
-         strDataDeHoje = calamgeral.obterDAtaDeHoje(".");
-
-         String strMensagens   = strDataDeHoje + "\n" + "Somar D�bitos e Cr�ditos\n" + 
-                "Somas:" + "\n" +
-
-                "D�bito      = ";
-
-         //------------ somar debitos
-         NumberFormat nf = NumberFormat.getInstance();
-
-         strConsultaSQL = "Select sum(valordebito) from lancamentos";  
-         dblSomaDebito   = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         strSomaDebito = nf.format(dblSomaDebito);
-
-         strMensagens = strMensagens + strSomaDebito + "\nCr�dito     = "; 
-         //------------ somar creditos
-         strConsultaSQL = "Select sum(valorcredito) from lancamentos";  
-         dblSomaCredito   = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         strSomaCredito = nf.format(dblSomaCredito);
-         strMensagens = strMensagens + strSomaCredito + "\nDiferen�a = "; 
-
-         //-----------  diferen�a entre somas
-         strSaldoFinal = nf.format(dblSomaDebito - dblSomaCredito);
-         strMensagens  = strMensagens + strSaldoFinal + "\n";
-         //---------------------------------------
-         jtxaMensagens.setText("");   
-         jtxaMensagens.setText(strMensagens);
-      //....................................................
-/*
-      FileOutputStream fout;
-      int    intI                = 0; 
-      String strArquivoGravacaoMensagem = "Conferencia.txt";
-      String strMensagemExportar        = "";
-      int intCaractereExportar          = 0;
-      //---------------------- Abrir arquivo de mensagens --------------------     
-      try
-      {
-        fout = new FileOutputStream(strArquivoGravacaoMensagem);
-      }
-      catch(FileNotFoundException e)
-      {
-        JOptionPane.showMessageDialog(ConsultarLancamentosGui.this, "Erro ao abrir arquivo de saida do " + strArquivoGravacaoConsulta, "Erro", JOptionPane.ERROR_MESSAGE);  
-      }
-      //----------- gravar os caracteres do arquivo de mensagens ---------------------------
-      try
-      {
-        for(int intK = 0; intK < strConstulaExportar.length(); intK++)
-        {
-          intCaractereExportar = strConstulaExportar.charAt(intK);
-          fout.write(intCaractereExportar);
+    private void inicializarDialogo(boolean exibir) {
+        montarInterface();
+        configurarEventosEAtalhos();
+        if (exibir) {
+            setVisible(true);
         }
-      }         
-      catch(IOException e)
-      {
-        System.out.println("Erro de Arquivo de Saida");
-      }
-      try
-      {
-        fout.close();
-      }
-      catch(Exception e)
-      {
-        System.out.println("erro ao fechar arquivo ");
-      }
-*/
- 
-
-
-  }
-  //----------------------------------------------------------------
-  //           F5
-  public void naoPrimeiraFormula()
-  {
-    //JOptionPane.showMessageDialog(null, "Apertou F5");
-    //....................................................
-         int    intErro        = 0;
-         double dblSomaDebito  = 0;
-         double dblSomaCredito = 0;
-         String strCampo       = "";
-
-         String strSomaDebito  = "";
-         String strSomaCredito = "";
-         String strSaldoFinal  = "";
-         String strDataDeHoje  = "";
-
-         ULancamentos lancamentos = new ULancamentos(conn );
-         UCalamGeral  calamgeral  = new UCalamGeral();
-         strDataDeHoje = calamgeral.obterDAtaDeHoje(".");
-
-         String strMensagens   = strDataDeHoje + "\n" + "N�o Primeira Formula\n" +
-                "Somas:" + "\n" +
-
-                "D�bito      = ";
-
-         //------------ somar debitos
-         NumberFormat nf = NumberFormat.getInstance();
-
-         strConsultaSQL = "Select sum(valordebito) from lancamentos  where naoprimeiraformula > 0";  
-         dblSomaDebito   = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         strSomaDebito = nf.format(dblSomaDebito);
-
-         strMensagens = strMensagens + strSomaDebito + "\nCr�dito     = "; 
-         //------------ somar creditos
-         strConsultaSQL = "Select sum(valorcredito) from lancamentos where naoprimeiraformula > 0";  
-         dblSomaCredito   = lancamentos.somarColunaTabelaLancamentos(conn,strConsultaSQL);
-         strSomaCredito = nf.format(dblSomaCredito);
-         strMensagens = strMensagens + strSomaCredito + "\nDiferen�a = "; 
-
-         //-----------  diferen�a entre somas
-         strSaldoFinal = nf.format(dblSomaDebito - dblSomaCredito);
-         strMensagens  = strMensagens + strSaldoFinal + "\n";
-         //---------------------------------------
-         jtxaMensagens.setText("");   
-         jtxaMensagens.setText(strMensagens);
-      //....................................................
-
-
-  }
-  //----------------------------------------------------------------
-  //           F6
-  public void consistenciaPlanoDeContas()
-  {
-    // JOptionPane.showMessageDialog(null, "Apertou F6");
-    int    intErro      = 0;
-    String strErro      = "";
-    String strMensagens = "";
-
-    UCalamGeral  calamgeral    = new UCalamGeral();
-    UPlanoContas planodecontas = new UPlanoContas();
-
-    String  strDataDeHoje = calamgeral.obterDAtaDeHoje(".");
-
-    setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-
-    strErro = planodecontas.verificarConsistenciaPlanoContas(conn);
-    strErro = strErro.trim();
-    if(strErro.equals(""))       
-    {
-        strMensagens   = strDataDeHoje + "\n" + "Consistencia do Plano de Contas\n" + 
-            "Mensagem: Sem Erros";
-
     }
-    else
-    {
-      if(strErro.substring(0,1).equals("-"))
-      {
-        intErro = Integer.parseInt(strErro.substring(1));
-        if(intErro < 0){ intErro = intErro * -1;}
-        strMensagens = calamgeral.textoDeErro(intErro) ;
-      }
-      else
-      {
-        strMensagens   = strDataDeHoje + "\n" + 
-           "Mensagem: Com Erros" +
 
-           "\nConsulte o arquivo Conferencia.txt";
-      }
+    private void montarInterface() {
+        setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        setLayout(new BorderLayout(8, 8));
+
+        // Cabeçalho
+        JPanel topo = new JPanel(new BorderLayout(0, 3));
+        topo.setBackground(new Color(28, 56, 92));
+        topo.setBorder(new EmptyBorder(12, 16, 12, 16));
+        JLabel lblTitulo = new JLabel("Conferências Diversas");
+        lblTitulo.setFont(new Font("Dialog", Font.BOLD, 16));
+        lblTitulo.setForeground(Color.WHITE);
+        JLabel lblSub = new JLabel("Auditoria em BigDecimal (H2) com gravação explícita do relatório em relatorios/Conferencia.txt.");
+        lblSub.setFont(new Font("Dialog", Font.PLAIN, 11));
+        lblSub.setForeground(new Color(210, 226, 245));
+        topo.add(lblTitulo, BorderLayout.NORTH);
+        topo.add(lblSub, BorderLayout.SOUTH);
+        add(topo, BorderLayout.NORTH);
+
+        // Centro: Botões de Conferência + Área de Mensagens
+        JPanel centro = new JPanel(new BorderLayout(8, 10));
+        centro.setBorder(new EmptyBorder(8, 14, 4, 14));
+
+        JPanel pnlBotoes = new JPanel(new GridLayout(2, 2, 10, 8));
+        pnlBotoes.setBorder(new CompoundBorder(
+                new TitledBorder(" Rotinas de Conferência "),
+                new EmptyBorder(8, 10, 8, 10)
+        ));
+
+        Font fonteBtn = new Font("Dialog", Font.BOLD, 12);
+        for (JButton btn : new JButton[]{
+                jbtnConferirValorPartida, jbtnSomarDebitosECreditos,
+                jbtnNaoPrimeiraFormula, jbtnConsistenciaPlanoDeContas}) {
+            btn.setFont(fonteBtn);
+            btn.setFocusable(false);
+            btn.setMargin(new Insets(8, 10, 8, 10));
+            pnlBotoes.add(btn);
+        }
+        centro.add(pnlBotoes, BorderLayout.NORTH);
+
+        jtxaMensagens.setEditable(false);
+        jtxaMensagens.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        jtxaMensagens.setLineWrap(true);
+        jtxaMensagens.setWrapStyleWord(true);
+        jtxaMensagens.setText("Selecione uma das conferências acima (F2, F3, F5 ou F6).\n"
+                + "Arquivo de saída: " + obterCaminhoArquivoConferencia());
+
+        JScrollPane scroll = new JScrollPane(jtxaMensagens);
+        scroll.setBorder(BorderFactory.createTitledBorder(" Resultado da Conferência "));
+        scroll.setPreferredSize(new Dimension(740, 260));
+        centro.add(scroll, BorderLayout.CENTER);
+
+        add(centro, BorderLayout.CENTER);
+
+        // Rodapé
+        JPanel rodape = new JPanel(new BorderLayout(8, 0));
+        rodape.setBorder(new EmptyBorder(2, 14, 10, 14));
+
+        lblArquivoSaida.setFont(new Font("Dialog", Font.ITALIC, 11));
+        lblArquivoSaida.setForeground(Color.DARK_GRAY);
+        lblArquivoSaida.setText("Saída: " + obterCaminhoArquivoConferencia());
+
+        JPanel pnlVoltar = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        jbtnVoltar.setFocusable(false);
+        pnlVoltar.add(jbtnVoltar);
+
+        rodape.add(lblArquivoSaida, BorderLayout.WEST);
+        rodape.add(pnlVoltar, BorderLayout.EAST);
+        add(rodape, BorderLayout.SOUTH);
+
+        pack();
+        int larg = Math.max(getWidth() + 20, 780);
+        int alt = Math.max(getHeight() + 16, 480);
+        setSize(larg, alt);
+        setMinimumSize(new Dimension(700, 420));
+        setLocationRelativeTo(getOwner());
     }
-    jtxaMensagens.setText("");   
-    jtxaMensagens.setText(strMensagens);
 
-    setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-  }
-  //----------------------------------------------------------------
-  //  jbtnVoltar                F4
-  public void voltar()
-  {
-     dispose();  //System.exit(0);
-  }
-  //----------------------------------------------------------
-  //               F12
-  //public void focoClaveInicial()
-  //{
-  //   //JOptionPane.showMessageDialog(null, "Apertou F12");     
-  //   jtxfClaveInicial.requestFocus();
-  //}
-  //----------------------------------------------------------
-  //  jbtnInicio              Home
-  public void inicio()
-  {
-     JOptionPane.showMessageDialog(null, "Apertou Home");     
-         //   intPosicao = 0;
-         //   m_data.getPosicaoAt(intPosicao);
-         //   //JButton button = (JButton)evt.getSource();
-         //   int index = intPosicao; 
-         //   m_table.changeSelection(intPosicao , 0, false, false);
+    private void configurarEventosEAtalhos() {
+        jbtnConferirValorPartida.addActionListener(e -> conferirValorPartida());
+        jbtnSomarDebitosECreditos.addActionListener(e -> somarDebitosECreditos());
+        jbtnNaoPrimeiraFormula.addActionListener(e -> naoPrimeiraFormula());
+        jbtnConsistenciaPlanoDeContas.addActionListener(e -> consistenciaPlanoDeContas());
+        jbtnVoltar.addActionListener(e -> voltar());
 
-  }
-  //----------------------------------------------------------
-  //  jbtnSeguinte            Page Up
-  public void seguinte()
-  {
-     JOptionPane.showMessageDialog(null, "Apertou Page Up");
-         //    intPosicao = intPosicao + 1;
-         //    if(intPosicao >= m_data.getRowCount() ) {intPosicao = m_data.getRowCount() - 1;}
-         //    m_data.getPosicaoAt(intPosicao);
-         //    //JButton button = (JButton)evt.getSource();
-         //    int index = intPosicao; 
-         //    m_table.changeSelection(intPosicao , // int�rowIndex, 
-         //                          0,             // int�columnIndex,
-         //                          false,         // boolean�toggle,
-         //                          false);        // boolean�extend)
-  }
-  //-----------------------------------------------------------
-  //  jbtnAnterior            Page Down
-  public void anterior()
-  {
-     JOptionPane.showMessageDialog(null, "Apertou Page Down");
-       //     intPosicao = intPosicao - 1;
-       //     if(intPosicao < 0) {intPosicao = 0;}
-       //     m_data.getPosicaoAt(intPosicao);
-       //     //JButton button = (JButton)evt.getSource();
-       //     int index = intPosicao; 
-       //     m_table.changeSelection(intPosicao , 0, false, false);
-  }
-  //-----------------------------------------------------------
-  //  jbtnFim                 End
-  public void fim()
-  {
-     JOptionPane.showMessageDialog(null, "Apertou Page End");
-       //     intPosicao = m_data.getRowCount() - 1;
-       //     m_data.getPosicaoAt(intPosicao);
-       //     //JButton button = (JButton)evt.getSource();
-       //     int index = intPosicao; 
-       //     m_table.changeSelection(intPosicao , 0, false, false);
-  }
-  //-----------------------------------------------------------  
+        registrarAtalho(KeyEvent.VK_F2, "valorPartidaF2", this::conferirValorPartida);
+        registrarAtalho(KeyEvent.VK_F3, "somarDebCredF3", this::somarDebitosECreditos);
+        registrarAtalho(KeyEvent.VK_F5, "npfF5", this::naoPrimeiraFormula);
+        registrarAtalho(KeyEvent.VK_F6, "consistenciaF6", this::consistenciaPlanoDeContas);
+        registrarAtalho(KeyEvent.VK_F4, "voltarF4", this::voltar);
+        registrarAtalho(KeyEvent.VK_ESCAPE, "voltarEsc", this::voltar);
+    }
 
-
-  //====================== Alt + Tecla ==============
-  //SaiDoTexto  N�o deu certo 011204
-  //.......................................................
-  //        V
-  //public class SaiDoTexto extends AbstractAction 
-  //{
-  //  public SaiDoTexto() 
-  //  {
-  //    putValue(NAME, "Ver Arquivo Conferencia.txt");
-  //    putValue(MNEMONIC_KEY, new Integer(KeyEvent.VK_V));
-  //  }
-  //  public void actionPerformed(ActionEvent ae) 
-  //  {
-  //    //JOptionPane.showMessageDialog(null, "Apertou Alt+v");
-  //  }
-  //}
-  //------------------------------------------------------
-
-  //=========================================================
-  public void ativarConexaoFirebirdLancamentos() //Connection con)
-  {
-     //int intErro = 0;
-     try
-     {
-       //...............................................
-       if(conn == null)
-       {
-         //...............................................................
-         try 
-         {
-            ConectarFirebird fireBird  = new ConectarFirebird();
-            conn = fireBird.abrirBD();
-            if(conn == null)
-            {
-              System.out.println("1. UParamVar conn igual null");
+    private void registrarAtalho(int keyCode, String nome, Runnable acao) {
+        JComponent root = getRootPane();
+        root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(KeyStroke.getKeyStroke(keyCode, 0), nome);
+        root.getActionMap().put(nome, new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                acao.run();
             }
-            else
-            {
-              System.out.println("2. UParamVar conn NOT igual null");
+        });
+    }
+
+    // ==================== Caminho Absoluto e Gravação de Conferencia.txt ====================
+
+    /**
+     * Retorna o caminho absoluto explícito para relatorios/Conferencia.txt (junto à pasta do banco H2/JAR).
+     */
+    public static Path obterCaminhoArquivoConferencia() {
+        return URelatorioHtml.PASTA_RELATORIOS.resolve("Conferencia.txt").toAbsolutePath().normalize();
+    }
+
+    /**
+     * Grava o relatório em relatorios/Conferencia.txt (UTF-8), criando o diretório se necessário.
+     */
+    public static Path gravarArquivoConferencia(String conteudo) throws IOException {
+        Path destino = obterCaminhoArquivoConferencia();
+        if (destino.getParent() != null) {
+            Files.createDirectories(destino.getParent());
+        }
+        Files.writeString(destino, conteudo, StandardCharsets.UTF_8);
+        return destino;
+    }
+
+    private Path gravarComAlertaIO(String conteudo) {
+        try {
+            Path salvo = gravarArquivoConferencia(conteudo);
+            lblArquivoSaida.setText("Arquivo salvo: " + salvo.toAbsolutePath());
+            return salvo;
+        } catch (IOException ex) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Erro ao gravar o arquivo Conferencia.txt em:\n"
+                    + obterCaminhoArquivoConferencia() + "\n\nDetalhe: " + ex.getMessage(),
+                    "Erro de Gravação (I/O)",
+                    JOptionPane.ERROR_MESSAGE
+            );
+            return null;
+        }
+    }
+
+    // ==================== F2: Conferir Valor Partida ====================
+
+    public void conferirValorPartida() {
+        setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+        try {
+            ULancamentos lancamentos = new ULancamentos();
+            String resultado = lancamentos.batimentoValorPartidaContraDebOuCred(null);
+            String dataHora = LocalDateTime.now().format(FMT_DATA_HORA);
+
+            StringBuilder rel = new StringBuilder();
+            rel.append("====================================================================\n");
+            rel.append("CONFERÊNCIA: VALOR PARTIDA x DÉBITO / CRÉDITO (BigDecimal)\n");
+            rel.append("Data/Hora: ").append(dataHora).append("\n");
+            rel.append("====================================================================\n\n");
+
+            boolean semErros = "OK".equalsIgnoreCase(resultado.trim());
+            if (semErros) {
+                rel.append("RESULTADO: Sem divergências! Todas as partidas conferem com centavos exatos.\n");
+            } else {
+                rel.append("RESULTADO: Divergências encontradas:\n\n");
+                rel.append(resultado).append("\n");
             }
-         }
-         catch(Exception ex) 
-         {
-           ex.printStackTrace();
-         }
-         //.............................................
-       } 
-       else
-       {
-         //System.out.println("3. UParamVar conn diferente de null");
-       }  //fim if..else
-       //......................................................
-     }  //Fim Try
-     catch(Exception ex)  //SQLException ex) //
-     {
-       System.out.println("(4) SQL Exception... 6. Erro dos Bravos -- UParamVar");
-       ex.printStackTrace();
-     }
-     //--------------------------------------------------------
 
-  } //Fim ativarConexaoFirebird
-  //==================================================================
+            Path arquivo = gravarComAlertaIO(rel.toString());
+            if (arquivo != null) {
+                rel.append("\nArquivo salvo em:\n").append(arquivo.toAbsolutePath());
+            }
 
+            jtxaMensagens.setText(rel.toString());
+            jtxaMensagens.setCaretPosition(0);
 
+            if (semErros) {
+                JOptionPane.showMessageDialog(
+                        this,
+                        "Conferência de Valor Partida concluída com sucesso: nenhuma divergência encontrada!"
+                        + (arquivo != null ? "\n\nRelatório salvo em:\n" + arquivo.toAbsolutePath() : ""),
+                        "Valor Partida — OK",
+                        JOptionPane.INFORMATION_MESSAGE
+                );
+            } else {
+                JOptionPane.showMessageDialog(
+                        this,
+                        "Foram encontradas divergências na conferência de Valor Partida.\n"
+                        + (arquivo != null ? "Consulte o resultado na tela ou em:\n" + arquivo.toAbsolutePath() : ""),
+                        "Valor Partida — Divergências Encontradas",
+                        JOptionPane.WARNING_MESSAGE
+                );
+            }
+        } finally {
+            setCursor(Cursor.getDefaultCursor());
+        }
+    }
 
+    // ==================== F3: Somar Débitos e Créditos ====================
+
+    public void somarDebitosECreditos() {
+        setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+        try {
+            String dataHora = LocalDateTime.now().format(FMT_DATA_HORA);
+            BigDecimal somaDeb = ZERO;
+            BigDecimal somaCred = ZERO;
+            int totalRegs = 0;
+
+            String sql = "SELECT COUNT(*), COALESCE(SUM(valordebito), 0), COALESCE(SUM(valorcredito), 0) FROM lancamentos";
+            try (Connection conn = SelectApp.connect()) {
+                if (conn == null) {
+                    throw new SQLException("Não foi possível conectar ao banco H2.");
+                }
+                try (PreparedStatement ps = conn.prepareStatement(sql);
+                     ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        totalRegs = rs.getInt(1);
+                        somaDeb = URelatorioHtml.normalizarValor(rs.getBigDecimal(2));
+                        somaCred = URelatorioHtml.normalizarValor(rs.getBigDecimal(3));
+                    }
+                }
+            }
+
+            BigDecimal dif = somaDeb.subtract(somaCred).setScale(2, RoundingMode.HALF_UP);
+            StringBuilder rel = new StringBuilder();
+            rel.append("====================================================================\n");
+            rel.append("CONFERÊNCIA: SOMAR DÉBITOS E CRÉDITOS (lancamentos — BigDecimal)\n");
+            rel.append("Data/Hora: ").append(dataHora).append("\n");
+            rel.append("====================================================================\n\n");
+            rel.append("Registros analisados: ").append(totalRegs).append("\n");
+            rel.append("Soma Débitos : R$ ").append(URelatorioHtml.formatarMoeda(somaDeb)).append("\n");
+            rel.append("Soma Créditos: R$ ").append(URelatorioHtml.formatarMoeda(somaCred)).append("\n");
+            rel.append("Diferença    : R$ ").append(URelatorioHtml.formatarMoeda(dif))
+                    .append(dif.compareTo(BigDecimal.ZERO) == 0 ? "  (EQUILIBRADO)\n" : "  (DIFERENÇA DETECTADA)\n");
+
+            Path arquivo = gravarComAlertaIO(rel.toString());
+            if (arquivo != null) {
+                rel.append("\nArquivo salvo em:\n").append(arquivo.toAbsolutePath());
+            }
+
+            jtxaMensagens.setText(rel.toString());
+            jtxaMensagens.setCaretPosition(0);
+        } catch (SQLException ex) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Erro ao somar Débitos e Créditos:\n" + ex.getMessage(),
+                    "Erro de Banco de Dados",
+                    JOptionPane.ERROR_MESSAGE
+            );
+        } finally {
+            setCursor(Cursor.getDefaultCursor());
+        }
+    }
+
+    // ==================== F5: Não Primeira Fórmula ====================
+
+    public void naoPrimeiraFormula() {
+        setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+        try {
+            String dataHora = LocalDateTime.now().format(FMT_DATA_HORA);
+            BigDecimal somaDeb = ZERO;
+            BigDecimal somaCred = ZERO;
+            int totalRegs = 0;
+            List<String> lotesDesbalanceados = new ArrayList<>();
+
+            try (Connection conn = SelectApp.connect()) {
+                if (conn == null) {
+                    throw new SQLException("Não foi possível conectar ao banco H2.");
+                }
+                String sqlTot = """
+                        SELECT COUNT(*), COALESCE(SUM(valordebito), 0), COALESCE(SUM(valorcredito), 0)
+                        FROM lancamentos
+                        WHERE naoprimeiraformula > 0
+                        """;
+                try (PreparedStatement ps = conn.prepareStatement(sqlTot);
+                     ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        totalRegs = rs.getInt(1);
+                        somaDeb = URelatorioHtml.normalizarValor(rs.getBigDecimal(2));
+                        somaCred = URelatorioHtml.normalizarValor(rs.getBigDecimal(3));
+                    }
+                }
+
+                String sqlLotes = """
+                        SELECT naoprimeiraformula, COALESCE(SUM(valordebito), 0), COALESCE(SUM(valorcredito), 0)
+                        FROM lancamentos
+                        WHERE naoprimeiraformula > 0
+                        GROUP BY naoprimeiraformula
+                        ORDER BY naoprimeiraformula
+                        """;
+                try (PreparedStatement ps = conn.prepareStatement(sqlLotes);
+                     ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        long cnpf = rs.getLong(1);
+                        BigDecimal d = URelatorioHtml.normalizarValor(rs.getBigDecimal(2));
+                        BigDecimal c = URelatorioHtml.normalizarValor(rs.getBigDecimal(3));
+                        if (d.compareTo(c) != 0) {
+                            lotesDesbalanceados.add("CNPF " + cnpf + ": Débito=" + URelatorioHtml.formatarMoeda(d)
+                                    + " | Crédito=" + URelatorioHtml.formatarMoeda(c)
+                                    + " | Dif=" + URelatorioHtml.formatarMoeda(d.subtract(c)));
+                        }
+                    }
+                }
+            }
+
+            BigDecimal dif = somaDeb.subtract(somaCred).setScale(2, RoundingMode.HALF_UP);
+            StringBuilder rel = new StringBuilder();
+            rel.append("====================================================================\n");
+            rel.append("CONFERÊNCIA: NÃO PRIMEIRA FÓRMULA (LANÇAMENTOS MÚLTIPLOS — BigDecimal)\n");
+            rel.append("Data/Hora: ").append(dataHora).append("\n");
+            rel.append("====================================================================\n\n");
+            rel.append("Partidas múltiplas analisadas: ").append(totalRegs).append("\n");
+            rel.append("Soma Débitos : R$ ").append(URelatorioHtml.formatarMoeda(somaDeb)).append("\n");
+            rel.append("Soma Créditos: R$ ").append(URelatorioHtml.formatarMoeda(somaCred)).append("\n");
+            rel.append("Diferença    : R$ ").append(URelatorioHtml.formatarMoeda(dif)).append("\n\n");
+
+            if (lotesDesbalanceados.isEmpty()) {
+                rel.append("RESULTADO: Todos os lotes de Lançamentos Múltiplos estão equilibrados (0,00).\n");
+            } else {
+                rel.append("RESULTADO: Lotes desbalanceados encontrados (").append(lotesDesbalanceados.size()).append("):\n");
+                for (String item : lotesDesbalanceados) {
+                    rel.append("  • ").append(item).append("\n");
+                }
+            }
+
+            Path arquivo = gravarComAlertaIO(rel.toString());
+            if (arquivo != null) {
+                rel.append("\nArquivo salvo em:\n").append(arquivo.toAbsolutePath());
+            }
+
+            jtxaMensagens.setText(rel.toString());
+            jtxaMensagens.setCaretPosition(0);
+        } catch (SQLException ex) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Erro ao conferir Não Primeira Fórmula:\n" + ex.getMessage(),
+                    "Erro de Banco de Dados",
+                    JOptionPane.ERROR_MESSAGE
+            );
+        } finally {
+            setCursor(Cursor.getDefaultCursor());
+        }
+    }
+
+    // ==================== F6: Consistência do Plano de Contas ====================
+
+    public void consistenciaPlanoDeContas() {
+        setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+        try {
+            UPlanoContas planoDeContas = new UPlanoContas();
+            UPlanoContas.ResultadoConsistenciaPlano res = planoDeContas.verificarConsistenciaPlanoContasDetalhado();
+            String dataHora = LocalDateTime.now().format(FMT_DATA_HORA);
+
+            StringBuilder rel = new StringBuilder();
+            rel.append("====================================================================\n");
+            rel.append("CONFERÊNCIA: CONSISTÊNCIA DO PLANO DE CONTAS\n");
+            rel.append("Data/Hora: ").append(dataHora).append("\n");
+            rel.append("====================================================================\n\n");
+            rel.append("Contas verificadas: ").append(res.totalContasVerificadas()).append("\n\n");
+
+            if (res.isConsistente()) {
+                rel.append("RESULTADO: Plano de Contas consistente! Nenhuma irregularidade encontrada.\n");
+            } else {
+                rel.append("RESULTADO: ").append(res.inconsistencias().size())
+                        .append(" inconsistência(s) encontrada(s):\n\n");
+                for (String item : res.inconsistencias()) {
+                    rel.append("  • ").append(item).append("\n");
+                }
+            }
+
+            Path arquivo = gravarComAlertaIO(rel.toString());
+            if (arquivo != null) {
+                rel.append("\nArquivo salvo em:\n").append(arquivo.toAbsolutePath());
+            }
+
+            jtxaMensagens.setText(rel.toString());
+            jtxaMensagens.setCaretPosition(0);
+
+            if (res.isConsistente()) {
+                JOptionPane.showMessageDialog(
+                        this,
+                        "Plano de Contas consistente! Nenhuma irregularidade encontrada ("
+                        + res.totalContasVerificadas() + " contas verificadas)."
+                        + (arquivo != null ? "\n\nRelatório salvo em:\n" + arquivo.toAbsolutePath() : ""),
+                        "Consistência do Plano de Contas — OK",
+                        JOptionPane.INFORMATION_MESSAGE
+                );
+            } else {
+                JOptionPane.showMessageDialog(
+                        this,
+                        "Foram encontradas " + res.inconsistencias().size()
+                        + " inconsistência(s) no Plano de Contas.\n\n"
+                        + (arquivo != null ? "Relatório completo salvo em:\n" + arquivo.toAbsolutePath() : ""),
+                        "Consistência do Plano de Contas — Inconsistências",
+                        JOptionPane.WARNING_MESSAGE
+                );
+            }
+        } catch (SQLException ex) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Erro ao verificar Consistência do Plano de Contas:\n" + ex.getMessage(),
+                    "Erro de Banco de Dados",
+                    JOptionPane.ERROR_MESSAGE
+            );
+        } finally {
+            setCursor(Cursor.getDefaultCursor());
+        }
+    }
+
+    public void voltar() {
+        dispose();
+    }
 }
