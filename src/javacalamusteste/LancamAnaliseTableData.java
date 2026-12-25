@@ -1069,14 +1069,14 @@ class LancamAnaliseData
     //String  VALORPARTIDA 
     )      
   {
-     m_CLAVE              = new Long(CLAVE);
+     m_CLAVE              = Long.valueOf(CLAVE);
      m_DATALANCAM         = DATALANCAM;
      m_DEB_CRED           = DEB_CRED;
      //m_DEBITOLONGO        = DEBITOLONGO;
      //m_CREDITOREDUZIDO    = new Long(CREDITOREDUZIDO);
      //m_CREDITOLONGO       = CREDITOLONGO;
      m_CLASSIFICACAO      = CLASSIFICACAO;
-     m_VALORDEBITO        = new Double(VALORDEBITO);
+     m_VALORDEBITO        = Double.valueOf(VALORDEBITO);
      //m_VALORCREDITO       = new Double(VALORCREDITO);
      //m_CODIGOHISTORICO    = new Integer(CODIGOHISTORICO);
      //m_COMPLEMENTO        = COMPLEMENTO;
