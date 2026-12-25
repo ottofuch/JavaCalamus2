@@ -566,7 +566,25 @@ public class LancamentosGui extends JDialog {
         instalarRastreadorEdicao(jtxfCodRedCredito, () -> creditoEditadoPorClassificacao = false);
         instalarRastreadorEdicao(jtxfPlanConCredito, () -> creditoEditadoPorClassificacao = true);
 
-        // Formatação automática de data ao sair do campo
+        // Formatação automática de data ao sair do campo + alerta se bloqueada em Lançamento Múltiplo
+        jtxfDataDoLancamento.setColumns(8);
+        jtxfDataDoLancamento.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                if (statusOperacao == STATUS_ALTERANDO
+                        && !jtxfDataDoLancamento.isEditable()
+                        && parseLongSeguro(jtxfNaoPrimeiraFormula.getText()) > 0L) {
+                    JOptionPane.showMessageDialog(
+                            LancamentosGui.this,
+                            "Não é permitido alterar individualmente a data de uma partida pertencente a um "
+                                    + "Lançamento Múltiplo (CNPF " + jtxfNaoPrimeiraFormula.getText().trim() + ").\n\n"
+                                    + "Cancele (F7) e utilize o botão 'Alterar Data' do agrupamento 'Partidas Múltiplas' "
+                                    + "(canto superior direito) para alterar a data de todo o lote.",
+                            "Alteração de Data Bloqueada",
+                            JOptionPane.WARNING_MESSAGE);
+                }
+            }
+        });
         jtxfDataDoLancamento.addFocusListener(new FocusAdapter() {
             @Override
             public void focusLost(FocusEvent e) {
@@ -682,6 +700,7 @@ public class LancamentosGui extends JDialog {
         registrarAtalho(root, KeyEvent.VK_F2,        "consultarContas", this::consultarContas);
         registrarAtalho(root, KeyEvent.VK_F3,        "achar",           this::Achar);
         registrarAtalho(root, KeyEvent.VK_F4,        "voltar",          this::voltar);
+        registrarAtalho(root, KeyEvent.VK_ESCAPE,    "voltarEsc",       this::voltar);
         registrarAtalho(root, KeyEvent.VK_F5,        "incluir",         this::incluirLancamento);
         registrarAtalho(root, KeyEvent.VK_F6,        "alterar",         this::alterarLancamento);
         registrarAtalho(root, KeyEvent.VK_F7,        "cancelar",        this::cancelarLancamento);
@@ -893,6 +912,18 @@ public class LancamentosGui extends JDialog {
                 jtxfValor, jtxfCodigoDoHistorico, jtxfTextoDoComplemento)) {
             campo.setEditable(editando);
             campo.setBackground(corCampo);
+        }
+
+        // Etapa 13: Impedir alterar a data de partida individual pertencente a Lançamento Múltiplo
+        boolean alterandoMultiplo = (novoStatus == STATUS_ALTERANDO)
+                && parseLongSeguro(jtxfNaoPrimeiraFormula.getText()) > 0L;
+        if (alterandoMultiplo) {
+            jtxfDataDoLancamento.setEditable(false);
+            jtxfDataDoLancamento.setBackground(COR_SOMENTE_LEIT);
+            jtxfDataDoLancamento.setToolTipText(
+                    "Bloqueado para Lançamento Múltiplo: use o botão 'Alterar Data' em Partidas Múltiplas.");
+        } else {
+            jtxfDataDoLancamento.setToolTipText("Aceita ddmmaa, ddmmaaaa, aaaammdd ou dd/mm/aaaa");
         }
 
         // Campos imutáveis / calculados automaticamente
@@ -1362,7 +1393,11 @@ public class LancamentosGui extends JDialog {
         }
         salvarSnapshotCampos();
         aplicarEstado(STATUS_ALTERANDO);
-        jtxfDataDoLancamento.requestFocus();
+        if (parseLongSeguro(jtxfNaoPrimeiraFormula.getText()) > 0L) {
+            jtxfCodRedDebito.requestFocus();
+        } else {
+            jtxfDataDoLancamento.requestFocus();
+        }
     }
 
     public void cancelarLancamento() {
@@ -1409,6 +1444,19 @@ public class LancamentosGui extends JDialog {
                 jtxfDataDoLancamento.setText(ValidadorData.formatarParaExibicao(dataAAAAMMDD));
             } finally {
                 atualizandoProgramaticamente = false;
+            }
+        }
+
+        // Etapa 13: Bloqueio defensivo contra alteração de data individual de partida pertencente a Lançamento Múltiplo
+        if (statusOperacao == STATUS_ALTERANDO) {
+            LancamentosDados atualRegistro = m_dataLanc.getDadosAt(intPosicao);
+            if (atualRegistro != null && atualRegistro.isLancamentoMultiplo()) {
+                String dataOriginal = atualRegistro.getDatalancam();
+                if (dataAAAAMMDD == null || !dataAAAAMMDD.equals(dataOriginal)) {
+                    errosSaida.add("Não é permitido alterar a data individualmente de uma partida pertencente a um "
+                            + "Lançamento Múltiplo (CNPF " + atualRegistro.getNaoprimeiraformula() + "). "
+                            + "Utilize o botão 'Alterar Data' do agrupamento Partidas Múltiplas.");
+                }
             }
         }
 
@@ -1581,6 +1629,20 @@ public class LancamentosGui extends JDialog {
             return;
         }
 
+        // Etapa 13: Bloqueio obrigatório contra exclusão individual de partida de Lançamento Múltiplo
+        if (atual.isLancamentoMultiplo()) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Esta partida (Clave " + atual.getClave() + ") pertence ao Lançamento Múltiplo CNPF "
+                            + atual.getNaoprimeiraformula() + ".\n\n"
+                            + "Não é permitido excluir individualmente uma partida de Lançamento Múltiplo.\n"
+                            + "Utilize o botão 'Excluir' do agrupamento 'Partidas Múltiplas' (canto superior direito)\n"
+                            + "para excluir todas as partidas do lote com backup automático em Lancamaux.",
+                    "Exclusão Individual Bloqueada",
+                    JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
         int resposta = JOptionPane.showConfirmDialog(
                 this,
                 "Deseja mesmo excluir o lançamento Clave " + atual.getClave()
@@ -1589,21 +1651,6 @@ public class LancamentosGui extends JDialog {
                 JOptionPane.YES_NO_OPTION,
                 JOptionPane.QUESTION_MESSAGE);
         if (resposta != JOptionPane.YES_OPTION) {
-            return;
-        }
-
-        // Se fizer parte de Lançamento Múltiplo, delega para LancamentosMultiplosGui (modo 3 = excluir)
-        if (atual.isLancamentoMultiplo()) {
-            new LancamentosMultiplosGui(
-                    LancamentosGui.this,
-                    "Lançamentos Múltiplos",
-                    3,
-                    atual.getClave(),
-                    atual.getNaoprimeiraformula(),
-                    strInicioDoPeriodoContabil,
-                    strFimDoPeriodoContabil
-            );
-            carregarLancamentos(-1L);
             return;
         }
 
@@ -1730,16 +1777,157 @@ public class LancamentosGui extends JDialog {
                     JOptionPane.INFORMATION_MESSAGE);
             return;
         }
-        new LancamentosMultiplosGui(
+
+        // Recarrega período vigente em parametrosvariaveis antes de solicitar a nova data
+        carregarPeriodoContabil(strInicioDoPeriodoContabil, strFimDoPeriodoContabil);
+        String novaDataAAAAMMDD = solicitarNovaDataParaMolde(npf);
+        if (novaDataAAAAMMDD == null) {
+            return;
+        }
+
+        MoldeLancamentoMultiploGui dlg = new MoldeLancamentoMultiploGui(
                 LancamentosGui.this,
-                "Lançamentos Múltiplos (Molde)",
-                4, // modo Molde
-                parseLongSeguro(jtxfClave.getText()),
+                "Novo Lançamento Múltiplo a partir de Molde",
                 npf,
-                strInicioDoPeriodoContabil,
-                strFimDoPeriodoContabil
+                novaDataAAAAMMDD
         );
-        refrescarTela();
+        long novoCnpf = dlg.getNovoCnpfGravado();
+        if (novoCnpf > 0L) {
+            carregarLancamentos(novoCnpf);
+        } else {
+            refrescarTela();
+        }
+    }
+
+    /**
+     * Solicita obrigatoriamente ao usuário a Nova Data (aaaammdd ou ddmmaa) antes de abrir
+     * a tela do Molde. Retorna a data normalizada em aaaammdd (20000101..20991231) dentro do
+     * período contábil de parametrosvariaveis, ou null se o usuário cancelar ou informar data
+     * inválida/fora do período.
+     */
+    private String solicitarNovaDataParaMolde(long npf) {
+        JTextField campoNovaData = new JTextField(8);
+        URelatorioHtml.configurarCampoTexto(campoNovaData, 8, new Font(Font.MONOSPACED, Font.PLAIN, 14));
+        campoNovaData.setEditable(true);
+        campoNovaData.setEnabled(true);
+        campoNovaData.setBackground(Color.WHITE);
+        campoNovaData.setToolTipText("Informe aaaammdd (8 dígitos) ou ddmmaa (6 dígitos)");
+
+        ((javax.swing.text.AbstractDocument) campoNovaData.getDocument()).setDocumentFilter(
+                new javax.swing.text.DocumentFilter() {
+                    @Override
+                    public void insertString(FilterBypass fb, int offset, String text,
+                            javax.swing.text.AttributeSet attr) throws javax.swing.text.BadLocationException {
+                        if (text == null) {
+                            return;
+                        }
+                        String digitos = text.replaceAll("[^0-9]", "");
+                        int disp = 8 - fb.getDocument().getLength();
+                        if (disp <= 0 || digitos.isEmpty()) {
+                            return;
+                        }
+                        if (digitos.length() > disp) {
+                            digitos = digitos.substring(0, disp);
+                        }
+                        super.insertString(fb, offset, digitos, attr);
+                    }
+
+                    @Override
+                    public void replace(FilterBypass fb, int offset, int length, String text,
+                            javax.swing.text.AttributeSet attrs) throws javax.swing.text.BadLocationException {
+                        if (text == null) {
+                            super.replace(fb, offset, length, null, attrs);
+                            return;
+                        }
+                        String digitos = text.replaceAll("[^0-9]", "");
+                        int disp = 8 - (fb.getDocument().getLength() - length);
+                        if (disp <= 0) {
+                            if (length > 0 && digitos.isEmpty()) {
+                                super.replace(fb, offset, length, "", attrs);
+                            }
+                            return;
+                        }
+                        if (digitos.length() > disp) {
+                            digitos = digitos.substring(0, disp);
+                        }
+                        super.replace(fb, offset, length, digitos, attrs);
+                    }
+                });
+
+        campoNovaData.addAncestorListener(new javax.swing.event.AncestorListener() {
+            @Override
+            public void ancestorAdded(javax.swing.event.AncestorEvent event) {
+                SwingUtilities.invokeLater(campoNovaData::requestFocusInWindow);
+            }
+
+            @Override
+            public void ancestorRemoved(javax.swing.event.AncestorEvent event) { }
+
+            @Override
+            public void ancestorMoved(javax.swing.event.AncestorEvent event) { }
+        });
+
+        String dataMolde = jtxfDataDoLancamento.getText().trim();
+        JPanel painel = new JPanel(new java.awt.GridBagLayout());
+        java.awt.GridBagConstraints g = new java.awt.GridBagConstraints();
+        g.anchor = java.awt.GridBagConstraints.WEST;
+        g.insets = new Insets(4, 4, 4, 6);
+
+        g.gridx = 0; g.gridy = 0; g.gridwidth = 2;
+        painel.add(new JLabel("Molde selecionado: CNPF " + npf + " (Data original: " + dataMolde + ")"), g);
+
+        g.gridy = 1;
+        painel.add(new JLabel("Exercício vigente: " + strInicioDoPeriodoContabil + " ("
+                + ValidadorData.formatarParaExibicao(strInicioDoPeriodoContabil) + ") a "
+                + strFimDoPeriodoContabil + " ("
+                + ValidadorData.formatarParaExibicao(strFimDoPeriodoContabil) + ")"), g);
+
+        g.gridy = 2; g.gridwidth = 1;
+        painel.add(new JLabel("Nova Data (aaaammdd ou ddmmaa) *:"), g);
+        g.gridx = 1;
+        painel.add(campoNovaData, g);
+
+        int opcao = JOptionPane.showConfirmDialog(
+                this,
+                painel,
+                "Molde — Informar Nova Data do Lançamento Múltiplo",
+                JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.QUESTION_MESSAGE
+        );
+        if (opcao != JOptionPane.OK_OPTION) {
+            return null;
+        }
+
+        String digitado = campoNovaData.getText().trim();
+        String novaData = MudarDataLancamentoMultiploGui.normalizarData2000a2099(digitado);
+        if (novaData == null) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Nova Data inválida ('" + digitado + "').\n"
+                    + "Informe uma data válida no formato aaaammdd (8 dígitos) ou ddmmaa (6 dígitos),\n"
+                    + "entre 20000101 e 20991231.",
+                    "Data Inválida — Molde Cancelado",
+                    JOptionPane.ERROR_MESSAGE
+            );
+            return null;
+        }
+
+        if (!strInicioDoPeriodoContabil.isEmpty() && !strFimDoPeriodoContabil.isEmpty()
+                && !ValidadorData.isDataDentroDoPeriodo(
+                        novaData, strInicioDoPeriodoContabil, strFimDoPeriodoContabil)) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "A Nova Data " + novaData + " (" + ValidadorData.formatarParaExibicao(novaData)
+                    + ") está fora do período contábil vigente ("
+                    + strInicioDoPeriodoContabil + " a " + strFimDoPeriodoContabil + ").\n"
+                    + "A abertura do Molde foi cancelada.",
+                    "Data Fora do Período — Molde Cancelado",
+                    JOptionPane.ERROR_MESSAGE
+            );
+            return null;
+        }
+
+        return novaData;
     }
 
     // ==================== Popups de Validação de Estado ====================

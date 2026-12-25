@@ -1,973 +1,623 @@
 package javacalamusteste;
 
-// ExcluirLancamentoMultiploGui 23-01-2006 Dialog
-
-import java.awt.*;
-import java.awt.event.*;
-import javax.swing.*;
-import javax.swing.border.*;
-
-//..............................
-import java.util.*;
-import java.io.*;
-import java.text.*;
-import java.util.Date;
-import java.sql.*;
-import java.util.logging.Level;
-import java.util.logging.Logger;
-import javax.swing.event.*;
-import javax.swing.table.*;
-//..............................
-
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.Frame;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
+import javax.swing.AbstractAction;
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
+import javax.swing.JTextField;
+import javax.swing.KeyStroke;
+import javax.swing.border.CompoundBorder;
+import javax.swing.border.EmptyBorder;
+import javax.swing.border.TitledBorder;
+import javax.swing.table.AbstractTableModel;
 
 /**
- * <p>Title: </p>
- * <p>Description: </p>
- * <p>Copyright: Copyright (c) 2004</p>
- * <p>Company: </p>
- * @author not attributable
- * @version 1.0
+ * Etapa 13 — Exclusão em lote de Lançamento Múltiplo (Java 17 + H2 + Swing puro, sem .form).
+ * Antes de excluir todas as partidas de um mesmo CNPF (naoprimeiraformula) da tabela lancamentos,
+ * grava automaticamente uma cópia de segurança completa na tabela Lancamaux na mesma transação.
  */
+public class ExcluirLancamentoMultiploGui extends JDialog {
 
-public class ExcluirLancamentoMultiploGui extends JDialog //JFrame 
-{
-  protected JTable m_table;
-  protected LancamentosTableData m_data;
-  protected JLabel m_title;
+    private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
 
-  LancamauxTableData     m_dataLancAux = new LancamauxTableData();
-  protected JTable m_tableAux;
-  protected JLabel m_titleAux;
+    private final long cnpf;
+    private final List<LancamentosDados> partidasAtuais = new ArrayList<>();
+    private final PartidasTableModel tableModel = new PartidasTableModel();
+    private final JTable tabelaPartidas = new JTable(tableModel);
 
+    private final JTextField txtCnpf = new JTextField(8);
+    private final JTextField txtDataLote = new JTextField(8);
+    private final JTextField txtQtdPartidas = new JTextField(6);
+    private final JTextField txtSomaDebitos = new JTextField(14);
+    private final JTextField txtSomaCreditos = new JTextField(14);
+    private final JLabel lblStatusBackup = new JLabel(" ");
 
-  JPanel contentPane;
-  JTextArea jtxaRoteiro = new JTextArea();
-  JTextArea jtxaArrependimento = new JTextArea();
-  JPanel jPanel1 = new JPanel();
-  Border border1;
-  TitledBorder titledBorder1;
-  Border border2;
-  Border border3;
-  JLabel jlblCodigoNao = new JLabel();
-  JLabel jlblPrimeiraFormula = new JLabel();
-  JButton jbtnExcluir = new JButton();
-  JButton jbtnArrependimento = new JButton();
-  JTextField jtxfCodigoNaoPrimeiraFormula = new JTextField();
-  JProgressBar jProgressBar1 = new JProgressBar();
+    private final JButton btnExcluirLote = new JButton("Excluir Lançamento Múltiplo  (F9)");
+    private final JButton btnRestaurar = new JButton("Desfazer / Restaurar de Lancamaux");
+    private final JButton btnVoltar = new JButton("Voltar  (F4 / ESC)");
 
-  JLabel jlblTabelaDeLancamentos = new JLabel();
-  JLabel jlblTabelaAuxiliarDeLancamentos = new JLabel();
+    private boolean exclusaoExecutada = false;
 
-  JScrollPane jscpTabelaDeLancamentos = new JScrollPane();
-  //JScrollPane jscpTabelaDeLancAux     = new JScrollPane();
-
-  Border border4;
-  JScrollPane jscrpTabelaAuxiliarDeLancamentos = new JScrollPane();
-  Border border5;
-  JButton jbtnVoltar = new JButton();
-  JLabel jlblSomaDebitos = new JLabel();
-  JLabel jlblSomaCreditos = new JLabel();
-  JTextField jtxfSomaDebitos = new JTextField();
-  JTextField jtxfSomaCreditos = new JTextField();
-
-  String strConsultaSQL    = "";
-  String strConsultaSQLAux = "";
-
-  int intArrependimento = 1;
-  long lngCodigoNPF = 0;
-
-  double dblSomaDebitos  = 0;
-  double dblSomaCreditos = 0;
-
-  Connection conn        = null;
-  String     strMensagem = "";
-  String     strCNPF     = "";
-
-  static MyOwnFocusTraversalPolicy newPolicy; 
-
-  //========================================================
-  public ExcluirLancamentoMultiploGui(Frame f, String title, String message, long lngCNPF) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     lngCodigoNPF = lngCNPF;
-     executarExcluirLancamentoMultiploGui(conn);
-  }
-  //---------------------------------------------------------
-  public ExcluirLancamentoMultiploGui(Frame f, String title, String message, Connection con, long lngCNPF) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     conn = con;
-     lngCodigoNPF = lngCNPF;
-     executarExcluirLancamentoMultiploGui(conn); 
-  }
-  //---------------------------------------------------------
-  public ExcluirLancamentoMultiploGui(JDialog f, String title, String message, Connection con, long lngCNPF) 
-  {
-     super(f, title, true);
-     strMensagem = message;
-     conn = con;
-     lngCodigoNPF = lngCNPF;
-     executarExcluirLancamentoMultiploGui(conn); 
-  }
-  //---------------------------------------------------------
-  public void executarExcluirLancamentoMultiploGui(Connection con) 
-  {
-    String strCodigoNPF = "";
-    int  intErro = 0;;
-    Long lngCodigoNPFLong = new Long(lngCodigoNPF);
-    strCodigoNPF = lngCodigoNPFLong.toString();
-    
-    enableEvents(AWTEvent.WINDOW_EVENT_MASK);
-    newPolicy = new MyOwnFocusTraversalPolicy();
-
-    KeyHandler listener = new KeyHandler();
-    this.addKeyListener(listener);
-    this.setFocusable(true);
-
-    try 
-    {
-      //JOptionPane.showMessageDialog(null, strMensagem);
-      //---------------------- Acessando o Firebird -----------------------
-      if(conn == null)
-      try 
-      {
-        ativarConexaoFirebirdLancamentos();
-      }  //Fim Try
-      catch(Exception ex)  //SQLException ex) //
-      {
-        System.out.println("(2) SQL Exception... 6. Erro dos Bravos");
-        ex.printStackTrace();
-      }
-      //--------------------------------------------------------
-      Set forwardKeys = getFocusTraversalKeys( KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
-      Set newForwardKeys = new HashSet(forwardKeys);
-      newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
-      setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
-      this.setFocusTraversalPolicy(newPolicy);
-      //-------------------------------------------------
-
-      jbInit();
-//      jtxfCodigoNaoPrimeiraFormula.setText(strCodigoNPF);
-      //if(conn == null)
-      // {
-      //   //...............................................................
-      //   try 
-      //   {
-      //      ConectarFirebird fireBird  = new ConectarFirebird();
-      //      conn = fireBird.abrirBD();
-      //      if(conn == null)
-      //      {
-      //        System.out.println("1. ParametrosGui conn igual null");
-      //      }
-      //      else
-      //      {
-      //        System.out.println("2. ParametrosGui conn NOT igual null");
-      //      }
-      //   }
-      //   catch(Exception ex) 
-      //   {
-      //     ex.printStackTrace();
-      //   }
-      // } 
-      // else
-      // {
-      //   System.out.println("ParametrosGui conn conn diferente de null");
-      // }  //fim if..else
-
-/*
-       String strCNPF = "";
-       strCNPF = Long.toString(lngCodigoNPF);
-       //..........................................................
-
-         strConsultaSQL = "SELECT * from lancamentos where NaoPrimeiraFormula = " + strCNPF.trim();
- 
-         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-         try
-         {
-           m_data.retrieveDataPCLTD(strConsultaSQL, conn);
-         }
-         catch(Exception ex)
-         {
-           JOptionPane.showMessageDialog(ExcluirLancamentoMultiploGui.this, "Error retrieving data: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-         }
-
-         setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-         m_title.setText(m_data.getTitle());
-         m_table.tableChanged(new TableModelEvent(m_data));
-
-       //.....................Esvaziar Tabela Auxiliar ......
-       ULancamAux  lancamaux  = new ULancamAux();
-       UCalamGeral calamgeral = new UCalamGeral();
-
-       intErro = lancamaux.esvaziarTabelaAuxiliar(conn);
-       if(intErro > 0)
-       {
-          JOptionPane.showMessageDialog(ExcluirLancamentoMultiploGui.this, "Erro esvaziando Tabela Auxiliar de Lancamentos\n" + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);
-          return;
-       }
-       //....................................................
- 
-         strConsultaSQLAux = "SELECT * from lancamaux";
-         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-         try
-         {
-           m_dataLancAux.retrieveDataPCLTD(strConsultaSQLAux, conn);
-         }
-         catch(Exception ex)
-         {
-           JOptionPane.showMessageDialog(ExcluirLancamentoMultiploGui.this, "Error retrieving data: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-         }
-         if(conn == null){JOptionPane.showMessageDialog(null, "*** conn = null ***" , "Error", JOptionPane.ERROR_MESSAGE); return;} 
-         setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-         m_titleAux.setText(m_dataLancAux.getTitle());
-         m_tableAux.tableChanged(new TableModelEvent(m_dataLancAux));
-
-       //...........................................
-
-
-
-    NumberFormat nf = NumberFormat.getInstance(); //getCurrencyInstance(); //
-    nf.setMinimumFractionDigits(2);   
-
-
-       dblSomaDebitos  = somarAcumuladoLancamento(1); // 1 = debito, 2 = credito
-       dblSomaCreditos = somarAcumuladoLancamento(2);
-
-       jtxfSomaDebitos.setText(nf.format(dblSomaDebitos)); 
-       jtxfSomaCreditos.setText(nf.format(dblSomaCreditos)); 
-
-
-*/
-
-       //.................................................
-       //Set forwardKeys = getFocusTraversalKeys( KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS);
-       //Set newForwardKeys = new HashSet(forwardKeys);
-       //newForwardKeys.add(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
-       //setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, newForwardKeys);
-       //this.setFocusTraversalPolicy(newPolicy);
-       //.................................................
-
-
+    public record ResultadoExclusao(
+            long cnpf,
+            int quantidadeBackupLancamAux,
+            int quantidadeExcluidosLancamentos,
+            BigDecimal somaDebitos,
+            BigDecimal somaCreditos) {
     }
-    catch(Exception e) 
-    {
-      e.printStackTrace();
+
+    // ==================== Construtores Compatíveis ====================
+
+    public ExcluirLancamentoMultiploGui(Frame f, String title, String message, long lngCNPF) {
+        this(f, title, message, null, lngCNPF);
     }
-  }
 
-  //=========================================================
-
-  //---------------------------------------------------------
-  private void jbInit() throws Exception  
-  {
-    contentPane = (JPanel) this.getContentPane();
-//  border1 = new TitledBorder(BorderFactory.createEtchedBorder(Color.white,new Color(148, 145, 140))," Lan�amentos a Excluir ");
-//...................................................................
-    border1 = BorderFactory.createEtchedBorder(Color.white,new Color(148, 145, 140));
-    titledBorder1 = new TitledBorder(border1, " Lan�amentos a Excluir ",0,0,new java.awt.Font("Dialog", 0, 11)); 
-
-//...................................................................
-
-    border2 = BorderFactory.createBevelBorder(BevelBorder.LOWERED,Color.white,Color.white,new Color(124, 124, 124),new Color(178, 178, 178));
-    border3 = BorderFactory.createBevelBorder(BevelBorder.LOWERED,Color.white,Color.white,new Color(124, 124, 124),new Color(178, 178, 178));
-    border4 = BorderFactory.createEtchedBorder(Color.white,new Color(148, 145, 140));
-    border5 = BorderFactory.createEtchedBorder(Color.white,new Color(148, 145, 140));
-
-    jtxaRoteiro.setBorder(border2);
-    jtxaRoteiro.setText(" Instru��es\n 1) Apertar [Arrependimento]\n 2) Ler o texto\n 3)  Apertar [Arrependimento]\n 4) Apertar [Excluir]\n 5) Confirmar se deseja Excluir\n 6) Voltar");
-    jtxaRoteiro.setBounds(new Rectangle(24, 30, 182, 119));
-    jtxaRoteiro.setForeground(Color.blue);
-    jtxaRoteiro.setFocusable(false);
-
-
-    contentPane.setLayout(null);
-
-    this.setSize(new Dimension(705, 497));
-    this.setTitle("Excluir Lan�amento M�ltiplo 23-01-2006 Dialog");
-
-    //............................................
-    Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
-    Dimension frameSize = this.getSize();
-    if (frameSize.height > screenSize.height) 
-    {
-      frameSize.height = screenSize.height;
+    public ExcluirLancamentoMultiploGui(Frame f, String title, String message, Connection con, long lngCNPF) {
+        super(f, title != null && !title.isBlank() ? title : "Excluir Lançamento Múltiplo", true);
+        this.cnpf = lngCNPF;
+        inicializarDialogo(true);
     }
-    if (frameSize.width > screenSize.width) 
-    {
-      frameSize.width = screenSize.width;
+
+    public ExcluirLancamentoMultiploGui(JDialog f, String title, String message, Connection con, long lngCNPF) {
+        super(f, title != null && !title.isBlank() ? title : "Excluir Lançamento Múltiplo", true);
+        this.cnpf = lngCNPF;
+        inicializarDialogo(true);
     }
-    //this.setLocation(100,100); //(screenSize.width - frameSize.width) / 2, (screenSize.height - frameSize.height) / 2);
-    this.setLocation((screenSize.width - frameSize.width) / 2, (screenSize.height - frameSize.height) / 2);
-    //..........................................................
 
-
-    jtxaArrependimento.setBorder(border3);
-    jtxaArrependimento.setText("Aperte o bot�o Arrependimento F2"); //Instru��es no caso de Arrependimento");
-/*
-    jtxaArrependimento.setText(
-    //"\n"                                 +
-    " Em caso de Arrependimento:\n"      +
-    " V� para Importacao->Lancamentos\n" +
-    " e Execute:\n"                      +
-    //"\n"                                 +
-    " 1. VERIFICAR DADOS IMPORTADOS\n"   +
-    //"\n"                                 +
-    " 2. TRANSFERIR\n"                   +
-    //"\n"                                 +
-    " Nota: Isto s� pode ser feito\n"    +
-    " enquanto a Tabela Auxiliar de\n"   +
-    " Lancamentos contiver os dados!\n" );
-*/
-    jtxaArrependimento.setLineWrap(true);
-    jtxaArrependimento.setWrapStyleWord(false);
-    jtxaArrependimento.setBounds(new Rectangle(429, 28, 243, 150));
-    jtxaArrependimento.setFocusable(false);
-    jtxaArrependimento.setForeground(Color.blue);
-
-    jPanel1.setBorder(border1);
-    jPanel1.setBounds(new Rectangle(226, 20, 185, 161));
-    jPanel1.setLayout(null);
-    jPanel1.setBorder(titledBorder1);
-
-    jlblCodigoNao.setHorizontalAlignment(SwingConstants.CENTER);
-    jlblCodigoNao.setText("C�digo N�o");
-    jlblCodigoNao.setBounds(new Rectangle(61, 23, 66, 15));
-    jlblCodigoNao.setFont(new java.awt.Font("Dialog", 0, 12));
-
-    jlblPrimeiraFormula.setHorizontalAlignment(SwingConstants.CENTER);
-    jlblPrimeiraFormula.setText("Primeira F�rmula");
-    jlblPrimeiraFormula.setBounds(new Rectangle(39, 38, 115, 15));
-    jlblPrimeiraFormula.setFont(new java.awt.Font("Dialog", 0, 12));
-
-    jbtnExcluir.setBounds(new Rectangle(57, 83, 73, 25));
-    jbtnExcluir.setMargin(new Insets(2, 1, 2, 1));
-    jbtnExcluir.setFont(new java.awt.Font("Dialog", 0, 12));
-    jbtnExcluir.setText("Excluir F9");
-    jbtnExcluir.setFocusable(false);
-
-    jbtnArrependimento.setBounds(new Rectangle(30, 119, 121, 25));
-    jbtnArrependimento.setMargin(new Insets(2, 1, 2, 1));
-    jbtnArrependimento.setText("Arrependimento F2");
-    jbtnArrependimento.setFocusable(false);
-    jbtnArrependimento.setFont(new java.awt.Font("Dialog", 0, 12));
-
-    jtxfCodigoNaoPrimeiraFormula.setText("");
-    jtxfCodigoNaoPrimeiraFormula.setBounds(new Rectangle(64, 55, 57, 21));
-    jtxfCodigoNaoPrimeiraFormula.setFocusable(false);
-
-
-    jProgressBar1.setBounds(new Rectangle(22, 161, 184, 20));
-    jProgressBar1.setFocusable(false);
-
-    jlblTabelaDeLancamentos.setText("Tabela de Lan�amentos");
-    jlblTabelaDeLancamentos.setBounds(new Rectangle(23, 192, 137, 15));
-    jlblTabelaDeLancamentos.setFont(new java.awt.Font("Dialog", 0, 12));
-
-    jlblTabelaAuxiliarDeLancamentos.setText("Tabela Auxiliar de Lan�amentos");
-    jlblTabelaAuxiliarDeLancamentos.setBounds(new Rectangle(19, 314, 199, 15));
-    jlblTabelaAuxiliarDeLancamentos.setFont(new java.awt.Font("Dialog", 0, 12));
-
-    jscpTabelaDeLancamentos.setBorder(border4);
-    jscpTabelaDeLancamentos.setBounds(new Rectangle(20, 207, 468, 110));
-    jscpTabelaDeLancamentos.setFocusable(false);
-
-    jscrpTabelaAuxiliarDeLancamentos.setBorder(border5);
-    jscrpTabelaAuxiliarDeLancamentos.setBounds(new Rectangle(20, 329, 468, 110));
-    jscrpTabelaAuxiliarDeLancamentos.setFocusable(false);
-
-    jbtnVoltar.setBounds(new Rectangle(557, 228, 73, 25));
-    jbtnVoltar.setMargin(new Insets(2, 1, 2, 1));
-    jbtnVoltar.setFont(new java.awt.Font("Dialog", 0, 12));
-    jbtnVoltar.setText("Voltar F4");
-    jbtnVoltar.setFocusable(false);
-
-    jlblSomaDebitos.setText("Soma D�bitos");
-    jlblSomaDebitos.setBounds(new Rectangle(527, 295, 94, 15));
-    jlblSomaDebitos.setFont(new java.awt.Font("Dialog", 0, 12));
-    jlblSomaCreditos.setText("Soma Cr�ditos");
-    jlblSomaCreditos.setBounds(new Rectangle(526, 342, 84, 15));
-    jlblSomaCreditos.setFont(new java.awt.Font("Dialog", 0, 12));
-
-    jtxfSomaDebitos.setText("Soma D�bitosd");
-    jtxfSomaDebitos.setBounds(new Rectangle(527, 312, 135, 21));
-    jtxfSomaDebitos.setFocusable(false);
-    jtxfSomaDebitos.setBackground(Color.orange);
-
-    jtxfSomaCreditos.setText("Soma Cr�ditos");
-    jtxfSomaCreditos.setBounds(new Rectangle(527, 358, 140, 21));
-    jtxfSomaCreditos.setFocusable(false);
-    jtxfSomaCreditos.setBackground(Color.orange);
-
-    //=======================================================
-    m_data = new LancamentosTableData();
-    
-    m_title = new JLabel(m_data.getTitle(), new ImageIcon("money.gif"), SwingConstants.CENTER);
-    m_title.setFont(new Font("Helvetica", Font.PLAIN, 24));
-    getContentPane().add(m_title, null); //BorderLayout.NORTH);
-
-    m_table = new JTable();
-    m_table.setAutoCreateColumnsFromModel(true); //false); //
-    m_table.setFocusable(false);
-
-    //-----------------
-    m_table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
-    m_table.setColumnSelectionAllowed(true);
-    //-----------------------
-
-    m_table.setModel(m_data);
-
-    JTableHeader header = m_table.getTableHeader();
-    header.setUpdateTableInRealTime(false);
-
-    //.................................
-                
-    jscpTabelaDeLancamentos.getViewport().setBackground(m_table.getBackground());
-    jscpTabelaDeLancamentos.getViewport().add(m_table);
- 
-
-    //=======================================================
-
-    //=======================================================
-    m_dataLancAux = new LancamauxTableData();
-    
-    m_titleAux = new JLabel(m_dataLancAux.getTitle(), new ImageIcon("money.gif"), SwingConstants.CENTER);
-    m_titleAux.setFont(new Font("Helvetica", Font.PLAIN, 24));
-    getContentPane().add(m_titleAux, null); //BorderLayout.NORTH);
-
-    m_tableAux = new JTable();
-    m_tableAux.setAutoCreateColumnsFromModel(true); //false); //
-
-    //-----------------
-    m_tableAux.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
-    m_tableAux.setColumnSelectionAllowed(true);
-    m_tableAux.setFocusable(false);
-    //-----------------------
-
-    m_tableAux.setModel(m_dataLancAux);
-
-    JTableHeader headerAux = m_tableAux.getTableHeader();
-    headerAux.setUpdateTableInRealTime(false);
-
-    jscrpTabelaAuxiliarDeLancamentos.getViewport().setBackground(m_tableAux.getBackground());
-    jscrpTabelaAuxiliarDeLancamentos.getViewport().add(m_tableAux);
- 
-
-    //=======================================================
-
-
-
-    contentPane.add(jtxaRoteiro, null);
-    jPanel1.add(jbtnArrependimento, null);
-    jPanel1.add(jbtnExcluir, null);
-    jPanel1.add(jtxfCodigoNaoPrimeiraFormula, null);
-    jPanel1.add(jlblCodigoNao, null);
-    jPanel1.add(jlblPrimeiraFormula, null);
-    contentPane.add(jtxfSomaCreditos, null);
-    contentPane.add(jtxfSomaDebitos, null);
-    contentPane.add(jlblSomaDebitos, null);
-    contentPane.add(jlblSomaCreditos, null);
-    contentPane.add(jtxaArrependimento, null);
-    contentPane.add(jProgressBar1, null);
-    contentPane.add(jlblTabelaDeLancamentos, null);
-    contentPane.add(jscpTabelaDeLancamentos, null);
-    //contentPane.add(jscpTabelaDeLancAux, null);
-    contentPane.add(jlblTabelaAuxiliarDeLancamentos, null);
-    contentPane.add(jscrpTabelaAuxiliarDeLancamentos, null);
-    contentPane.add(jbtnVoltar, null);
-    contentPane.add(jPanel1, null);
-
-    //this.setVisible(true);
-
-    //..................................................
-    jbtnExcluir.addActionListener(new java.awt.event.ActionListener() // Voltar
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-          try {   
-              excluir();
-          } catch (SQLException ex) {
-              Logger.getLogger(ExcluirLancamentoMultiploGui.class.getName()).log(Level.SEVERE, null, ex);
-          }
-      } 
-    });
-    //..................................................
-    jbtnArrependimento.addActionListener(new java.awt.event.ActionListener() // Voltar
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-         arrependimento();
-      } 
-    });
-    //..................................................
-    jbtnVoltar.addActionListener(new java.awt.event.ActionListener() // Voltar
-    {
-      public void actionPerformed(ActionEvent ev)
-      {
-        voltar();
-        //dispose();  //System.exit(0);
-      } 
-    });
-
-    //.........................................
-
-    //.........................................
-
-    //####################################################
-
-       String strCNPF = "";
-       strCNPF = Long.toString(lngCodigoNPF);
-       //..........................................................
-
-         strConsultaSQL = "SELECT * from lancamentos where NaoPrimeiraFormula = " + strCNPF.trim();
- 
-         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-         try
-         {
-           m_data.retrieveDataPCLTD(strConsultaSQL, conn);
-         }
-         catch(Exception ex)
-         {
-           JOptionPane.showMessageDialog(ExcluirLancamentoMultiploGui.this, "Error retrieving data: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-         }
-
-         setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-         m_title.setText(m_data.getTitle());
-         m_table.tableChanged(new TableModelEvent(m_data));
-
-       //.....................Esvaziar Tabela Auxiliar ......
-       ULancamAux  lancamaux  = new ULancamAux();
-       UCalamGeral calamgeral = new UCalamGeral();
-       int intErro = 0;
-       intErro = lancamaux.esvaziarTabelaAuxiliar(); //conn);
-       if(intErro > 0)
-       {
-          JOptionPane.showMessageDialog(ExcluirLancamentoMultiploGui.this, "Erro esvaziando Tabela Auxiliar de Lancamentos\n" + calamgeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);
-          return;
-       }
-       //....................................................
- 
-         strConsultaSQLAux = "SELECT * from lancamaux";
-         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-         try
-         {
-           m_dataLancAux.retrieveDataPCLTD(strConsultaSQLAux, conn);
-         }
-         catch(Exception ex)
-         {
-           JOptionPane.showMessageDialog(ExcluirLancamentoMultiploGui.this, "Error retrieving data: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-         }
-         if(conn == null){JOptionPane.showMessageDialog(null, "*** conn = null ***" , "Error", JOptionPane.ERROR_MESSAGE); return;} 
-         setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-         m_titleAux.setText(m_dataLancAux.getTitle());
-         m_tableAux.tableChanged(new TableModelEvent(m_dataLancAux));
-
-       //...........................................
-
-
-
-    NumberFormat nf = NumberFormat.getInstance(); //getCurrencyInstance(); //
-    nf.setMinimumFractionDigits(2);   
-
-
-       dblSomaDebitos  = somarAcumuladoLancamento(1); // 1 = debito, 2 = credito
-       dblSomaCreditos = somarAcumuladoLancamento(2);
-
-       jtxfSomaDebitos.setText(nf.format(dblSomaDebitos)); 
-       jtxfSomaCreditos.setText(nf.format(dblSomaCreditos)); 
-
-    //####################################################
-    jtxfCodigoNaoPrimeiraFormula.setText(Long.toString(lngCodigoNPF) );
-
-
-    this.setVisible(true);
-
-  } //Fim jbInit
-
-  //Overridden so we can exit when window is closed
-  protected void processWindowEvent(WindowEvent e) 
-  {
-    super.processWindowEvent(e);
-    if (e.getID() == WindowEvent.WINDOW_CLOSING) 
-    {
-      dispose();  //System.exit(0);
+    ExcluirLancamentoMultiploGui(Frame f, long lngCNPF, boolean exibir) {
+        super(f, "Excluir Lançamento Múltiplo", true);
+        this.cnpf = lngCNPF;
+        inicializarDialogo(exibir);
     }
-  }
 
-  //--------------------------------------------------------
-  public double somarAcumuladoLancamento(int intDebitoOuCredito) // 1 = debito, 2 = credito
-  {
-      double dblSomaAcumulada = 0;
-
-      //public Double getVALORDEBITO() 
-      //public Double getVALORCREDITO()
-
-  //protected JTable m_table;
-  //protected LancamentosTableData m_data;
-
-
-         Enumeration enumer = m_data.getElementos(); 
-         int    intClave    =  0; 
-         String strclave    = "";
-         //...............................................
-
-         UCalamGeral calamGeral = new UCalamGeral();
-
-         //----------------------------------------------
-         int intIteracoes = 0; 
-         while(enumer.hasMoreElements())
-         {
-           enumer.nextElement();
-           LancamentosData ln = (LancamentosData)m_data.getPosicaoAt(intIteracoes); 
-
-           //if(ln.getCLAVE().intValue()  ==  intClave ) 
- //          if(ln.getNAOPRIMEIRAFORMULA().doubleValue() > 0)
- //          {
- //            switch(intDebitoOuCredito)
- //            {
- //               case 1:
-////                 dblSomaAcumulada = dblSomaAcumulada + ln.getVALORDEBITO().doubleValue();
-//                  break;
-//                case 2:
-// //                 dblSomaAcumulada = dblSomaAcumulada + ln.getVALORCREDITO().doubleValue();
-//                  break;
-//                default:
-//                  JOptionPane.showMessageDialog(ExcluirLancamentoMultiploGui.this, "Erro Fatal na Soma " + intDebitoOuCredito  , "Mensagem", JOptionPane.ERROR_MESSAGE);
-                  return 0;
-//             }
-//           }
-
-//           intIteracoes += 1;
-         }
-         //...............................................
-         //} 
-         //..............................................
-
-         return dblSomaAcumulada;
-  }
-  //-------------------------------------------------------------------
-
-
-  public static void main(String argv[])
-  {
-    try
-    {
-      UIManager.setLookAndFeel("javax.swing.plaf.metal.MetalLookAndFeel");
+    private void inicializarDialogo(boolean exibir) {
+        montarInterface();
+        configurarEventosEAtalhos();
+        carregarPartidasDoLote();
+        if (exibir) {
+            setVisible(true);
+        }
     }
-    catch(Exception e)
-    {
+
+    private void montarInterface() {
+        setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        setLayout(new BorderLayout(8, 8));
+
+        // Cabeçalho de alerta
+        JPanel topo = new JPanel(new BorderLayout(0, 4));
+        topo.setBackground(new Color(140, 32, 32));
+        topo.setBorder(new EmptyBorder(12, 16, 12, 16));
+        JLabel lblTitulo = new JLabel("Excluir Lançamento Múltiplo (Lote Completo)");
+        lblTitulo.setFont(new Font("Dialog", Font.BOLD, 16));
+        lblTitulo.setForeground(Color.WHITE);
+        JLabel lblSub = new JLabel(
+                "Todas as partidas do CNPF serão copiadas automaticamente para Lancamaux (backup) antes da exclusão em lancamentos.");
+        lblSub.setFont(new Font("Dialog", Font.PLAIN, 11));
+        lblSub.setForeground(new Color(255, 228, 228));
+        topo.add(lblTitulo, BorderLayout.NORTH);
+        topo.add(lblSub, BorderLayout.SOUTH);
+        add(topo, BorderLayout.NORTH);
+
+        // Centro: Resumo + Grade
+        JPanel centro = new JPanel(new BorderLayout(8, 8));
+        centro.setBorder(new EmptyBorder(8, 14, 4, 14));
+
+        JPanel pnlResumo = new JPanel(new GridBagLayout());
+        pnlResumo.setBorder(new CompoundBorder(
+                new TitledBorder(" Resumo do Lançamento Múltiplo Selecionado "),
+                new EmptyBorder(6, 10, 6, 10)
+        ));
+
+        Font fonteMono = new Font(Font.MONOSPACED, Font.BOLD, 13);
+        configurarCampoSomenteLeitura(txtCnpf, 8, fonteMono);
+        configurarCampoSomenteLeitura(txtDataLote, 8, fonteMono);
+        configurarCampoSomenteLeitura(txtQtdPartidas, 6, fonteMono);
+        configurarCampoSomenteLeitura(txtSomaDebitos, 14, fonteMono);
+        configurarCampoSomenteLeitura(txtSomaCreditos, 14, fonteMono);
+
+        GridBagConstraints g = new GridBagConstraints();
+        g.anchor = GridBagConstraints.WEST;
+        g.insets = new Insets(4, 4, 4, 10);
+
+        g.gridx = 0; g.gridy = 0; pnlResumo.add(new JLabel("CNPF:"), g);
+        g.gridx = 1; pnlResumo.add(txtCnpf, g);
+        g.gridx = 2; pnlResumo.add(new JLabel("Data (aaaammdd):"), g);
+        g.gridx = 3; pnlResumo.add(txtDataLote, g);
+        g.gridx = 4; pnlResumo.add(new JLabel("Partidas:"), g);
+        g.gridx = 5; pnlResumo.add(txtQtdPartidas, g);
+
+        g.gridx = 0; g.gridy = 1; pnlResumo.add(new JLabel("Soma Débitos:"), g);
+        g.gridx = 1; g.gridwidth = 2; pnlResumo.add(txtSomaDebitos, g);
+        g.gridx = 3; g.gridwidth = 1; pnlResumo.add(new JLabel("Soma Créditos:"), g);
+        g.gridx = 4; g.gridwidth = 2; pnlResumo.add(txtSomaCreditos, g);
+
+        g.gridx = 0; g.gridy = 2; g.gridwidth = 6; g.weightx = 1.0; g.fill = GridBagConstraints.HORIZONTAL;
+        lblStatusBackup.setFont(new Font("Dialog", Font.BOLD, 11));
+        lblStatusBackup.setForeground(new Color(28, 72, 120));
+        pnlResumo.add(lblStatusBackup, g);
+
+        centro.add(pnlResumo, BorderLayout.NORTH);
+
+        tabelaPartidas.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+        tabelaPartidas.setRowHeight(22);
+        tabelaPartidas.setFillsViewportHeight(true);
+        ajustarLargurasTabela();
+
+        JScrollPane scroll = new JScrollPane(tabelaPartidas);
+        scroll.setBorder(BorderFactory.createTitledBorder(" Partidas que compõem este Lançamento Múltiplo "));
+        scroll.setPreferredSize(new Dimension(820, 260));
+        centro.add(scroll, BorderLayout.CENTER);
+
+        add(centro, BorderLayout.CENTER);
+
+        // Rodapé
+        JPanel rodape = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 10));
+        rodape.setBorder(new EmptyBorder(0, 10, 6, 10));
+
+        btnExcluirLote.setFont(new Font("Dialog", Font.BOLD, 12));
+        btnExcluirLote.setForeground(new Color(145, 20, 20));
+        btnRestaurar.setEnabled(false);
+        btnRestaurar.setFocusable(false);
+        btnVoltar.setFocusable(false);
+
+        rodape.add(btnRestaurar);
+        rodape.add(btnExcluirLote);
+        rodape.add(btnVoltar);
+        add(rodape, BorderLayout.SOUTH);
+
+        pack();
+        int larg = Math.max(getWidth() + 20, 880);
+        int alt = Math.max(getHeight() + 16, 490);
+        setSize(larg, alt);
+        setMinimumSize(new Dimension(760, 440));
+        setLocationRelativeTo(getOwner());
     }
-    //........................................
-    final JFrame f = new JFrame("Test SimpleConfirmDialog");
-    f.addWindowListener(new WindowAdapter() 
-    {
-      public void windowClosing(WindowEvent evt) 
-      {
-        System.exit(0);
-      }
-    });
-    JButton button = new JButton("Press for dialog");
-    f.getContentPane().add(button, BorderLayout.CENTER);
-    final Connection con = null;
 
-    button.addActionListener(new java.awt.event.ActionListener() 
-    {
-       public void actionPerformed(ActionEvent evt) 
-       {
-          ExcluirLancamentoMultiploGui d = new ExcluirLancamentoMultiploGui(f, "Excluir Lancamento Multiplo", "Versao JDialog", 10);  
-       }
-    });
-     f.pack();
-     f.setVisible(true);
-    //.........................................
-
-    //ExcluirLancamentoMultiploGui frame = new ExcluirLancamentoMultiploGui(10);
-    //frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-    //frame.setVisible(true);
-  }
-
-  //==================================================================================
-  class MyOwnFocusTraversalPolicy extends FocusTraversalPolicy 
-  { 
-       public Component getComponentAfter(Container focusCycleRoot, Component aComponent) 
-       {
-         if(
-             aComponent.equals(jtxfSomaDebitos)                  ||
-             aComponent.equals(jtxfSomaCreditos)                 ||
-             aComponent.equals(jtxfCodigoNaoPrimeiraFormula)     ||
-             aComponent.equals(jtxaRoteiro)                      ||
-             aComponent.equals(jtxaArrependimento)               ||
-             aComponent.equals(jbtnExcluir)                      ||
-             aComponent.equals(jbtnArrependimento)               ||
-             aComponent.equals(jbtnVoltar)                       ||
-             aComponent.equals(jscpTabelaDeLancamentos)          ||
-             aComponent.equals(jscrpTabelaAuxiliarDeLancamentos) ||
-             aComponent.equals(jProgressBar1) 
-          )
-        {
-           return ExcluirLancamentoMultiploGui.this;
-        } 
-        return ExcluirLancamentoMultiploGui.this;
-     } 
-
-/* ottto
-  jtxfSomaDebitos
-  jtxfSomaCreditos
-  jtxfCodigoNaoPrimeiraFormula
-
-  jtxaRoteiro
-  jtxaArrependimento
-
-  jbtnExcluir
-  jbtnArrependimento
-  jbtnVoltar
-
-  jscpTabelaDeLancamentos
-  jscrpTabelaAuxiliarDeLancamentos
-
-  jProgressBar1
-
-*/
-
-     public Component getComponentBefore(Container focusCycleRoot, Component aComponent) 
-     {
-         if(
-             aComponent.equals(jtxfSomaDebitos)                  ||
-             aComponent.equals(jtxfSomaCreditos)                 ||
-             aComponent.equals(jtxfCodigoNaoPrimeiraFormula)     ||
-             aComponent.equals(jtxaRoteiro)                      ||
-             aComponent.equals(jtxaArrependimento)               ||
-             aComponent.equals(jbtnExcluir)                      ||
-             aComponent.equals(jbtnArrependimento)               ||
-             aComponent.equals(jbtnVoltar)                       ||
-             aComponent.equals(jscpTabelaDeLancamentos)          ||
-             aComponent.equals(jscrpTabelaAuxiliarDeLancamentos) ||
-             aComponent.equals(jProgressBar1) 
-          )
-        {
-           return ExcluirLancamentoMultiploGui.this;
-        } 
-        return ExcluirLancamentoMultiploGui.this;
-     }
-     public Component getDefaultComponent(Container focusCycleRoot) 
-     {
-       return ExcluirLancamentoMultiploGui.this;
-     } 
-     public Component getLastComponent(Container focusCycleRoot) 
-     {
-       return ExcluirLancamentoMultiploGui.this; 
-     }
-     public Component getFirstComponent(Container focusCycleRoot) 
-     { 
-       return ExcluirLancamentoMultiploGui.this;
-     }
-   }
-
-  //=================================================
-  //=================================================
-
-
-  private class KeyHandler implements KeyListener
-  {
-    public void keyPressed(KeyEvent event)
-    {
-      int keyCode = event.getKeyCode();
-      if(    
-              keyCode == KeyEvent.VK_F2)  {arrependimento();} 
-      else if(keyCode == KeyEvent.VK_F4)  {voltar()        ;}
-      else if(keyCode == KeyEvent.VK_F9)  {try {
-          excluir()       ;
-          } catch (SQLException ex) {
-              Logger.getLogger(ExcluirLancamentoMultiploGui.class.getName()).log(Level.SEVERE, null, ex);
-          }
-}
-      else if(keyCode == KeyEvent.VK_F12) {focalizarCNPF() ;}
+    private void configurarCampoSomenteLeitura(JTextField campo, int colunas, Font fonte) {
+        URelatorioHtml.configurarCampoTexto(campo, colunas, fonte);
+        campo.setEditable(false);
+        campo.setBackground(new Color(238, 242, 247));
     }
-    public void keyReleased(KeyEvent event)
-    {
+
+    private void ajustarLargurasTabela() {
+        int[] larguras = {65, 85, 65, 175, 65, 175, 100, 100, 210};
+        for (int i = 0; i < larguras.length && i < tabelaPartidas.getColumnCount(); i++) {
+            tabelaPartidas.getColumnModel().getColumn(i).setPreferredWidth(larguras[i]);
+        }
     }
-    public void keyTyped(KeyEvent event)
-    {
+
+    private void configurarEventosEAtalhos() {
+        btnExcluirLote.addActionListener(e -> acaoExcluirLote());
+        btnRestaurar.addActionListener(e -> acaoRestaurarBackup());
+        btnVoltar.addActionListener(e -> dispose());
+
+        registrarAtalho(KeyEvent.VK_F4, "voltarF4", this::dispose);
+        registrarAtalho(KeyEvent.VK_ESCAPE, "voltarEsc", this::dispose);
+        registrarAtalho(KeyEvent.VK_F9, "excluirF9", this::acaoExcluirLote);
     }
-  } //Fim class KeyHandler
 
-
-//  jbtnArrependimento  F2
-//  jbtnVoltar          F4 
-//  jbtnExcluir         F9
-
-
-  //-------------------------------------------------------------------
-  //                  F2
-  public void arrependimento()
-  {
-    //JOptionPane.showMessageDialog(null,"Apertou F2" );
-    if(intArrependimento == 0)
-    {
-      intArrependimento = 1;
-      jtxaArrependimento.setForeground(Color.blue);
-      jtxaArrependimento.setText("Aperte o bot�o Arrependimento F2"); 
-    }
-    else
-    { 
-      intArrependimento = 0; 
-      jtxaArrependimento.setForeground(Color.red);
-      jtxaArrependimento.setText(
-      //"\n"                                 +
-      " Em caso de Arrependimento:\n"      +
-      " V� para Importacao->Lancamentos\n" +
-      " e Execute:\n"                      +
-      //"\n"                                 +
-      " 1. VERIFICAR DADOS IMPORTADOS\n"   +
-      //"\n"                                 +
-      " 2. TRANSFERIR\n"                   +
-      //"\n"                                 +
-      " Nota: Isto s� pode ser feito\n"    +
-      " enquanto a Tabela Auxiliar de\n"   +
-      " Lancamentos contiver os dados!\n" );
-    }
-  }
-  //-------------------------------------------------------------------
-  //  jbtnVoltar               F4
-  public void voltar()
-  {
-    dispose();  //System.exit(0);
-  }
-  //----------------------------------------------------------
-  //-------------------------------------------------------------------
-  //  Excluir        F9
-  public void excluir() throws SQLException
-  {
-    double dblDiferenca = 0;
-    int intErro = 0;
-    UCalamGeral calamGeral = new UCalamGeral();
-
-    if(calamGeral.verSeStringSoTemNumeros(jtxfCodigoNaoPrimeiraFormula.getText()) == true)
-    {
-    }
-    else
-    {
-      JOptionPane.showMessageDialog(ExcluirLancamentoMultiploGui.this, "107 O C�digo tem que ser um n�mero inteiro maior do que zero" , "Error", JOptionPane.ERROR_MESSAGE);
-      return;
-    }
-    // ----------- Verificar se soma debito igual soma credito ---------
-    String strSomaDebitos  = "";
-    String strSomaCreditos = ""; 
-
-    strSomaDebitos  = calamGeral.converterVirgulaParaPontoEmValorMonetarioExcluindoPontosSeparadores(jtxfSomaDebitos.getText().trim());
-    strSomaCreditos = calamGeral.converterVirgulaParaPontoEmValorMonetarioExcluindoPontosSeparadores(jtxfSomaCreditos.getText().trim());
-
-    dblDiferenca = Double.parseDouble(strSomaDebitos.trim()) - Double.parseDouble(strSomaCreditos.trim());
-
-    if(dblDiferenca > 0 || dblDiferenca < 0)
-    {
-      JOptionPane.showMessageDialog(ExcluirLancamentoMultiploGui.this, "A soma dos D�bitos " + jtxfSomaDebitos.getText().trim() + "/n� diferente da soma dos Cr�ditos " + jtxfSomaCreditos.getText().trim(), "Erro", JOptionPane.ERROR_MESSAGE);
-      return;
-    }
-    // ----------- Confirmar exclusao ----------------------------------
-    if(JOptionPane.showConfirmDialog(null, //DialogBoxes.this,
-           "Deseja mesmo excluir?",
-            null, //BOX_TITLE,
-            JOptionPane.YES_NO_OPTION) == JOptionPane.NO_OPTION)
-    {
-       return;
-    }
-    //--------------------- Copiar para Lancamaux --------------------
-    ULancamAux lancamaux = new ULancamAux();
-    String strCodigoNPF  = "";
-    strCodigoNPF = Long.toString(lngCodigoNPF).trim(); 
-    intErro = lancamaux.copiarRegistrosDaTabelaDeLancamentosParaTabelaAuxiliar(conn, strCodigoNPF);
-    if(intErro > 0)
-    {
-      JOptionPane.showMessageDialog(ExcluirLancamentoMultiploGui.this, "Erro ao tentar copiar Lan�amento M�ltiplo a ser Excluido/npara a Tabela Auxiliar de Lancamentos\n" + calamGeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);
-      return;
-    }
-    //--------------------- Excluir Lancamento Multiplo --------------
-    ULancamentos lancamentos = new ULancamentos();
-    intErro = lancamentos.excluirUmLancamentoMultiploDeLancamentos(conn, strCodigoNPF);
-    if(intErro > 0)
-    {
-      JOptionPane.showMessageDialog(ExcluirLancamentoMultiploGui.this, "Erro ao tentar copiar Lan�amento M�ltiplo a ser Excluido/npara a Tabela Auxiliar de Lancamentos\n" + calamGeral.textoDeErro(intErro), "Erro", JOptionPane.ERROR_MESSAGE);
-      return;
-    }
-    //--------------------- refrescar tela ----------------------------
-    //....................................................
-    strConsultaSQLAux = "SELECT * from lancamaux";
-    setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-    try
-    {
-      m_dataLancAux.retrieveDataPCLTD(strConsultaSQLAux, conn);
-    }
-    catch(Exception ex)
-    {
-      JOptionPane.showMessageDialog(ExcluirLancamentoMultiploGui.this, "Error retrieving data: \n" + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-    }
-    if(conn == null){JOptionPane.showMessageDialog(null, "*** conn = null ***" , "Error", JOptionPane.ERROR_MESSAGE); return;} 
-    setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-    m_titleAux.setText(m_dataLancAux.getTitle());
-    m_tableAux.tableChanged(new TableModelEvent(m_dataLancAux));
-   //...........................................
-
-
-
-  }
-  //-------------------------------------------------------------------
-  //                     F12
-  public void focalizarCNPF()
-  {
-    //JOptionPane.showMessageDialog(null,"Apertou F12" );
-    jtxfCodigoNaoPrimeiraFormula.requestFocus();
-  }
-  //-------------------------------------------------------------------
-
-
-  //=================================================
-  //=========================================================
-  public void ativarConexaoFirebirdLancamentos() //Connection con)
-  {
-     //int intErro = 0;
-     try
-     {
-       //...............................................
-       if(conn == null)
-       {
-         //...............................................................
-         try 
-         {
-            ConectarFirebird fireBird  = new ConectarFirebird();
-            conn = fireBird.abrirBD();
-            if(conn == null)
-            {
-              System.out.println("1. UParamVar conn igual null");
+    private void registrarAtalho(int keyCode, String nome, Runnable acao) {
+        JComponent root = getRootPane();
+        root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(KeyStroke.getKeyStroke(keyCode, 0), nome);
+        root.getActionMap().put(nome, new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                acao.run();
             }
-            else
-            {
-              System.out.println("2. UParamVar conn NOT igual null");
+        });
+    }
+
+    private void carregarPartidasDoLote() {
+        partidasAtuais.clear();
+        txtCnpf.setText(String.valueOf(cnpf));
+        try {
+            partidasAtuais.addAll(carregarPartidasPorCnpf(cnpf));
+            tableModel.setLinhas(partidasAtuais);
+
+            BigDecimal somaDeb = ZERO;
+            BigDecimal somaCred = ZERO;
+            for (LancamentosDados d : partidasAtuais) {
+                somaDeb = somaDeb.add(d.getValordebito()).setScale(2, RoundingMode.HALF_UP);
+                somaCred = somaCred.add(d.getValorcredito()).setScale(2, RoundingMode.HALF_UP);
             }
-         }
-         catch(Exception ex) 
-         {
-           ex.printStackTrace();
-         }
-         //.............................................
-       } 
-       else
-       {
-         //System.out.println("3. UParamVar conn diferente de null");
-       }  //fim if..else
-       //......................................................
-     }  //Fim Try
-     catch(Exception ex)  //SQLException ex) //
-     {
-       System.out.println("(4) SQL Exception... 6. Erro dos Bravos -- UParamVar");
-       ex.printStackTrace();
-     }
-     //--------------------------------------------------------
 
-  } //Fim ativarConexaoFirebird
-  //==================================================================
+            txtQtdPartidas.setText(String.valueOf(partidasAtuais.size()));
+            txtDataLote.setText(partidasAtuais.isEmpty() ? "" : partidasAtuais.get(0).getDatalancam());
+            txtSomaDebitos.setText(URelatorioHtml.formatarMoeda(somaDeb));
+            txtSomaCreditos.setText(URelatorioHtml.formatarMoeda(somaCred));
 
+            boolean temPartidas = !partidasAtuais.isEmpty();
+            btnExcluirLote.setEnabled(temPartidas);
+            if (temPartidas) {
+                lblStatusBackup.setText(
+                        "Pronto: ao confirmar, " + partidasAtuais.size()
+                        + " registro(s) serão salvos em Lancamaux antes da exclusão.");
+            } else if (exclusaoExecutada) {
+                lblStatusBackup.setText(
+                        "Lote excluído de lancamentos. Backup disponível em Lancamaux (use 'Desfazer / Restaurar' se necessário).");
+            } else {
+                lblStatusBackup.setText("Nenhuma partida encontrada em lancamentos para o CNPF " + cnpf + ".");
+            }
+        } catch (SQLException ex) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Erro ao carregar partidas do Lançamento Múltiplo:\n" + ex.getMessage(),
+                    "Erro de Leitura",
+                    JOptionPane.ERROR_MESSAGE
+            );
+            btnExcluirLote.setEnabled(false);
+        }
+    }
 
+    private void acaoExcluirLote() {
+        if (!btnExcluirLote.isEnabled() || partidasAtuais.isEmpty()) {
+            return;
+        }
 
+        String msgConfirm = "CONFIRMAÇÃO DE EXCLUSÃO DE LANÇAMENTO MÚLTIPLO\n\n"
+                + "CNPF: " + cnpf + "\n"
+                + "Data: " + txtDataLote.getText() + " (" + ValidadorData.formatarParaExibicao(txtDataLote.getText()) + ")\n"
+                + "Quantidade de partidas: " + partidasAtuais.size() + "\n"
+                + "Soma Débitos:  R$ " + txtSomaDebitos.getText() + "\n"
+                + "Soma Créditos: R$ " + txtSomaCreditos.getText() + "\n\n"
+                + "Backup automático: todos os registros deste lote serão copiados para a tabela Lancamaux\n"
+                + "antes de serem excluídos da tabela lancamentos (o conteúdo anterior de Lancamaux será substituído).\n\n"
+                + "Deseja realmente excluir todas as partidas deste Lançamento Múltiplo?";
+
+        int opcao = JOptionPane.showConfirmDialog(
+                this,
+                msgConfirm,
+                "Confirmar Exclusão em Lote",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.WARNING_MESSAGE
+        );
+        if (opcao != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        try {
+            ResultadoExclusao res = excluirComBackupEmLancamAux(cnpf);
+            exclusaoExecutada = true;
+            btnRestaurar.setEnabled(true);
+            carregarPartidasDoLote();
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Lançamento Múltiplo CNPF " + res.cnpf() + " excluído com sucesso!\n\n"
+                    + "• Registros copiados para backup (Lancamaux): " + res.quantidadeBackupLancamAux() + "\n"
+                    + "• Registros excluídos de lancamentos: " + res.quantidadeExcluidosLancamentos() + "\n"
+                    + "• Total Débitos / Créditos: R$ " + URelatorioHtml.formatarMoeda(res.somaDebitos())
+                    + " / R$ " + URelatorioHtml.formatarMoeda(res.somaCreditos()),
+                    "Exclusão Concluída",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+        } catch (IllegalStateException | SQLException ex) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Erro ao excluir Lançamento Múltiplo (transação revertida):\n" + ex.getMessage(),
+                    "Erro na Exclusão",
+                    JOptionPane.ERROR_MESSAGE
+            );
+        }
+    }
+
+    private void acaoRestaurarBackup() {
+        int opcao = JOptionPane.showConfirmDialog(
+                this,
+                "Deseja restaurar os registros do CNPF " + cnpf + " a partir do backup em Lancamaux de volta para lancamentos?",
+                "Confirmar Restauração",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.QUESTION_MESSAGE
+        );
+        if (opcao != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        try {
+            int restaurados = restaurarBackupDeLancamAux(cnpf);
+            exclusaoExecutada = false;
+            btnRestaurar.setEnabled(false);
+            carregarPartidasDoLote();
+            JOptionPane.showMessageDialog(
+                    this,
+                    restaurados + " partida(s) restaurada(s) com sucesso em lancamentos!",
+                    "Restauração Concluída",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+        } catch (IllegalStateException | SQLException ex) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Não foi possível restaurar o backup de Lancamaux:\n" + ex.getMessage(),
+                    "Erro na Restauração",
+                    JOptionPane.ERROR_MESSAGE
+            );
+        }
+    }
+
+    // ==================== Operações Transacionais H2 (SelectApp + PreparedStatement) ====================
+
+    public static List<LancamentosDados> carregarPartidasPorCnpf(long cnpf) throws SQLException {
+        List<LancamentosDados> lista = new ArrayList<>();
+        String sql = """
+                SELECT clave, datalancam, debitoreduzido, debitolongo, creditoreduzido, creditolongo,
+                       valordebito, valorcredito, codigohistorico, complemento, naoprimeiraformula,
+                       nomecontadebito, nomecontacredito, textocodigohistorio, valorpartida
+                FROM lancamentos
+                WHERE naoprimeiraformula = ?
+                ORDER BY clave
+                """;
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                throw new SQLException("Não foi possível conectar ao banco H2.");
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setLong(1, cnpf);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        lista.add(new LancamentosDados(
+                                rs.getLong("clave"),
+                                URelatorioHtml.limpar(rs.getString("datalancam")),
+                                rs.getInt("debitoreduzido"),
+                                URelatorioHtml.limpar(rs.getString("debitolongo")),
+                                rs.getInt("creditoreduzido"),
+                                URelatorioHtml.limpar(rs.getString("creditolongo")),
+                                URelatorioHtml.normalizarValor(rs.getBigDecimal("valordebito")),
+                                URelatorioHtml.normalizarValor(rs.getBigDecimal("valorcredito")),
+                                rs.getInt("codigohistorico"),
+                                URelatorioHtml.limpar(rs.getString("complemento")),
+                                rs.getLong("naoprimeiraformula"),
+                                URelatorioHtml.limpar(rs.getString("nomecontadebito")),
+                                URelatorioHtml.limpar(rs.getString("nomecontacredito")),
+                                URelatorioHtml.limpar(rs.getString("textocodigohistorio")),
+                                URelatorioHtml.limpar(rs.getString("valorpartida"))
+                        ));
+                    }
+                }
+            }
+        }
+        return lista;
+    }
+
+    /**
+     * Copia todas as partidas do CNPF para Lancamaux (backup obrigatório) e exclui de lancamentos
+     * dentro de uma única transação atômica H2.
+     */
+    public static ResultadoExclusao excluirComBackupEmLancamAux(long cnpf) throws SQLException {
+        if (cnpf <= 0L) {
+            throw new IllegalArgumentException("Código CNPF inválido para exclusão em lote: " + cnpf);
+        }
+
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                throw new SQLException("Não foi possível conectar ao banco H2.");
+            }
+            boolean autoCommitAnterior = conn.getAutoCommit();
+            conn.setAutoCommit(false);
+            try {
+                BigDecimal somaDeb = ZERO;
+                BigDecimal somaCred = ZERO;
+                int qtdExistente = 0;
+
+                String sqlSoma = """
+                        SELECT COUNT(*), COALESCE(SUM(valordebito), 0), COALESCE(SUM(valorcredito), 0)
+                        FROM lancamentos
+                        WHERE naoprimeiraformula = ?
+                        """;
+                try (PreparedStatement ps = conn.prepareStatement(sqlSoma)) {
+                    ps.setLong(1, cnpf);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (rs.next()) {
+                            qtdExistente = rs.getInt(1);
+                            somaDeb = URelatorioHtml.normalizarValor(rs.getBigDecimal(2));
+                            somaCred = URelatorioHtml.normalizarValor(rs.getBigDecimal(3));
+                        }
+                    }
+                }
+
+                if (qtdExistente == 0) {
+                    throw new IllegalStateException(
+                            "Nenhum registro encontrado em lancamentos para o CNPF " + cnpf + ".");
+                }
+
+                // 1. Limpa Lancamaux para receber o backup limpo deste lote
+                try (PreparedStatement psLimpar = conn.prepareStatement("DELETE FROM Lancamaux")) {
+                    psLimpar.executeUpdate();
+                }
+
+                // 2. Copia todas as partidas do lote para Lancamaux (backup obrigatório)
+                String sqlBackup = """
+                        INSERT INTO Lancamaux (
+                            clave, datalancam, debitoreduzido, debitolongo, creditoreduzido, creditolongo,
+                            valordebito, valorcredito, codigohistorico, complemento, naoprimeiraformula,
+                            nomecontadebito, nomecontacredito, textocodigohistorio, valorpartida
+                        )
+                        SELECT clave, datalancam, debitoreduzido, debitolongo, creditoreduzido, creditolongo,
+                               valordebito, valorcredito, codigohistorico, complemento, naoprimeiraformula,
+                               nomecontadebito, nomecontacredito, textocodigohistorio, valorpartida
+                        FROM lancamentos
+                        WHERE naoprimeiraformula = ?
+                        ORDER BY clave
+                        """;
+                int qtdBackup;
+                try (PreparedStatement psBackup = conn.prepareStatement(sqlBackup)) {
+                    psBackup.setLong(1, cnpf);
+                    qtdBackup = psBackup.executeUpdate();
+                }
+
+                if (qtdBackup != qtdExistente) {
+                    throw new SQLException("Falha de integridade no backup em Lancamaux ("
+                            + qtdBackup + " copiados de " + qtdExistente + ").");
+                }
+
+                // 3. Exclui o lote completo da tabela lancamentos
+                int qtdExcluidos;
+                try (PreparedStatement psDel = conn.prepareStatement(
+                        "DELETE FROM lancamentos WHERE naoprimeiraformula = ?")) {
+                    psDel.setLong(1, cnpf);
+                    qtdExcluidos = psDel.executeUpdate();
+                }
+
+                conn.commit();
+                return new ResultadoExclusao(cnpf, qtdBackup, qtdExcluidos, somaDeb, somaCred);
+            } catch (SQLException | RuntimeException ex) {
+                try {
+                    conn.rollback();
+                } catch (SQLException ignored) {
+                    // mantém exceção principal
+                }
+                throw ex;
+            } finally {
+                try {
+                    conn.setAutoCommit(autoCommitAnterior);
+                } catch (SQLException ignored) {
+                    // conexão será fechada
+                }
+            }
+        }
+    }
+
+    /**
+     * Restaura para lancamentos o backup gravado em Lancamaux para o CNPF informado.
+     */
+    public static int restaurarBackupDeLancamAux(long cnpf) throws SQLException {
+        try (Connection conn = SelectApp.connect()) {
+            if (conn == null) {
+                throw new SQLException("Não foi possível conectar ao banco H2.");
+            }
+            boolean autoCommitAnterior = conn.getAutoCommit();
+            conn.setAutoCommit(false);
+            try {
+                int qtdAux = 0;
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT COUNT(*) FROM Lancamaux WHERE naoprimeiraformula = ?")) {
+                    ps.setLong(1, cnpf);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (rs.next()) {
+                            qtdAux = rs.getInt(1);
+                        }
+                    }
+                }
+                if (qtdAux == 0) {
+                    throw new IllegalStateException("Não há backup em Lancamaux para o CNPF " + cnpf + ".");
+                }
+
+                String sqlRestaurar = """
+                        INSERT INTO lancamentos (
+                            clave, datalancam, debitoreduzido, debitolongo, creditoreduzido, creditolongo,
+                            valordebito, valorcredito, codigohistorico, complemento, naoprimeiraformula,
+                            nomecontadebito, nomecontacredito, textocodigohistorio, valorpartida
+                        )
+                        SELECT clave, datalancam, debitoreduzido, debitolongo, creditoreduzido, creditolongo,
+                               valordebito, valorcredito, codigohistorico, complemento, naoprimeiraformula,
+                               nomecontadebito, nomecontacredito, textocodigohistorio, valorpartida
+                        FROM Lancamaux
+                        WHERE naoprimeiraformula = ?
+                        ORDER BY clave
+                        """;
+                int inseridos;
+                try (PreparedStatement psIns = conn.prepareStatement(sqlRestaurar)) {
+                    psIns.setLong(1, cnpf);
+                    inseridos = psIns.executeUpdate();
+                }
+
+                try (PreparedStatement psLimpar = conn.prepareStatement(
+                        "DELETE FROM Lancamaux WHERE naoprimeiraformula = ?")) {
+                    psLimpar.setLong(1, cnpf);
+                    psLimpar.executeUpdate();
+                }
+
+                conn.commit();
+                return inseridos;
+            } catch (SQLException | RuntimeException ex) {
+                try {
+                    conn.rollback();
+                } catch (SQLException ignored) {
+                    // mantém exceção principal
+                }
+                throw ex;
+            } finally {
+                try {
+                    conn.setAutoCommit(autoCommitAnterior);
+                } catch (SQLException ignored) {
+                    // conexão será fechada
+                }
+            }
+        }
+    }
+
+    // ==================== TableModel Somente Leitura ====================
+
+    private static final class PartidasTableModel extends AbstractTableModel {
+
+        private static final String[] COLUNAS = {
+                "Clave", "Data", "Cód. Déb.", "Conta Débito",
+                "Cód. Créd.", "Conta Crédito", "Débito", "Crédito", "Histórico / Complemento"
+        };
+
+        private List<LancamentosDados> linhas = List.of();
+
+        public void setLinhas(List<LancamentosDados> novas) {
+            this.linhas = new ArrayList<>(novas);
+            fireTableDataChanged();
+        }
+
+        @Override
+        public int getRowCount() {
+            return linhas.size();
+        }
+
+        @Override
+        public int getColumnCount() {
+            return COLUNAS.length;
+        }
+
+        @Override
+        public String getColumnName(int column) {
+            return COLUNAS[column];
+        }
+
+        @Override
+        public Object getValueAt(int rowIndex, int columnIndex) {
+            LancamentosDados d = linhas.get(rowIndex);
+            return switch (columnIndex) {
+                case 0 -> d.getClave();
+                case 1 -> d.getDatalancam();
+                case 2 -> d.getDebitoreduzido() > 0 ? d.getDebitoreduzido() : "";
+                case 3 -> d.getDebitoreduzido() > 0 ? d.getNomecontadebito() : "";
+                case 4 -> d.getCreditoreduzido() > 0 ? d.getCreditoreduzido() : "";
+                case 5 -> d.getCreditoreduzido() > 0 ? d.getNomecontacredito() : "";
+                case 6 -> URelatorioHtml.formatarMoedaOuVazio(d.getValordebito());
+                case 7 -> URelatorioHtml.formatarMoedaOuVazio(d.getValorcredito());
+                case 8 -> d.getTextocodigohistorio()
+                        + (d.getComplemento().isEmpty() ? "" : " — " + d.getComplemento());
+                default -> "";
+            };
+        }
+    }
 }
