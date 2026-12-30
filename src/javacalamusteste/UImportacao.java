@@ -361,7 +361,6 @@ public class UImportacao {
                         "Máscara inválida em Parâmetros Variáveis: " + erroMascara, List.of());
             }
 
-            String[] gruposMascara = mascara.split("\\.", -1);
             List<LinhaPlanoContas> registros = new ArrayList<>();
             List<String> erros = new ArrayList<>();
             Set<Integer> codigosReduzidosVistos = new HashSet<>();
@@ -409,11 +408,15 @@ public class UImportacao {
                         erros.add("Linha " + numLinha + " (Cód. " + codRed + "): Nome da Conta excede 40 caracteres.");
                     }
 
-                    // Validação estrita contra a máscara vigente
-                    List<String> errosMascaraLinha = validarCodigoContraMascaraEstrita(
-                            codClassif, tipo, mascara, gruposMascara);
-                    for (String em : errosMascaraLinha) {
-                        erros.add("Linha " + numLinha + " (Cód. " + codRed + " / '" + codClassif + "'): " + em);
+                    // Validação estrita contra a máscara vigente (método centralizado em UPlanoContas)
+                    String tipoParaValidacao = ("R".equals(tipo) || "S".equals(tipo) || "A".equals(tipo))
+                            ? tipo : null;
+                    if (!UPlanoContas.validarCodigoComMascara(codClassif, mascara, tipoParaValidacao)) {
+                        List<String> errosMascaraLinha = UPlanoContas.obterErrosCodigoComMascara(
+                                codClassif, mascara, tipoParaValidacao);
+                        for (String em : errosMascaraLinha) {
+                            erros.add("Linha " + numLinha + " (Cód. " + codRed + " / '" + codClassif + "'): " + em);
+                        }
                     }
 
                     if (!codClassif.isEmpty() && !classificacoesVistas.add(codClassif)) {
@@ -514,63 +517,12 @@ public class UImportacao {
     }
 
     /**
-     * Valida estritamente um código de classificação contábil contra a máscara configurada.
-     * Exemplo: máscara "9.99.99.999" -> "1.03.07.127" válido; "1.024.33.112" inválido.
+     * Valida estritamente um código de classificação contábil contra a máscara configurada,
+     * delegando para o método centralizado em {@link UPlanoContas}.
      */
     public static List<String> validarCodigoContraMascaraEstrita(
             String codClassif, String tipoNormalizado, String mascara, String[] gruposMascara) {
-        List<String> erros = new ArrayList<>();
-        String cod = limpar(codClassif);
-
-        if (cod.isEmpty()) {
-            erros.add("Código de Classificação está em branco.");
-            return erros;
-        }
-        if (cod.length() > 20) {
-            erros.add("Código de Classificação excede 20 caracteres.");
-            return erros;
-        }
-        if (cod.startsWith(".") || cod.endsWith(".") || cod.contains("..")) {
-            erros.add("Código de Classificação não pode começar/terminar com '.' nem conter '..'.");
-            return erros;
-        }
-        if (!cod.matches("[0-9.]+")) {
-            erros.add("Código de Classificação deve conter apenas dígitos (0-9) e pontos ('.').");
-            return erros;
-        }
-
-        String[] gruposCod = cod.split("\\.", -1);
-        if (gruposCod.length > gruposMascara.length) {
-            erros.add("Possui " + gruposCod.length + " níveis, mas a máscara '" + mascara
-                    + "' possui apenas " + gruposMascara.length + ".");
-            return erros;
-        }
-
-        if (!gruposCod[0].matches("[1-9]")) {
-            erros.add("O 1º nível (Raiz) deve ser um único dígito de 1 a 9 (encontrado '" + gruposCod[0] + "').");
-        }
-
-        for (int i = 0; i < gruposCod.length; i++) {
-            if (gruposCod[i].length() != gruposMascara[i].length()) {
-                erros.add("Grupo " + (i + 1) + " ('" + gruposCod[i] + "') tem " + gruposCod[i].length()
-                        + " dígito(s), mas a máscara '" + mascara + "' exige exatamente "
-                        + gruposMascara[i].length() + " dígito(s).");
-            }
-        }
-
-        if (erros.isEmpty()) {
-            if ("R".equals(tipoNormalizado) && gruposCod.length != 1) {
-                erros.add("Conta Raiz (R) deve possuir apenas 1 nível (sem pontos).");
-            } else if ("S".equals(tipoNormalizado)
-                    && (gruposCod.length < 2 || gruposCod.length >= gruposMascara.length)) {
-                erros.add("Conta Sintética (S) deve ocupar nível intermediário da máscara '" + mascara
-                        + "' (entre 2 e " + (gruposMascara.length - 1) + " níveis).");
-            } else if ("A".equals(tipoNormalizado) && gruposCod.length != gruposMascara.length) {
-                erros.add("Conta Analítica (A) deve preencher todos os " + gruposMascara.length
-                        + " níveis da máscara '" + mascara + "'.");
-            }
-        }
-        return erros;
+        return UPlanoContas.obterErrosCodigoComMascara(codClassif, mascara, tipoNormalizado);
     }
 
     // ==================== 4. Importar Históricos ====================

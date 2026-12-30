@@ -22,9 +22,10 @@ public class UParamVar {
     // ==================== Validações de Negócio ====================
 
     /**
-     * Valida a máscara contábil segundo as regras oficiais do Calamus 2:
-     * obrigatória, até 20 caracteres, composta apenas por dígitos (0-9) e ponto (.),
-     * sem ponto no início ou no fim e sem dois pontos consecutivos (..).
+     * Valida a máscara contábil segundo o padrão de níveis separados por ponto:
+     * obrigatória, até 20 caracteres, composta por 'X' (case-insensitive) e ponto (.),
+     * sem ponto no início ou no fim, sem dois pontos consecutivos (..) e com 1º nível igual a 'X'.
+     * Exemplo: "X.XX.XX.XXX".
      *
      * @return mensagem de erro em português, ou null se válida
      */
@@ -45,8 +46,12 @@ public class UParamVar {
         if (m.contains("..")) {
             return "A máscara não pode conter dois pontos consecutivos (..).";
         }
-        if (!m.matches("[0-9.]+")) {
-            return "A máscara deve conter apenas dígitos (0-9) e pontos (.), ex.: 9.99.99.999.";
+        if (!m.matches("[Xx.]+")) {
+            return "A máscara deve conter apenas 'X' (ou 'x') e pontos (.), ex.: X.XX.XX.XXX.";
+        }
+        String[] niveis = m.split("\\.", -1);
+        if (!"X".equalsIgnoreCase(niveis[0])) {
+            return "O primeiro nível (Raiz) da máscara deve ser exatamente 'X' (ex.: X.XX.XX.XXX).";
         }
         return null;
     }
@@ -407,54 +412,14 @@ public class UParamVar {
         if (erroBasico > 0) {
             return erroBasico;
         }
-        if (cod.length() > masc.length()) {
-            return 12;
-        }
         if (!cod.matches("[0-9.]+")) {
             return 7;
         }
-
-        // Verifica alinhamento dos pontos em todas as posições do código
-        for (int i = 0; i < cod.length(); i++) {
-            boolean pontoCod = cod.charAt(i) == '.';
-            boolean pontoMasc = masc.charAt(i) == '.';
-            if (pontoCod != pontoMasc) {
-                return 12;
-            }
-        }
-
-        // Se o código é mais curto que a máscara, o próximo caractere na máscara precisa ser '.'
-        // (garante que o último grupo informado está completo no grau correspondente)
-        if (cod.length() < masc.length() && masc.charAt(cod.length()) != '.') {
-            return 12;
-        }
-
-        return 0;
+        return UPlanoContas.validarCodigoComMascara(cod, masc) ? 0 : 12;
     }
 
     public int batimentoParcialContraMascara(String strCodClassif, String strMascara) {
-        String cod = limpar(strCodClassif);
-        String masc = limpar(strMascara);
-
-        int erroBasico = verificacaoBasicaDaMascara(cod);
-        if (erroBasico > 0) {
-            return erroBasico;
-        }
-        if (cod.length() > masc.length()) {
-            return 12;
-        }
-        if (!cod.matches("[0-9.]+")) {
-            return 7;
-        }
-
-        for (int i = 0; i < cod.length(); i++) {
-            boolean pontoCod = cod.charAt(i) == '.';
-            boolean pontoMasc = masc.charAt(i) == '.';
-            if (pontoCod != pontoMasc) {
-                return 12;
-            }
-        }
-        return 0;
+        return batimentoContraMascara(strCodClassif, strMascara);
     }
 
     public int confereMascara(String strCodClassif) {

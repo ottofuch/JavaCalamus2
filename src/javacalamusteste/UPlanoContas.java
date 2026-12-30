@@ -126,6 +126,122 @@ public class UPlanoContas {
     }
 
     /**
+     * Valida um código contábil (de classificação) contra a máscara do Plano de Contas,
+     * comparando nível a nível conforme o tipo da conta (R, S ou A).
+     *
+     * Regras:
+     * 1. Separa código e máscara pelos pontos literais usando split("\\.", -1).
+     * 2. O código não pode ter mais níveis que a máscara (codigoSplit.length <= mascaraSplit.length).
+     * 3. Se tipoConta for "R" (Raiz), exige codigoSplit.length == 1.
+     * 4. Se tipoConta for "A" (Analítica), exige codigoSplit.length == mascaraSplit.length.
+     *    Se tipoConta for "S" (ou legado "T", Sintética), exige nível intermediário.
+     * 5. Nível 0: mascaraSplit[0] deve ser "X" (case-insensitive) e codigoSplit[0] deve casar com [1-9].
+     * 6. Níveis 1+: codigoSplit[i] deve conter apenas dígitos [0-9]+ com a mesma quantidade
+     *    de dígitos que a quantidade de "X" (case-insensitive) em mascaraSplit[i].
+     *
+     * @param codigo    código contábil de classificação (ex.: "1", "1.01", "1.01.01", "1.01.01.025")
+     * @param mascara   máscara configurada em parametrosvariaveis (ex.: "X.XX.XX.XXX")
+     * @param tipoConta tipo da conta ("R", "S", "T" ou "A"), ou null/vazio para validar qualquer nível
+     * @return true se o código é válido perante a máscara e o tipo informados
+     */
+    public static boolean validarCodigoComMascara(String codigo, String mascara, String tipoConta) {
+        return obterErrosCodigoComMascara(codigo, mascara, tipoConta).isEmpty();
+    }
+
+    /**
+     * Sobrecarga sem tipoConta: valida o código contábil nível a nível contra o prefixo
+     * correspondente da máscara (válido para contas R, S ou A).
+     */
+    public static boolean validarCodigoComMascara(String codigo, String mascara) {
+        return validarCodigoComMascara(codigo, mascara, null);
+    }
+
+    /**
+     * Valida o código contábil contra a máscara nível a nível e retorna a lista detalhada
+     * de erros (lista vazia indica código válido).
+     */
+    public static List<String> obterErrosCodigoComMascara(
+            String codigo, String mascara, String tipoConta) {
+        List<String> erros = new ArrayList<>();
+
+        String cod = limpar(codigo);
+        String masc = limpar(mascara);
+
+        if (masc.isEmpty()) {
+            erros.add("Máscara do Plano de Contas não informada.");
+            return erros;
+        }
+        if (cod.isEmpty()) {
+            erros.add("Código de Classificação é obrigatório.");
+            return erros;
+        }
+        if (cod.length() > 20) {
+            erros.add("Código de Classificação deve ter no máximo 20 caracteres.");
+            return erros;
+        }
+
+        String[] mascaraSplit = masc.split("\\.", -1);
+        String[] codigoSplit = cod.split("\\.", -1);
+
+        // Valida a estrutura da máscara (nível 0 = "X" case-insensitive; níveis 1+ = [Xx]+)
+        if (!"X".equalsIgnoreCase(mascaraSplit[0])) {
+            erros.add("Máscara inválida ('" + masc + "'): o 1º nível deve ser exatamente 'X'.");
+            return erros;
+        }
+        for (int i = 1; i < mascaraSplit.length; i++) {
+            if (!mascaraSplit[i].matches("[Xx]+")) {
+                erros.add("Máscara inválida ('" + masc + "'): o nível " + (i + 1)
+                        + " ('" + mascaraSplit[i] + "') deve conter apenas caracteres 'X'.");
+                return erros;
+            }
+        }
+
+        // Regra 2: o código não pode ter mais níveis que a máscara
+        if (codigoSplit.length > mascaraSplit.length) {
+            erros.add("Código de Classificação possui " + codigoSplit.length
+                    + " níveis, mas a máscara '" + masc + "' possui apenas " + mascaraSplit.length + ".");
+            return erros;
+        }
+
+        // Regras 3 e 4: quantidade de níveis exigida conforme tipo da conta
+        String tipoNorm = (tipoConta == null) ? "" : PlanoContasDados.normalizarTipoConta(tipoConta);
+        if ("R".equals(tipoNorm) && codigoSplit.length != 1) {
+            erros.add("Conta Raiz (R) deve possuir exatamente 1 nível (sem pontos).");
+        } else if ("A".equals(tipoNorm) && codigoSplit.length != mascaraSplit.length) {
+            erros.add("Conta Analítica (A) deve preencher todos os " + mascaraSplit.length
+                    + " níveis da máscara '" + masc + "'.");
+        } else if ("S".equals(tipoNorm)) {
+            if (mascaraSplit.length <= 2) {
+                erros.add("A máscara '" + masc + "' não possui níveis intermediários para Conta Sintética (S).");
+            } else if (codigoSplit.length < 2 || codigoSplit.length >= mascaraSplit.length) {
+                erros.add("Conta Sintética (S) deve ocupar nível intermediário da máscara '" + masc
+                        + "' (entre 2 e " + (mascaraSplit.length - 1) + " níveis).");
+            }
+        }
+
+        // Regra 5: nível 0 deve ser exatamente 1 dígito numérico de 1 a 9 ([1-9])
+        if (!codigoSplit[0].matches("[1-9]")) {
+            erros.add("O 1º nível (Raiz) deve ser exatamente 1 dígito numérico de 1 a 9 (encontrado '"
+                    + codigoSplit[0] + "').");
+        }
+
+        // Regra 6: níveis 1 em diante devem ter apenas dígitos [0-9]+ com a mesma quantidade de 'X'
+        for (int i = 1; i < codigoSplit.length; i++) {
+            int qtdEsperada = mascaraSplit[i].length();
+            if (!codigoSplit[i].matches("[0-9]+")) {
+                erros.add("Nível " + (i + 1) + " ('" + codigoSplit[i]
+                        + "') deve conter apenas dígitos numéricos de 0 a 9.");
+            } else if (codigoSplit[i].length() != qtdEsperada) {
+                erros.add("Nível " + (i + 1) + " ('" + codigoSplit[i] + "') tem " + codigoSplit[i].length()
+                        + " dígito(s), mas a máscara '" + masc + "' exige exatamente "
+                        + qtdEsperada + " dígito(s).");
+            }
+        }
+
+        return erros;
+    }
+
+    /**
      * Valida integralmente os dados de uma conta do Plano de Contas antes de gravar:
      * - Tipo de conta apenas R (Raiz), S (Sintética) ou A (Analítica)
      * - Conformidade estrutural exata com a máscara em parametrosvariaveis
@@ -172,66 +288,10 @@ public class UPlanoContas {
             return erros;
         }
 
-        boolean estruturaOk = true;
-        if (cod.isEmpty()) {
-            erros.add("Código de Classificação é obrigatório.");
-            estruturaOk = false;
-        } else if (cod.length() > 20) {
-            erros.add("Código de Classificação deve ter no máximo 20 caracteres.");
-            estruturaOk = false;
-        } else if (cod.startsWith(".") || cod.endsWith(".") || cod.contains("..")) {
-            erros.add("Código de Classificação não pode começar/terminar com '.' nem conter '..'.");
-            estruturaOk = false;
-        } else if (!cod.matches("[0-9.]+")) {
-            erros.add("Código de Classificação deve conter apenas dígitos (0-9) e separador '.'.");
-            estruturaOk = false;
-        }
-
-        if (estruturaOk) {
-            String[] gruposMascara = mascara.split("\\.", -1);
-            String[] gruposCod = cod.split("\\.", -1);
-
-            if (gruposCod.length > gruposMascara.length) {
-                erros.add("Código de Classificação possui mais níveis (" + gruposCod.length
-                        + ") do que a máscara vigente (" + mascara + ").");
-                estruturaOk = false;
-            } else {
-                // Valida primeiro grupo (raiz de 1 dígito: 1 a 9)
-                if (!gruposCod[0].matches("[1-9]")) {
-                    erros.add("O primeiro nível (Raiz) deve ser um único dígito de 1 a 9.");
-                    estruturaOk = false;
-                }
-                // Valida tamanho de cada grupo contra a máscara
-                for (int i = 0; i < gruposCod.length; i++) {
-                    if (gruposCod[i].length() != gruposMascara[i].length()) {
-                        erros.add("Grupo " + (i + 1) + " ('" + gruposCod[i] + "') não corresponde ao tamanho "
-                                + "esperado pela máscara '" + mascara + "' (" + gruposMascara[i].length() + " dígito(s)).");
-                        estruturaOk = false;
-                    }
-                }
-            }
-
-            // Valida coerência entre Tipo de Conta (R / S / A) e nível hierárquico na máscara
-            if (estruturaOk && tipoValido) {
-                if ("R".equals(tipo)) {
-                    if (gruposCod.length != 1) {
-                        erros.add("Conta Raiz (R) deve ter apenas 1 dígito (1 a 9), sem pontos.");
-                        estruturaOk = false;
-                    }
-                } else if ("S".equals(tipo)) {
-                    if (gruposCod.length < 2 || gruposCod.length >= gruposMascara.length) {
-                        erros.add("Conta Sintética (S) deve ocupar nível intermediário da máscara '"
-                                + mascara + "' (entre 2 e " + (gruposMascara.length - 1) + " grupos).");
-                        estruturaOk = false;
-                    }
-                } else if ("A".equals(tipo)) {
-                    if (gruposCod.length != gruposMascara.length) {
-                        erros.add("Conta Analítica (A) deve preencher todos os " + gruposMascara.length
-                                + " níveis da máscara '" + mascara + "' (ex.: último nível analítico).");
-                        estruturaOk = false;
-                    }
-                }
-            }
+        List<String> errosMascara = obterErrosCodigoComMascara(cod, mascara, tipoValido ? tipo : null);
+        boolean estruturaOk = errosMascara.isEmpty();
+        if (!estruturaOk) {
+            erros.addAll(errosMascara);
         }
 
         // Unicidade e Integridade Hierárquica no H2

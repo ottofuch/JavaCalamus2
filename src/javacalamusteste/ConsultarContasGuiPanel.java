@@ -18,6 +18,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
+import java.util.List;
 import java.util.Locale;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -544,11 +545,14 @@ public class ConsultarContasGuiPanel extends JPanel {
         PlanoContasDados conta;
         if (entradaConta.contains(".")) {
             String mascara = uParamVar.obterMascara();
-            int errMasc = uParamVar.batimentoContraMascara(entradaConta, mascara);
-            if (errMasc > 0) {
+            if (!UPlanoContas.validarCodigoComMascara(entradaConta, mascara)) {
+                List<String> errosMasc = UPlanoContas.obterErrosCodigoComMascara(entradaConta, mascara, null);
+                String msgErro = errosMasc.isEmpty()
+                        ? uParamVar.textoDeErro(12)
+                        : String.join("\n", errosMasc);
                 JOptionPane.showMessageDialog(
                         this,
-                        uParamVar.textoDeErro(errMasc),
+                        msgErro,
                         "Código Contábil Inválido",
                         JOptionPane.ERROR_MESSAGE);
                 focalizarContaAconsultar();
