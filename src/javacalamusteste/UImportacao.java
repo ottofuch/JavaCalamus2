@@ -903,24 +903,24 @@ public class UImportacao {
                     somaCredLote.merge(npf, vCred, BigDecimal::add);
                 }
 
-                // 4. Validação da Conta de Débito (quando informada)
-                if (debRed > 0 || !limpar(d.getDebitolongo()).isEmpty()) {
+                // 4. Validação da Conta de Débito (código reduzido 0 indica lado não utilizado em partida múltipla)
+                if (debRed != 0) {
                     validarContaNoPlano(
                             erros, prefixo, "Débito", debRed, d.getDebitolongo(), d.getNomecontadebito(), mapaContas);
                 }
 
-                // 5. Validação da Conta de Crédito (quando informada)
-                if (credRed > 0 || !limpar(d.getCreditolongo()).isEmpty()) {
+                // 5. Validação da Conta de Crédito (código reduzido 0 indica lado não utilizado em partida múltipla)
+                if (credRed != 0) {
                     validarContaNoPlano(
                             erros, prefixo, "Crédito", credRed, d.getCreditolongo(), d.getNomecontacredito(), mapaContas);
                 }
 
-                // 6. Validação do Histórico (código e texto)
+                // 6. Validação do Histórico (código 0 indica ausência de histórico padronizado; valida apenas codHist != 0)
                 int codHist = d.getCodigohistorico();
-                String textoHistLanc = limpar(d.getTextocodigohistorio());
-                if (codHist <= 0) {
+                if (codHist < 0) {
                     erros.add(prefixo + "Código do Histórico inválido (" + codHist + ").");
-                } else {
+                } else if (codHist > 0) {
+                    String textoHistLanc = limpar(d.getTextocodigohistorio());
                     String textoHistBanco = mapaHistoricos.get(codHist);
                     if (textoHistBanco == null) {
                         erros.add(prefixo + "Código do Histórico " + codHist + " não existe na tabela historicos.");
