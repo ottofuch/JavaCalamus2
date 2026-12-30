@@ -37,8 +37,22 @@ public class UPlanoContas {
     private double dblMovCred;
     private double dblSaldFinDeb;
     private double dblSaldFinCred;
+    private String ultimoErroTecnico = "";
 
     public UPlanoContas() {
+    }
+
+    public String getUltimoErroTecnico() {
+        return ultimoErroTecnico;
+    }
+
+    public String textoDeErro(int intCodErro) {
+        return switch (intCodErro) {
+            case 200 -> "200. Conta não encontrada na tabela planodecontas (nenhum registro afetado).";
+            case 204 -> "204. Erro de conexão ou SQL ao acessar/modificar a tabela planodecontas.";
+            case 206 -> "206. A tabela planodecontas está vazia.";
+            default  -> "Código de erro: " + intCodErro;
+        };
     }
 
     public UPlanoContas(
@@ -481,8 +495,10 @@ public class UPlanoContas {
                 ) VALUES (?, ?, ?, ?, 0, ?, ?, ?, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00)
                 """;
 
+        ultimoErroTecnico = "";
         try (Connection conn = SelectApp.connect()) {
             if (conn == null) {
+                ultimoErroTecnico = "Não foi possível conectar ao banco H2 (" + SelectApp.DB_URL + ").";
                 return 204;
             }
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -494,10 +510,14 @@ public class UPlanoContas {
                 ps.setString(6, dataInic);
                 ps.setString(7, dataFin);
                 ps.executeUpdate();
+                if (!conn.getAutoCommit()) {
+                    conn.commit();
+                }
                 return 0;
             }
         } catch (SQLException e) {
-            System.err.println("Erro ao incluir conta no H2: " + e.getMessage());
+            ultimoErroTecnico = formatarErroSql("incluir conta (codigoreduzido=" + codigoReduzido + ")", e);
+            System.err.println(ultimoErroTecnico);
             return 204;
         }
     }
@@ -523,8 +543,10 @@ public class UPlanoContas {
                 WHERE codigoreduzido = ?
                 """;
 
+        ultimoErroTecnico = "";
         try (Connection conn = SelectApp.connect()) {
             if (conn == null) {
+                ultimoErroTecnico = "Não foi possível conectar ao banco H2 (" + SelectApp.DB_URL + ").";
                 return 204;
             }
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -534,10 +556,19 @@ public class UPlanoContas {
                 ps.setInt(4, grau);
                 ps.setInt(5, codigoReduzido);
                 int afetados = ps.executeUpdate();
-                return afetados > 0 ? 0 : 200;
+                if (!conn.getAutoCommit()) {
+                    conn.commit();
+                }
+                if (afetados == 0) {
+                    ultimoErroTecnico = "Nenhum registro atualizado em planodecontas para codigoreduzido="
+                            + codigoReduzido + " (classificação '" + cod + "').";
+                    return 200;
+                }
+                return 0;
             }
         } catch (SQLException e) {
-            System.err.println("Erro ao alterar conta no H2: " + e.getMessage());
+            ultimoErroTecnico = formatarErroSql("alterar conta (codigoreduzido=" + codigoReduzido + ")", e);
+            System.err.println(ultimoErroTecnico);
             return 204;
         }
     }
@@ -546,20 +577,84 @@ public class UPlanoContas {
      * Exclui uma conta pelo código reduzido após validação prévia de travas.
      */
     public int excluirConta(int codigoReduzido) {
+        return excluirConta(codigoReduzido, null);
+    }
+
+    /**
+     * Exclui uma conta pelo código reduzido (com diagnóstico detalhado pela classificação
+     * caso nenhum registro seja afetado) e registra eventual motivo técnico em {@link #getUltimoErroTecnico()}.
+     */
+    public int excluirConta(int codigoReduzido, String codigoClassificacao) {
+        String codClassif = limpar(codigoClassificacao);
         String sql = "DELETE FROM planodecontas WHERE codigoreduzido = ?";
+        ultimoErroTecnico = "";
         try (Connection conn = SelectApp.connect()) {
             if (conn == null) {
+                ultimoErroTecnico = "Não foi possível conectar ao banco H2 (" + SelectApp.DB_URL + ").";
                 return 204;
             }
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setInt(1, codigoReduzido);
                 int afetados = ps.executeUpdate();
-                return afetados > 0 ? 0 : 200;
+                if (afetados > 0) {
+                    if (!conn.getAutoCommit()) {
+                        conn.commit();
+                    }
+                    return 0;
+                }
             }
+
+            // Diagnóstico detalhado quando DELETE por codigoreduzido afeta 0 registros
+            if (!codClassif.isEmpty()) {
+                String sqlDiag = """
+                        SELECT codigoreduzido, CODIGODECLASSIFICACAO, NOMEDACONTA
+                        FROM planodecontas
+                        WHERE TRIM(CODIGODECLASSIFICACAO) = ?
+                        """;
+                try (PreparedStatement psDiag = conn.prepareStatement(sqlDiag)) {
+                    psDiag.setString(1, codClassif);
+                    try (ResultSet rs = psDiag.executeQuery()) {
+                        if (rs.next()) {
+                            Object codRedBanco = rs.getObject("codigoreduzido");
+                            if (codRedBanco == null) {
+                                String sqlDelNull = "DELETE FROM planodecontas "
+                                        + "WHERE codigoreduzido IS NULL AND TRIM(CODIGODECLASSIFICACAO) = ?";
+                                try (PreparedStatement psDelNull = conn.prepareStatement(sqlDelNull)) {
+                                    psDelNull.setString(1, codClassif);
+                                    if (psDelNull.executeUpdate() > 0) {
+                                        if (!conn.getAutoCommit()) {
+                                            conn.commit();
+                                        }
+                                        return 0;
+                                    }
+                                }
+                            }
+                            ultimoErroTecnico = "DELETE por codigoreduzido=" + codigoReduzido
+                                    + " afetou 0 registros, mas a classificação '" + codClassif
+                                    + "' existe no banco H2 com codigoreduzido=" + codRedBanco + ".";
+                            System.err.println(ultimoErroTecnico);
+                            return 200;
+                        }
+                    }
+                }
+            }
+
+            ultimoErroTecnico = "DELETE por codigoreduzido=" + codigoReduzido
+                    + (codClassif.isEmpty() ? "" : " (classificação '" + codClassif + "')")
+                    + " afetou 0 registros: conta não encontrada na tabela planodecontas "
+                    + "(pode já ter sido excluída ou a listagem em tela estava desatualizada).";
+            System.err.println(ultimoErroTecnico);
+            return 200;
         } catch (SQLException e) {
-            System.err.println("Erro ao excluir conta no H2: " + e.getMessage());
+            ultimoErroTecnico = formatarErroSql("excluir conta (codigoreduzido=" + codigoReduzido + ")", e);
+            System.err.println(ultimoErroTecnico);
             return 204;
         }
+    }
+
+    private static String formatarErroSql(String operacao, SQLException e) {
+        return "Erro SQL ao " + operacao + ": " + e.getMessage()
+                + " [SQLState=" + e.getSQLState() + ", ErrorCode=" + e.getErrorCode() + "]";
     }
 
     // ==================== Métodos de Consulta e Compatibilidade com Demais Módulos ====================

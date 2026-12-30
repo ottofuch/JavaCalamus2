@@ -533,6 +533,16 @@ public class PlanoDeContasGui extends JDialog {
         }
 
         PlanContData atual = (PlanContData) m_dataPC.getPosicaoAt(intPosicao);
+        if (atual == null) {
+            carregarPlanoDeContas(-1);
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Não foi possível localizar a conta selecionada. A lista foi recarregada do banco H2.",
+                    "Plano de Contas",
+                    JOptionPane.WARNING_MESSAGE
+            );
+            return;
+        }
         int codRed = atual.getCodigoReduzido().intValue();
         String tipo = atual.getTipoDeConta();
         String codClassif = atual.getCodigoClassificacao();
@@ -564,11 +574,18 @@ public class PlanoDeContasGui extends JDialog {
             return;
         }
 
-        int resultado = uPlanoContas.excluirConta(codRed);
+        int resultado = uPlanoContas.excluirConta(codRed, codClassif);
         if (resultado != 0) {
+            String detalhe = uPlanoContas.getUltimoErroTecnico();
+            String msg = "Erro ao excluir a conta no banco H2:\n"
+                    + uPlanoContas.textoDeErro(resultado)
+                    + (detalhe == null || detalhe.isBlank() ? "" : "\n\nDetalhe técnico:\n" + detalhe);
+            if (resultado == 200) {
+                carregarPlanoDeContas(-1);
+            }
             JOptionPane.showMessageDialog(
                     this,
-                    "Erro ao excluir a conta no banco H2 (código " + resultado + ").",
+                    msg,
                     "Erro ao Excluir",
                     JOptionPane.ERROR_MESSAGE
             );
@@ -651,9 +668,13 @@ public class PlanoDeContasGui extends JDialog {
                 : uPlanoContas.alterarConta(codRed, tipo, codClassif, nome);
 
         if (resultado != 0) {
+            String detalhe = uPlanoContas.getUltimoErroTecnico();
+            String msg = "Não foi possível gravar a conta no banco H2:\n"
+                    + uPlanoContas.textoDeErro(resultado)
+                    + (detalhe == null || detalhe.isBlank() ? "" : "\n\nDetalhe técnico:\n" + detalhe);
             JOptionPane.showMessageDialog(
                     this,
-                    "Não foi possível gravar a conta no banco H2 (código " + resultado + ").",
+                    msg,
                     "Erro ao Gravar",
                     JOptionPane.ERROR_MESSAGE
             );
