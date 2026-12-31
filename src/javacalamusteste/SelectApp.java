@@ -1,5 +1,6 @@
 package javacalamusteste;
 
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -14,7 +15,14 @@ import java.util.List;
  */
 public class SelectApp {
 
-    public static final String DB_URL = "jdbc:h2:./bd/Calamus";
+    /**
+     * URL JDBC do banco H2 permanente em disco (./bd/Calamus.mv.db).
+     * - AUTO_COMPACT_FILL_RATE=0: desativa a compactação automática no fechamento do MVStore,
+     *   evitando regressão conhecida do H2 2.3.232 (perda/reversão intermitente de chunks gravados
+     *   em lote ao fechar a última conexão).
+     * - WRITE_DELAY=0: força gravação síncrona dos commits no arquivo em disco sem janela de buffer.
+     */
+    public static final String DB_URL = "jdbc:h2:./bd/Calamus;AUTO_COMPACT_FILL_RATE=0;WRITE_DELAY=0";
     public static final String DB_USER = "sa";
     public static final String DB_PASSWORD = "";
 
@@ -127,8 +135,37 @@ public class SelectApp {
             }
             return conn;
         } catch (SQLException e) {
-            System.err.println("Erro ao conectar ao banco H2 (" + DB_URL + "): " + e.getMessage());
+            System.err.println("Erro ao conectar ao banco H2 (" + DB_URL + " -> "
+                    + obterCaminhoBancoResolvido() + "): " + e.getMessage()
+                    + " [SQLState=" + e.getSQLState() + ", ErrorCode=" + e.getErrorCode() + "]");
             return null;
+        }
+    }
+
+    /**
+     * Retorna o caminho absoluto resolvido do arquivo H2 permanente em disco (./bd/Calamus.mv.db)
+     * para fins de diagnóstico e log.
+     */
+    public static String obterCaminhoBancoResolvido() {
+        return Path.of(".", "bd", "Calamus.mv.db").toAbsolutePath().normalize().toString();
+    }
+
+    /**
+     * Força a sincronização imediata do MVStore do H2 para o arquivo em disco (CHECKPOINT SYNC),
+     * eliminando a janela assíncrona de WRITE_DELAY após commits críticos.
+     *
+     * @param conn conexão ativa com o banco H2
+     */
+    public static void sincronizarDisco(Connection conn) {
+        if (conn == null) {
+            return;
+        }
+        try (Statement stmt = conn.createStatement()) {
+            stmt.execute("CHECKPOINT SYNC");
+        } catch (SQLException e) {
+            System.err.println("Aviso: falha ao executar CHECKPOINT SYNC no banco H2 ("
+                    + obterCaminhoBancoResolvido() + "): " + e.getMessage()
+                    + " [SQLState=" + e.getSQLState() + ", ErrorCode=" + e.getErrorCode() + "]");
         }
     }
 

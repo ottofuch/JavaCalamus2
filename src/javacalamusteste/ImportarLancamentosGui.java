@@ -406,20 +406,29 @@ public class ImportarLancamentosGui extends JDialog {
             validacaoAprovada = false;
         }
 
-        long qtdAux = uLancamAux.verSeTabelaLancamAuxVazia();
-        long qtdLanc = uLancamentos.contarLinhasTabelaLancamentos();
+        int qtdAuxBruta = SelectApp.contarRegistros("Lancamaux");
+        int qtdLancBruta = SelectApp.contarRegistros("lancamentos");
+        boolean erroContagem = (qtdAuxBruta < 0 || qtdLancBruta < 0);
+        long qtdAux = Math.max(0L, qtdAuxBruta);
+        long qtdLanc = Math.max(0L, qtdLancBruta);
         BigDecimal somaDeb = uLancamAux.somarColunaBigDecimal(
                 "SELECT COALESCE(SUM(valordebito), 0) FROM Lancamaux");
         BigDecimal somaCred = uLancamAux.somarColunaBigDecimal(
                 "SELECT COALESCE(SUM(valorcredito), 0) FROM Lancamaux");
         BigDecimal dif = somaDeb.subtract(somaCred);
 
-        jtxfQtdAux.setText(String.valueOf(qtdAux));
-        jtxfQtdLanc.setText(String.valueOf(qtdLanc));
+        jtxfQtdAux.setText(qtdAuxBruta < 0 ? "ERRO" : String.valueOf(qtdAux));
+        jtxfQtdLanc.setText(qtdLancBruta < 0 ? "ERRO" : String.valueOf(qtdLanc));
         jtxfSomaDebitos.setText(UExportacao.formatarMoedaBR(somaDeb));
         jtxfSomaCreditos.setText(UExportacao.formatarMoedaBR(somaCred));
         jtxfDiferenca.setText(UExportacao.formatarMoedaBR(dif));
         jtxfDiferenca.setForeground(dif.compareTo(BigDecimal.ZERO) == 0 ? COR_VERDE : COR_VERMELHO);
+
+        if (erroContagem) {
+            validacaoAprovada = false;
+            jlblStatus.setForeground(COR_VERMELHO);
+            jlblStatus.setText("Erro ao consultar contagens no banco H2 (" + SelectApp.obterCaminhoBancoResolvido() + ").");
+        }
 
         if (validacaoAprovada) {
             jlblEstadoValidacao.setText("APROVADO");
@@ -431,8 +440,8 @@ public class ImportarLancamentosGui extends JDialog {
             jlblEstadoValidacao.setBackground(Color.WHITE);
         }
 
-        // Habilita opções de Exercício Inteiro somente quando lancamentos está vazia
-        boolean lancVazia = (qtdLanc == 0L);
+        // Habilita opções de Exercício Inteiro somente quando lancamentos está vazia (e leitura OK)
+        boolean lancVazia = !erroContagem && (qtdLanc == 0L);
         jrbtnExercicioManter.setEnabled(lancVazia);
         jrbtnExercicioNovas.setEnabled(lancVazia);
         if (!lancVazia) {
@@ -639,26 +648,35 @@ public class ImportarLancamentosGui extends JDialog {
             return;
         }
 
+        UImportacao.ResultadoImportacao res;
+        jbtnTransferirDados.setEnabled(false);
         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-        UImportacao.ResultadoImportacao res = importacao.transferirLancamAuxParaLancamentos(modo);
-        setCursor(Cursor.getDefaultCursor());
+        try {
+            res = importacao.transferirLancamAuxParaLancamentos(modo);
+        } finally {
+            setCursor(Cursor.getDefaultCursor());
+            jbtnTransferirDados.setEnabled(true);
+        }
 
         // Reseta validação para impedir transferência duplicada acidental
         atualizarTela(false);
 
         if (res.sucesso()) {
+            int totalPersistido = SelectApp.contarRegistros("lancamentos");
             jlblStatus.setForeground(COR_VERDE);
             jlblStatus.setText(res.mensagem());
             JOptionPane.showMessageDialog(
                     this,
                     res.mensagem()
-                            + "\n\nSoma Débitos: R$ " + UExportacao.formatarMoedaBR(res.somaDebitos())
+                            + "\n\nRegistros confirmados em Lancamentos (H2): "
+                            + (totalPersistido >= 0 ? totalPersistido : "erro ao consultar")
+                            + "\nSoma Débitos: R$ " + UExportacao.formatarMoedaBR(res.somaDebitos())
                             + "\nSoma Créditos: R$ " + UExportacao.formatarMoedaBR(res.somaCreditos()),
                     "Transferência Concluída",
                     JOptionPane.INFORMATION_MESSAGE);
         } else {
             jlblStatus.setForeground(COR_VERMELHO);
-            jlblStatus.setText("Transferência bloqueada.");
+            jlblStatus.setText("Transferência bloqueada ou falhou no H2.");
             exibirListaDeErros("Transferência Bloqueada", res.mensagem(), res.detalhesErros());
         }
     }

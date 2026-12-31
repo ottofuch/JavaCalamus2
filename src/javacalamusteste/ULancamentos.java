@@ -912,9 +912,14 @@ public class ULancamentos {
                 """;
         try (Connection conn = SelectApp.connect()) {
             if (conn == null) {
+                System.err.println("Erro ao importar Lancamaux para lancamentos: conexão H2 nula ("
+                        + SelectApp.obterCaminhoBancoResolvido() + ").");
                 return 304;
             }
             long proximaClave = lngNovaClave > 0 ? lngNovaClave : calcularProximaClave();
+            boolean autoCommitAnterior = conn.getAutoCommit();
+            conn.setAutoCommit(false);
+            int totalInseridos = 0;
             try (PreparedStatement psSel = conn.prepareStatement(sqlSelect);
                  ResultSet rs = psSel.executeQuery();
                  PreparedStatement psIns = conn.prepareStatement(sqlInsert)) {
@@ -938,12 +943,48 @@ public class ULancamentos {
                     psIns.setString(13, truncar(limpar(rs.getString("nomecontacredito")), 40));
                     psIns.setString(14, truncar(limpar(rs.getString("textocodigohistorio")), 60));
                     psIns.setString(15, truncar(limpar(rs.getString("valorpartida")), 20));
-                    psIns.executeUpdate();
+                    int afetados = psIns.executeUpdate();
+                    if (afetados != 1) {
+                        throw new SQLException("INSERT em lancamentos afetou " + afetados + " linha(s) (esperado 1).");
+                    }
+                    totalInseridos += afetados;
+                }
+                if (totalInseridos == 0) {
+                    if (!conn.getAutoCommit()) {
+                        conn.rollback();
+                    }
+                    System.err.println("Aviso: importarTodaTabelaLancamAuxParaTabelaLancamentos afetou 0 linhas.");
+                    return 303;
+                }
+                if (!conn.getAutoCommit()) {
+                    conn.commit();
+                }
+                SelectApp.sincronizarDisco(conn);
+                return 0;
+            } catch (SQLException | RuntimeException ex) {
+                try {
+                    if (!conn.isClosed() && !conn.getAutoCommit()) {
+                        conn.rollback();
+                    }
+                } catch (SQLException rollbackEx) {
+                    ex.addSuppressed(rollbackEx);
+                }
+                if (ex instanceof SQLException sqlEx) {
+                    throw sqlEx;
+                }
+                throw new SQLException("Erro inesperado ao transferir Lancamaux para lancamentos: " + ex.getMessage(), ex);
+            } finally {
+                try {
+                    if (!conn.isClosed() && conn.getAutoCommit() != autoCommitAnterior) {
+                        conn.setAutoCommit(autoCommitAnterior);
+                    }
+                } catch (SQLException ignored) {
                 }
             }
-            return 0;
         } catch (SQLException e) {
-            System.err.println("Erro ao importar Lancamaux para lancamentos: " + e.getMessage());
+            System.err.println("Erro ao importar Lancamaux para lancamentos ("
+                    + SelectApp.obterCaminhoBancoResolvido() + "): " + e.getMessage()
+                    + " [SQLState=" + e.getSQLState() + ", ErrorCode=" + e.getErrorCode() + "]");
             return 304;
         }
     }

@@ -172,6 +172,7 @@ public class UImportacao {
             boolean autoCommitAnterior = conn.getAutoCommit();
             conn.setAutoCommit(false);
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                int totalInseridos = 0;
                 for (ParamFixosData d : registros) {
                     ps.setString(1, d.getNOMEEMPRESA());
                     ps.setString(2, d.getENDERECO());
@@ -182,14 +183,21 @@ public class UImportacao {
                     ps.setString(7, d.getINSCRICAOESTADUAL());
                     ps.setString(8, d.getINSCRICAOMUNICIPAL());
                     ps.setString(9, d.getJUNTACOMERCIAL());
-                    ps.executeUpdate();
+                    totalInseridos += ps.executeUpdate();
                 }
-                conn.commit();
-            } catch (SQLException ex) {
-                conn.rollback();
+                if (totalInseridos != registros.size()) {
+                    throw new SQLException("INSERT em parametrosfixos afetou " + totalInseridos
+                            + " linha(s), esperado " + registros.size() + ".");
+                }
+                if (!conn.getAutoCommit()) {
+                    conn.commit();
+                }
+                SelectApp.sincronizarDisco(conn);
+            } catch (SQLException | RuntimeException ex) {
+                executarRollbackSeguro(conn, ex);
                 throw ex;
             } finally {
-                conn.setAutoCommit(autoCommitAnterior);
+                restaurarAutoCommitSeguro(conn, autoCommitAnterior);
             }
 
             return sucesso(arquivo.getAbsolutePath(), registros.size(), ZERO_MOEDA, ZERO_MOEDA,
@@ -285,6 +293,7 @@ public class UImportacao {
             boolean autoCommitAnterior = conn.getAutoCommit();
             conn.setAutoCommit(false);
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                int totalInseridos = 0;
                 for (ParamVarData d : registros) {
                     ps.setString(1, d.getMascara());
                     ps.setInt(2, d.getULTIMACONTA());
@@ -292,14 +301,21 @@ public class UImportacao {
                     ps.setInt(4, d.getULTIMACLAVE());
                     ps.setString(5, d.getPERIODOCONTABILINICIO());
                     ps.setString(6, d.getPERIODOCONTABILFIM());
-                    ps.executeUpdate();
+                    totalInseridos += ps.executeUpdate();
                 }
-                conn.commit();
-            } catch (SQLException ex) {
-                conn.rollback();
+                if (totalInseridos != registros.size()) {
+                    throw new SQLException("INSERT em parametrosvariaveis afetou " + totalInseridos
+                            + " linha(s), esperado " + registros.size() + ".");
+                }
+                if (!conn.getAutoCommit()) {
+                    conn.commit();
+                }
+                SelectApp.sincronizarDisco(conn);
+            } catch (SQLException | RuntimeException ex) {
+                executarRollbackSeguro(conn, ex);
                 throw ex;
             } finally {
-                conn.setAutoCommit(autoCommitAnterior);
+                restaurarAutoCommitSeguro(conn, autoCommitAnterior);
             }
 
             return sucesso(arquivo.getAbsolutePath(), registros.size(), ZERO_MOEDA, ZERO_MOEDA,
@@ -483,6 +499,7 @@ public class UImportacao {
             boolean autoCommitAnterior = conn.getAutoCommit();
             conn.setAutoCommit(false);
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                int totalInseridos = 0;
                 for (LinhaPlanoContas r : registros) {
                     ps.setInt(1, r.codRed);
                     ps.setString(2, r.tipo);
@@ -498,14 +515,21 @@ public class UImportacao {
                     ps.setBigDecimal(12, r.movCred);
                     ps.setBigDecimal(13, r.saldFinDeb);
                     ps.setBigDecimal(14, r.saldFinCred);
-                    ps.executeUpdate();
+                    totalInseridos += ps.executeUpdate();
                 }
-                conn.commit();
-            } catch (SQLException ex) {
-                conn.rollback();
+                if (totalInseridos != registros.size()) {
+                    throw new SQLException("INSERT em planodecontas afetou " + totalInseridos
+                            + " linha(s), esperado " + registros.size() + ".");
+                }
+                if (!conn.getAutoCommit()) {
+                    conn.commit();
+                }
+                SelectApp.sincronizarDisco(conn);
+            } catch (SQLException | RuntimeException ex) {
+                executarRollbackSeguro(conn, ex);
                 throw ex;
             } finally {
-                conn.setAutoCommit(autoCommitAnterior);
+                restaurarAutoCommitSeguro(conn, autoCommitAnterior);
             }
 
             return sucesso(arquivo.getAbsolutePath(), registros.size(), ZERO_MOEDA, ZERO_MOEDA,
@@ -603,17 +627,25 @@ public class UImportacao {
             boolean autoCommitAnterior = conn.getAutoCommit();
             conn.setAutoCommit(false);
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                int totalInseridos = 0;
                 for (HistoricosDados h : registros) {
                     ps.setInt(1, h.getCodigohistorico());
                     ps.setString(2, h.getTextohistorico());
-                    ps.executeUpdate();
+                    totalInseridos += ps.executeUpdate();
                 }
-                conn.commit();
-            } catch (SQLException ex) {
-                conn.rollback();
+                if (totalInseridos != registros.size()) {
+                    throw new SQLException("INSERT em historicos afetou " + totalInseridos
+                            + " linha(s), esperado " + registros.size() + ".");
+                }
+                if (!conn.getAutoCommit()) {
+                    conn.commit();
+                }
+                SelectApp.sincronizarDisco(conn);
+            } catch (SQLException | RuntimeException ex) {
+                executarRollbackSeguro(conn, ex);
                 throw ex;
             } finally {
-                conn.setAutoCommit(autoCommitAnterior);
+                restaurarAutoCommitSeguro(conn, autoCommitAnterior);
             }
 
             return sucesso(arquivo.getAbsolutePath(), registros.size(), ZERO_MOEDA, ZERO_MOEDA,
@@ -634,6 +666,12 @@ public class UImportacao {
             int removidos;
             try (PreparedStatement ps = conn.prepareStatement("DELETE FROM Lancamaux")) {
                 removidos = ps.executeUpdate();
+            }
+            if (!conn.getAutoCommit()) {
+                conn.commit();
+            }
+            if (removidos > 0) {
+                SelectApp.sincronizarDisco(conn);
             }
             return sucesso("", removidos, ZERO_MOEDA, ZERO_MOEDA,
                     removidos == 0
@@ -757,16 +795,29 @@ public class UImportacao {
             boolean autoCommitAnterior = conn.getAutoCommit();
             conn.setAutoCommit(false);
             try (PreparedStatement ps = conn.prepareStatement(sqlInsert)) {
+                int totalInseridos = 0;
                 for (LancamentosDados d : registros) {
                     preencherStatementLancamento(ps, d);
-                    ps.executeUpdate();
+                    int afetados = ps.executeUpdate();
+                    if (afetados != 1) {
+                        throw new SQLException("INSERT em Lancamaux afetou " + afetados
+                                + " linha(s) para clave " + d.getClave() + " (esperado 1).");
+                    }
+                    totalInseridos += afetados;
                 }
-                conn.commit();
-            } catch (SQLException ex) {
-                conn.rollback();
+                if (totalInseridos != registros.size()) {
+                    throw new SQLException("INSERT em Lancamaux afetou " + totalInseridos
+                            + " linha(s), esperado " + registros.size() + ".");
+                }
+                if (!conn.getAutoCommit()) {
+                    conn.commit();
+                }
+                SelectApp.sincronizarDisco(conn);
+            } catch (SQLException | RuntimeException ex) {
+                executarRollbackSeguro(conn, ex);
                 throw ex;
             } finally {
-                conn.setAutoCommit(autoCommitAnterior);
+                restaurarAutoCommitSeguro(conn, autoCommitAnterior);
             }
 
             return sucesso(arquivo.getAbsolutePath(), registros.size(),
@@ -1037,18 +1088,26 @@ public class UImportacao {
                     validacao.erros());
         }
 
+        int qtdLancamentosAntes = 0;
+        int totalInseridos = 0;
+        long primeiraClave = 0L;
+        long ultimaClave = 0L;
+
         try (Connection conn = SelectApp.connect()) {
             if (conn == null) {
-                return falha(304, "", "Não foi possível conectar ao banco H2.", List.of());
+                String msg = "Não foi possível conectar ao banco H2 (" + SelectApp.DB_URL
+                        + " -> " + SelectApp.obterCaminhoBancoResolvido() + ").";
+                System.err.println(msg);
+                return falha(304, "", msg, List.of());
             }
 
-            int qtdLancamentosExistentes = contarRegistros(conn, "lancamentos");
+            qtdLancamentosAntes = contarRegistros(conn, "lancamentos");
             if ((modo == ModoImportacaoLancamentos.EXERCICIO_MANTER_CLAVES
                     || modo == ModoImportacaoLancamentos.EXERCICIO_NOVAS_CLAVES)
-                    && qtdLancamentosExistentes > 0) {
+                    && qtdLancamentosAntes > 0) {
                 return falha(304, "",
                         "No modo '" + modo.getDescricao() + "', a tabela lancamentos deve estar vazia "
-                                + "(atualmente possui " + qtdLancamentosExistentes + " registro(s)). "
+                                + "(atualmente possui " + qtdLancamentosAntes + " registro(s)). "
                                 + "Para adicionar lançamentos externos, selecione o modo 'Arquivo externo'.",
                         List.of());
             }
@@ -1114,26 +1173,83 @@ public class UImportacao {
             try (PreparedStatement ps = conn.prepareStatement(sqlInsert)) {
                 for (LancamentosDados d : prontos) {
                     preencherStatementLancamento(ps, d);
-                    ps.executeUpdate();
+                    int afetados = ps.executeUpdate();
+                    if (afetados != 1) {
+                        throw new SQLException("INSERT em lancamentos afetou " + afetados
+                                + " linha(s) para clave " + d.getClave() + " (esperado 1).");
+                    }
+                    totalInseridos += afetados;
                 }
-                conn.commit();
-            } catch (SQLException ex) {
-                conn.rollback();
+                if (totalInseridos == 0 || totalInseridos != prontos.size()) {
+                    throw new SQLException("Transferência inconsistente: inseridos " + totalInseridos
+                            + " de " + prontos.size() + " registro(s) esperado(s) em lancamentos.");
+                }
+                if (!conn.getAutoCommit()) {
+                    conn.commit();
+                }
+                SelectApp.sincronizarDisco(conn);
+            } catch (SQLException | RuntimeException ex) {
+                executarRollbackSeguro(conn, ex);
                 throw ex;
             } finally {
-                conn.setAutoCommit(autoCommitAnterior);
+                restaurarAutoCommitSeguro(conn, autoCommitAnterior);
             }
 
-            long primeiraClave = prontos.get(0).getClave();
-            long ultimaClave = prontos.get(prontos.size() - 1).getClave();
-            return sucesso("", prontos.size(), validacao.somaDebitos(), validacao.somaCreditos(),
-                    "Transferência concluída com sucesso! " + prontos.size()
-                            + " lançamento(s) copiado(s) para a tabela lancamentos (claves "
-                            + primeiraClave + " a " + ultimaClave + ").");
+            primeiraClave = prontos.get(0).getClave();
+            ultimaClave = prontos.get(prontos.size() - 1).getClave();
         } catch (SQLException e) {
+            String erroDetalhado = "Erro SQL ao transferir LancamAux -> lancamentos no banco H2 ("
+                    + SelectApp.obterCaminhoBancoResolvido() + "): " + e.getMessage()
+                    + " [SQLState=" + e.getSQLState() + ", ErrorCode=" + e.getErrorCode() + "]";
+            System.err.println(erroDetalhado);
             return falha(304, "",
-                    "Erro ao transferir dados para lancamentos (rollback executado): " + e.getMessage(),
+                    "Erro ao transferir dados para lancamentos (rollback executado):\n" + erroDetalhado,
                     List.of());
+        }
+
+        // Verificação pós-commit em uma nova conexão H2 para confirmar persistência efetiva em disco
+        int qtdEsperadaApos = qtdLancamentosAntes + totalInseridos;
+        int qtdConfirmadaApos = SelectApp.contarRegistros("lancamentos");
+        if (qtdConfirmadaApos < qtdEsperadaApos || totalInseridos == 0) {
+            String msg = "Falha na confirmação de persistência em lancamentos após commit no H2 ("
+                    + SelectApp.obterCaminhoBancoResolvido() + "): antes=" + qtdLancamentosAntes
+                    + ", inseridos=" + totalInseridos + ", esperado=" + qtdEsperadaApos
+                    + ", confirmado=" + qtdConfirmadaApos + ".";
+            System.err.println(msg);
+            return falha(304, "", msg, List.of());
+        }
+
+        return sucesso("", totalInseridos, validacao.somaDebitos(), validacao.somaCreditos(),
+                "Transferência concluída com sucesso! " + totalInseridos
+                        + " lançamento(s) copiado(s) e confirmado(s) na tabela lancamentos (claves "
+                        + primeiraClave + " a " + ultimaClave + "; total atual: "
+                        + qtdConfirmadaApos + ").");
+    }
+
+    private static void executarRollbackSeguro(Connection conn, Throwable erroOriginal) {
+        if (conn == null) {
+            return;
+        }
+        try {
+            if (!conn.isClosed() && !conn.getAutoCommit()) {
+                conn.rollback();
+            }
+        } catch (SQLException rollbackEx) {
+            erroOriginal.addSuppressed(rollbackEx);
+            System.err.println("Erro secundário ao executar rollback no H2: " + rollbackEx.getMessage());
+        }
+    }
+
+    private static void restaurarAutoCommitSeguro(Connection conn, boolean autoCommitAnterior) {
+        if (conn == null) {
+            return;
+        }
+        try {
+            if (!conn.isClosed() && conn.getAutoCommit() != autoCommitAnterior) {
+                conn.setAutoCommit(autoCommitAnterior);
+            }
+        } catch (SQLException ex) {
+            System.err.println("Aviso: falha ao restaurar autoCommit no H2: " + ex.getMessage());
         }
     }
 
